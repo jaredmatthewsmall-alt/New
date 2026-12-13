@@ -1,0 +1,26 @@
+{
+  "name": "pulpitshow",
+  "productName": "PulpitShow",
+  "version": "1.0.0",
+  "description": "Church presentation software with a built-in searchable Bible",
+  "main": "src/main.js",
+  "author": "PulpitShow",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/reference.test.js",
+    "dist": "electron-builder --win portable nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.pulpitshow.app",
+    "productName": "PulpitShow",
+    "files": ["src/**/*", "package.json"],
+    "win": { "target": ["nsis", "portable"] },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "artifactName": "PulpitShow-Setup-${version}.${ext}" },
+    "portable": { "artifactName": "PulpitShow-Portable-${version}.${ext}" }
+  }
+}
