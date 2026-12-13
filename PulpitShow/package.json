@@ -1,0 +1,74 @@
+{
+  "name": "pulpitshow",
+  "productName": "PulpitShow",
+  "version": "1.0.0",
+  "description": "Church presentation software with a built-in searchable Bible (macOS and Windows)",
+  "main": "src/main.js",
+  "author": "PulpitShow",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/reference.test.js",
+    "dist": "electron-builder --mac dmg zip --universal",
+    "dist:mac": "electron-builder --mac dmg zip --universal",
+    "dist:win": "electron-builder --win portable nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.pulpitshow.app",
+    "productName": "PulpitShow",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "PulpitShow-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "PulpitShow-Portable-${version}.${ext}"
+    },
+    "afterPack": "build/adhoc-sign.js",
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "minimumSystemVersion": "10.15",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "darkModeSupport": true,
+      "artifactName": "PulpitShow-${version}-mac-universal.${ext}",
+      "extendInfo": {
+        "NSHighResolutionCapable": true,
+        "LSApplicationCategoryType": "public.app-category.productivity"
+      }
+    },
+    "dmg": {
+      "title": "PulpitShow ${version}",
+      "artifactName": "PulpitShow-${version}-mac-universal.${ext}"
+    }
+  }
+}

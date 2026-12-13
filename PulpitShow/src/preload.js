@@ -1,0 +1,31 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('api', {
+  loadStore: () => ipcRenderer.invoke('store:load'),
+  saveStore: (s) => ipcRenderer.invoke('store:save', s),
+  listBibles: () => ipcRenderer.invoke('bible:list'),
+  loadBible: (id) => ipcRenderer.invoke('bible:load', id),
+  importBible: () => ipcRenderer.invoke('bible:import'),
+  pickMedia: (multi) => ipcRenderer.invoke('file:pickMedia', multi),
+  media: (m) => ipcRenderer.send('media', m),
+  mediaCtl: (c) => ipcRenderer.send('media-ctl', c),
+  exportShow: (d) => ipcRenderer.invoke('file:exportShow', d),
+  importShow: () => ipcRenderer.invoke('file:importShow'),
+  displays: () => ipcRenderer.invoke('displays'),
+  outputSize: () => ipcRenderer.invoke('output:size'),
+  screenTargets: () => ipcRenderer.invoke('screens:targets'),
+  applyScreens: (cfg) => ipcRenderer.send('screens:apply', cfg),
+  screenGroup: (kind, on) => ipcRenderer.send('screens:group', kind, on),
+  identifyScreens: () => ipcRenderer.send('screens:identify'),
+  openOutput: () => ipcRenderer.send('output:open'),
+  closeOutput: () => ipcRenderer.send('output:close'),
+  openStage: () => ipcRenderer.send('stage:open'),
+  closeStage: () => ipcRenderer.send('stage:close'),
+  reopenStage: () => ipcRenderer.send('stage:reopen'),
+  stage: (st) => ipcRenderer.send('stage', st),
+  live: (p) => ipcRenderer.send('live', p),
+  settings: (s) => ipcRenderer.send('settings', s),
+  ready: () => ipcRenderer.send('ready'),
+  nav: (d) => ipcRenderer.send('nav', d),
+  on: (ch, fn) => ipcRenderer.on(ch, (_e, p) => fn(p))
+});

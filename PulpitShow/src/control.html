@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; style-src 'self' 'unsafe-inline'; media-src 'self' file: data:; img-src 'self' file: data:">
+<title>PulpitShow</title>
+<link rel="stylesheet" href="render.css">
+<link rel="stylesheet" href="control.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">✦</span> PulpitShow</div>
+  <nav class="tools">
+    <button class="tool" id="tBible" title="Bible (Ctrl+F)"><i>📖</i><span>Bible</span></button>
+    <button class="tool" id="tMedia" title="Media bin"><i>🖼</i><span>Media</span></button>
+    <button class="tool" id="tSongs" title="Song library"><i>♪</i><span>Songs</span></button>
+    <button class="tool" id="tText" title="New text slides"><i>Aa</i><span>Text</span></button>
+    <button class="tool" id="tEdit" title="Edit the open song or text"><i>✎</i><span>Edit</span></button>
+    <button class="tool" id="tTheme" title="Shape &amp; Text editor (slide style)"><i>◧</i><span>Theme</span></button>
+    <span class="tsep"></span>
+    <button class="tool show" id="btnOutput" title="Projector output on/off (F5)"><i>▶</i><span>Show</span></button>
+    <button class="tool" id="btnStage" title="Stage display on/off"><i>▣</i><span>Stage</span></button>
+    <button class="tool" id="tScreens" title="Screen configuration"><i>🖥</i><span>Screens</span></button>
+    <button class="tool" id="btnSettings" title="Settings"><i>⚙</i><span>Settings</span></button>
+  </nav>
+  <div class="hstatus"><span id="clockNow"></span></div>
+</header>
+
+<main>
+  <!-- LEFT: playlists, items, media folders -->
+  <section id="left">
+    <div class="phead"><span>Playlists</span>
+      <span class="pacts"><button id="btnPlOpen" class="ico" title="Open a saved playlist">⤒</button><button id="btnPlSave" class="ico" title="Save this playlist to a file">⤓</button><button id="btnPlNew" class="ico" title="New playlist">＋</button></span></div>
+    <div id="playlists" class="plist"></div>
+    <div class="phead"><span id="itemCount">0 items</span>
+      <span class="pacts"><button id="btnItemAdd" class="ico" title="Add the open item to this playlist">＋</button></span></div>
+    <div id="items" class="ilist"></div>
+    <div class="phead"><span>Media</span>
+      <span class="pacts"><button id="btnFolderNew" class="ico" title="New media folder">＋</button></span></div>
+    <div id="folders" class="flist"></div>
+  </section>
+
+  <!-- CENTRE: slides + drawer -->
+  <section id="center">
+    <div class="centerbar">
+      <div id="itemTitle" data-noi18n>Open a playlist item, a Bible passage or a song</div>
+      <div class="cbtns">
+        <label class="chk bibleopt" title="Show verse numbers"><input type="checkbox" id="numToggle"> Verse #</label>
+        <select id="vpsSelect" class="bibleopt" title="Verses per slide">
+          <option value="1">1 verse / slide</option><option value="2">2 verses</option><option value="3">3 verses</option><option value="4">4 verses</option>
+        </select>
+        <button id="btnAddPlaylist" class="small">＋ Add to playlist</button>
+      </div>
+    </div>
+    <div id="slides" class="slides"></div>
+    <div class="zoombar"><span class="hint" id="slideHint"></span><span class="grow"></span><span class="hint">Size</span><input type="range" id="slideZoom" min="150" max="420" value="230"></div>
+
+    <div id="drawer">
+      <nav class="dtabs">
+        <button data-d="media" class="active">Media</button>
+        <button data-d="bible">Bible</button>
+        <button data-d="songs">Songs</button>
+        <span class="grow"></span>
+        <span id="drawerTools"></span>
+      </nav>
+
+      <div class="dpane" id="d-media">
+        <div id="mediaGrid" class="mgrid"></div>
+      </div>
+
+      <div class="dpane hidden" id="d-bible">
+        <div class="bleft">
+          <div class="row">
+            <select id="bibleSelect" title="Translation"></select>
+            <button id="btnImportBible" class="small" title="Import another translation (JSON)">＋</button>
+          </div>
+          <input id="bibleSearch" class="search" placeholder="John 3:16, ps 23, or search words…" autocomplete="off" spellcheck="false">
+          <div id="refHint" class="hint"></div>
+          <div id="searchResults" class="results hidden"></div>
+          <div id="bookBrowser"></div>
+        </div>
+        <div class="bright">
+          <div class="bhead"><b id="chapTitle"></b><span class="grow"></span><span class="hint">Click a verse to show it · Shift-click for a range</span></div>
+          <div id="verses" class="verses"></div>
+        </div>
+      </div>
+
+      <div class="dpane hidden" id="d-songs">
+        <div class="row songbar">
+          <input id="songSearch" class="search" placeholder="Search song titles and lyrics…">
+          <button id="btnNewSong" class="small primary">＋ New song</button>
+        </div>
+        <div id="songList" class="songgrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: live, clear, stage -->
+  <section id="right">
+    <div class="sublabel live">LIVE <span id="liveLabel" data-noi18n></span></div>
+    <div id="livePreview" class="preview"></div>
+    <div id="mediaStatus" class="mstatus hidden">
+      <button id="btnMediaRestart" class="ico" title="Restart video">⏮</button>
+      <button id="btnMediaPlay" class="ico" title="Pause / play video">⏯</button>
+      <div class="mbar"><div id="mediaProg"></div></div>
+      <span id="mediaTime"></span>
+    </div>
+    <div class="livebtns">
+      <button id="btnPrev" title="Previous (←)">◀</button>
+      <button id="btnNext" title="Next (→ / Space)">▶</button>
+      <button id="btnBlack" title="Black screen (B)">Black</button>
+      <button id="btnLogo" title="Show logo (L)">Logo</button>
+    </div>
+    <div class="sublabel">Clear</div>
+    <div class="clearbtns">
+      <button id="btnClearAll" title="Clear everything (Esc)">All</button>
+      <button id="btnClearText" title="Hide slide text (C)">Slide</button>
+      <button id="btnClearMedia" title="Remove media (M)">Media</button>
+    </div>
+
+    <nav class="rtabs">
+      <button data-rp="stage" class="active" title="Stage display"><i>▣</i><span>Stage</span></button>
+      <button data-rp="timers" title="Timers"><i>⏱</i><span>Timers</span></button>
+      <button data-rp="messages" title="Messages to the stage"><i>✉</i><span>Messages</span></button>
+      <button data-rp="macros" title="Macros"><i>[M]</i><span>Macros</span></button>
+    </nav>
+    <div class="rpane" id="rp-stage">
+      <div class="rphead"><span class="sublabel">Stage screens</span><span class="grow"></span><button id="btnScreens2" class="small">Screens…</button></div>
+      <div id="stageScreens" class="stagelist"></div>
+      <div class="hint">Change a screen's layout here, or set up macros that switch layouts in one click.</div>
+    </div>
+    <div class="rpane hidden" id="rp-timers">
+      <div class="rphead"><span class="sublabel">Timers</span><span class="grow"></span><button id="btnTimerNew" class="ico" title="New timer">＋</button></div>
+      <div id="timerList" class="tlist"></div>
+      <div class="hint">📺 picks the timer the stage display shows.</div>
+    </div>
+    <div class="rpane hidden" id="rp-messages">
+      <div class="stagecard">
+        <div class="sublabel">Message to stage</div>
+        <textarea id="stageMsg" rows="3" placeholder="Type a message for the stage only…"></textarea>
+        <div class="chips" id="msgPresets">
+          <button>5 minutes left</button><button>Please wrap up</button><button>Slow down</button><button>Speak up / mic</button><button>Repeat chorus</button><button>Go to ending</button>
+        </div>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="stageFlash"> Flash</label>
+          <span class="grow"></span>
+          <button id="btnMsgShow" class="primary">Show</button>
+          <button id="btnMsgHide">Hide</button>
+        </div>
+      </div>
+    </div>
+    <div class="rpane hidden" id="rp-macros">
+      <div class="rphead"><span class="sublabel">Macros</span><span class="grow"></span><button id="btnMacroNew" class="ico" title="New macro">＋</button></div>
+      <div id="macroList" class="mlist"></div>
+      <div class="hint">Click a macro to run it. Hover and click ✎ to edit.</div>
+    </div>
+  </section>
+</main>
+
+<!-- Song editor -->
+<div id="songModal" class="modal hidden">
+  <div class="dialog">
+    <h2>Song</h2>
+    <div class="grid2">
+      <input id="songTitle" placeholder="Title">
+      <input id="songAuthor" placeholder="Author / CCLI # (optional)">
+    </div>
+    <textarea id="songLyrics" rows="18" placeholder="[Verse 1]&#10;Amazing grace, how sweet the sound&#10;That saved a wretch like me&#10;&#10;[Chorus]&#10;…&#10;&#10;Blank line = new slide. A line like [Chorus] or Verse 2: labels the slide."></textarea>
+    <div class="row end">
+      <button id="btnDeleteSong" class="danger">Delete</button>
+      <span class="grow"></span>
+      <button id="btnCancelSong">Cancel</button>
+      <button id="btnSaveSong" class="primary">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="settingsModal" class="modal hidden">
+  <div class="dialog wide">
+    <h2>Settings</h2>
+    <div class="settings">
+      <label>Screens &amp; resolution <button id="btnScreens3" class="primary" type="button">Open Screen Configuration…</button></label>
+      <label class="chk"><input id="setClock24" type="checkbox"> 24-hour clock on stage</label>
+      <label>Text style <button id="btnOpenTheme" class="primary" type="button">Open the Shape &amp; Text editor…</button></label>
+      <datalist id="fontList"><option>Segoe UI</option><option>Helvetica Neue</option><option>Avenir Next</option><option>Futura</option><option>Gill Sans</option><option>Apple SD Gothic Neo</option><option>AppleMyungjo</option><option>Hiragino Sans</option><option>Hiragino Mincho ProN</option><option>Malgun Gothic</option><option>Yu Gothic</option><option>Yu Gothic UI</option><option>Meiryo</option><option>MS Gothic</option><option>Noto Sans KR</option><option>Noto Sans JP</option><option>Noto Serif KR</option><option>Noto Serif JP</option><option>Arial</option><option>Calibri</option><option>Cambria</option><option>Georgia</option><option>Times New Roman</option><option>Verdana</option><option>Tahoma</option><option>Trebuchet MS</option><option>Montserrat</option><option>Open Sans</option></datalist>
+      <label>Transition (ms) <input id="setTrans" type="number" min="0" max="3000" step="50"></label>
+      <label>Background <select id="setBgType"><option value="color">Solid colour</option><option value="image">Image</option><option value="video">Video (loops)</option></select></label>
+      <label>Background colour <input id="setBgColor" type="color"></label>
+      <label>Background file <span class="row"><input id="setBgFile" readonly placeholder="none"><button id="btnPickBg" class="small">Browse…</button></span></label>
+      <label>Darken background <input id="setDim" type="range" min="0" max="0.9" step="0.05"></label>
+      <label>Logo (for the Logo button) <span class="row"><input id="setLogo" readonly placeholder="none"><button id="btnPickLogo" class="small">Browse…</button></span></label>
+    </div>
+    <div class="row end"><span class="hint">Changes apply live.</span><span class="grow"></span><button id="btnCloseSettings" class="primary">Done</button></div>
+  </div>
+</div>
+
+
+<!-- Text item editor -->
+<div id="textModal" class="modal hidden">
+  <div class="dialog">
+    <h2>Text slides</h2>
+    <input id="textTitle" placeholder="Title (shown in the playlist only)">
+    <textarea id="textBody" rows="14" placeholder="Type text here. Leave a blank line to start a new slide.&#10;Lines starting with // are stage-only notes."></textarea>
+    <div class="row end">
+      <span class="grow"></span>
+      <button id="btnCancelText">Cancel</button>
+      <button id="btnSaveText" class="primary">Save to playlist</button>
+    </div>
+  </div>
+</div>
+
+<!-- Screen configuration -->
+<div id="screensModal" class="modal hidden">
+  <div class="scr">
+    <div class="edhead"><h2>Screen Configuration</h2><span class="grow"></span>
+      <span class="hint">Identify:</span><button id="scrIdentify">Screens</button><button id="scrDone" class="primary">Done</button></div>
+    <div class="scrbody">
+      <div class="scrleft">
+        <div class="grp"><label class="sw"><input type="checkbox" id="grpAudience"><span></span></label><b>Audience</b><span class="grow"></span><button class="ico" id="addAudience" title="Add an audience screen">＋</button></div>
+        <div id="audList" class="scrlist"></div>
+        <div class="grp"><label class="sw"><input type="checkbox" id="grpStage"><span></span></label><b>Stage</b><span class="grow"></span><button class="ico" id="addStage" title="Add a stage screen">＋</button></div>
+        <div id="stgList" class="scrlist"></div>
+      </div>
+      <div class="scrright">
+        <div class="row"><input id="scrName" class="scrname"><button id="scrRemove" class="danger small">Remove screen</button></div>
+        <div class="hint" id="scrInfo"></div>
+        <div class="sublabel">Your displays — click one to send this screen there</div>
+        <div id="scrMap" class="scrmap"></div>
+        <div class="settings">
+          <label>Output <select id="scrDisplay"></select></label>
+          <label id="scrResWrap">Resolution <select id="scrRes"></select></label>
+          <label id="scrLayoutWrap">Stage layout <select id="scrLayout"></select></label>
+        </div>
+        <div class="hint">“Automatic” picks the next free display that isn't showing the PulpitShow controls. “Window” opens a normal window, which is handy for testing on one screen.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Macro editor -->
+<div id="macroModal" class="modal hidden">
+  <div class="dialog">
+    <h2>Macro</h2>
+    <div class="row"><input id="macName" placeholder="Name, e.g. Stage Display – Vocals"><input id="macColor" type="color" style="width:52px;flex:none"></div>
+    <div class="sublabel">Actions (run top to bottom)</div>
+    <div id="macActions" class="macactions"></div>
+    <div><button id="macAdd" class="small">＋ Add action</button></div>
+    <div class="row end"><button id="macDelete" class="danger">Delete</button><span class="grow"></span><button id="macTest">Run now</button><button id="macCancel">Cancel</button><button id="macSave" class="primary">Save</button></div>
+  </div>
+</div>
+<!-- Shape & Text editor -->
+<div id="themeModal" class="modal hidden">
+  <div class="editor">
+    <div class="edhead">
+      <h2>Shape &amp; Text</h2>
+      <select id="edScope" title="What this style applies to"></select>
+      <select id="edPreset" title="Start from a layout"><option value="">Layout presets…</option></select>
+      <span class="grow"></span>
+      <button id="edCopy">Copy Style</button>
+      <button id="edPaste">Paste Style</button>
+      <button id="edReset" title="Back to the default theme">Reset</button>
+      <button id="edDone" class="primary">Done</button>
+    </div>
+    <div class="edbody">
+      <div class="edcanvaswrap">
+        <div id="edCanvas" class="edcanvas"></div>
+        <div class="hint" id="edCanvasHint">Drag the box to move it, drag a corner to resize. Hold Shift to turn off snapping. Arrow keys nudge it.</div>
+      </div>
+      <div class="inspector">
+        <nav class="itabs"><button data-it="shape" class="active">Shape</button><button data-it="text">Text</button></nav>
+
+        <div class="ipane" id="it-shape">
+          <div class="alignrow">
+            <span class="seg"><button data-al="left" title="Align left">⇤</button><button data-al="hcenter" title="Centre horizontally">↔</button><button data-al="right" title="Align right">⇥</button></span>
+            <span class="seg"><button data-al="top" title="Align top">⤒</button><button data-al="vcenter" title="Centre vertically">↕</button><button data-al="bottom" title="Align bottom">⤓</button></span>
+            <span class="seg"><button data-al="fill" title="Fill the screen">⛶</button></span>
+          </div>
+          <div class="irow"><b>Position</b><label><input type="number" data-k="box.x" data-px="W"><i>X</i></label><label><input type="number" data-k="box.y" data-px="H"><i>Y</i></label></div>
+          <div class="irow"><b>Size</b><label><input type="number" data-k="box.w" data-px="W"><i>Width</i></label><button id="edLock" class="ico lock" title="Lock aspect ratio">🔓</button><label><input type="number" data-k="box.h" data-px="H"><i>Height</i></label></div>
+          <div class="irow"><b>Transform</b><label><input type="number" data-k="box.rotation" step="1"><i>Rotation °</i></label><label><input type="number" data-k="box.radius" min="0"><i>Corner radius</i></label></div>
+          <div class="irow"><b>Opacity</b><input type="range" data-k="box.opacity" min="0" max="1" step="0.01"></div>
+          <div class="irow"><b>Padding</b><input type="range" data-k="box.padding" min="0" max="120" step="1"></div>
+          <details class="sec"><summary><input type="checkbox" data-k="box.fill.on"> Fill</summary>
+            <div class="irow"><span>Colour</span><input type="color" data-k="box.fill.color"><span>Opacity</span><input type="range" data-k="box.fill.alpha" min="0" max="1" step="0.01"></div></details>
+          <details class="sec"><summary><input type="checkbox" data-k="box.stroke.on"> Stroke</summary>
+            <div class="irow"><span>Colour</span><input type="color" data-k="box.stroke.color"><span>Width</span><input type="number" data-k="box.stroke.width" min="0" max="60"></div></details>
+          <details class="sec"><summary><input type="checkbox" data-k="box.shadow.on"> Shadow</summary>
+            <div class="irow"><span>Colour</span><input type="color" data-k="box.shadow.color"><span>Opacity</span><input type="range" data-k="box.shadow.alpha" min="0" max="1" step="0.01"></div>
+            <div class="irow"><span>Blur</span><input type="number" data-k="box.shadow.blur" min="0"><span>X</span><input type="number" data-k="box.shadow.x"><span>Y</span><input type="number" data-k="box.shadow.y"></div></details>
+          <details class="sec"><summary><input type="checkbox" data-k="box.feather.on"> Feathering</summary>
+            <div class="irow"><span>Amount</span><input type="range" data-k="box.feather.amount" min="0" max="150" step="1"></div></details>
+          <details class="sec"><summary><input type="checkbox" data-k="box.blur.on"> Background blur</summary>
+            <div class="irow"><span>Amount</span><input type="range" data-k="box.blur.amount" min="0" max="80" step="1"></div></details>
+          <div class="sec flat"><label class="chk"><input type="checkbox" data-k="box.visible"> Visibility (show the text box)</label></div>
+        </div>
+
+        <div class="ipane hidden" id="it-text">
+          <input data-k="text.font" list="edFonts" placeholder="Font">
+          <datalist id="edFonts"></datalist>
+          <div class="irow">
+            <select data-k="text.weight"><option value="100">Thin</option><option value="300">Light</option><option value="400">Regular</option><option value="500">Medium</option><option value="600">Semibold</option><option value="700">Bold</option><option value="800">Extra bold</option><option value="900">Black</option></select>
+            <input type="number" data-k="text.size" min="8" max="400" title="Text size" class="sz">
+          </div>
+          <div class="irow">
+            <span class="seg"><button data-tg="text.bold" title="Bold"><b>B</b></button><button data-tg="text.italic" title="Italic"><i>I</i></button><button data-tg="text.underline" title="Underline"><u>U</u></button><button data-tg="text.strike" title="Strikethrough"><s>S</s></button></span>
+          </div>
+          <div class="irow"><span>Capitalization</span><select data-k="text.caps"><option value="none">None</option><option value="upper">All Caps</option><option value="lower">lowercase</option><option value="title">Title Case</option></select></div>
+          <div class="irow"><select data-k="text.fillMode" class="fm"><option value="color">Text Color</option><option value="gradient">Text Gradient</option><option value="media">Media Fill</option></select>
+            <span class="fmc"><input type="color" data-k="text.color"></span>
+          </div>
+          <div class="irow fmg"><span>From</span><input type="color" data-k="text.gradient.from"><span>To</span><input type="color" data-k="text.gradient.to"><span>Angle</span><input type="number" data-k="text.gradient.angle" step="15" class="sz"></div>
+          <div class="irow fmm"><input data-k="text.media" readonly placeholder="Choose an image…"><button id="edPickMedia" class="small">Browse…</button></div>
+          <div class="irow"><span>Scaling</span><select data-k="text.scaling"><option value="fit">Scale down to fit</option><option value="none">None (fixed size)</option></select></div>
+          <div class="irow"><span class="seg"><button data-set="text.align=left" title="Left">⯇≡</button><button data-set="text.align=center" title="Centre">≡</button><button data-set="text.align=right" title="Right">≡⯈</button><button data-set="text.align=justify" title="Justify">☰</button></span>
+            <span class="seg"><button data-set="text.valign=top" title="Top">⤒</button><button data-set="text.valign=middle" title="Middle">↕</button><button data-set="text.valign=bottom" title="Bottom">⤓</button></span></div>
+          <div class="irow"><span>Line spacing</span><input type="range" data-k="text.lineHeight" min="0.8" max="2" step="0.02"><span>Letter</span><input type="range" data-k="text.letterSpacing" min="-5" max="30" step="0.5"></div>
+          <details class="sec"><summary><input type="checkbox" data-k="text.stroke.on"> Stroke</summary>
+            <div class="irow"><span>Colour</span><input type="color" data-k="text.stroke.color"><span>Width</span><input type="number" data-k="text.stroke.width" min="0" max="30" step="0.5"></div></details>
+          <details class="sec"><summary><input type="checkbox" data-k="text.shadow.on"> Shadow</summary>
+            <div class="irow"><span>Colour</span><input type="color" data-k="text.shadow.color"><span>Opacity</span><input type="range" data-k="text.shadow.alpha" min="0" max="1" step="0.01"></div>
+            <div class="irow"><span>Blur</span><input type="number" data-k="text.shadow.blur" min="0"><span>X</span><input type="number" data-k="text.shadow.x"><span>Y</span><input type="number" data-k="text.shadow.y"></div></details>
+          <details class="sec" open><summary><input type="checkbox" data-k="ref.show"> Scripture reference</summary>
+            <div class="irow"><span>Position</span><select data-k="ref.position"><option value="bottom">Bottom of screen</option><option value="top">Top of screen</option><option value="below">Under the text, in the box</option></select><span>Size</span><input type="number" data-k="ref.size" min="10" max="120" class="sz"></div></details>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+<script src="i18n.js"></script>
+<script src="reference.js"></script>
+<script src="render.js"></script>
+<script src="timer.js"></script>
+<script src="control.js"></script>
+</body>
+</html>
