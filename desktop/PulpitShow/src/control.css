@@ -311,3 +311,11 @@ section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .sw span::after { content: ''; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform .15s; }
 .sw input:checked + span { background: var(--accent); }
 .sw input:checked + span::after { transform: translateX(18px); }
+
+/* Remote control window */
+.remgrid { display: grid; grid-template-columns: 1.4fr 1fr .6fr; gap: 14px; align-items: start; }
+.remaddr { display: flex; flex-direction: column; padding: 6px 0; }
+.remaddr b { font-size: 20px; letter-spacing: .5px; color: #fff; user-select: text; }
+.remaddr span { color: var(--muted); font-size: 12px; }
+.rempin { font-size: 30px; font-weight: 700; letter-spacing: 4px; color: var(--accent); margin-right: 10px; font-variant-numeric: tabular-nums; user-select: text; }
+.remport { width: 100px; }

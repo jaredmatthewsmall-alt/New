@@ -48,6 +48,16 @@ The Screen Configuration window works like ProPresenter's.
 - **Messages:** messages to the stage, with an optional flash.
 - **Macros:** coloured one-click buttons that run a list of actions: change stage layouts (all screens or one), start, stop or reset timers, choose the stage timer, show or hide a message, clear, black, logo, or turn screens on or off. Ready-made macros include Stage Display – Vocals, Band / Video, Current + Next, Teaching Countdown, Wrap Up and End of service.
 
+### Remote control from a phone (📱)
+Run the show from an Android phone with the **PulpitShow Remote** app (in the `android/` folder of this repository).
+1. Click **📱 Remote** in the toolbar and turn on **Allow phones to control PulpitShow**. The window shows this computer's address, a 6-digit **PIN** and the port (1789).
+2. The first time, Windows may ask whether PulpitShow can use the network. Allow it on **private** networks.
+3. On the phone (same Wi-Fi), open PulpitShow Remote, tap **Find** (or type the address), enter the PIN and tap **Connect**.
+
+From the phone you can step through slides (**Prev / Next**, or the phone's volume buttons), see a small picture of the live output, tap any slide, open playlist items, songs and Bible passages (type `John 3:16`, search words, or browse book → chapter → verse), show media, use **Black**, **Hide text**, **Clear media**, **Logo** and **Clear all**, run macros, start, pause and reset timers, send messages to the stage, change stage layouts, and turn the audience and stage screens on or off. Everything you do on the phone also shows in the control window, and the other way round.
+
+The remote only works on your local network and needs the PIN. **New PIN** makes a new one (connected phones then need it), and turning the switch off stops it completely. After 8 wrong PINs, that device must wait a minute.
+
 ### Korean and Japanese
 - **Interface language:** choose **File ▸ Language ▸ English / 한국어 / 日本語**. The whole interface switches straight away, including menus, buttons, editors, timers, macros, messages and the stage display labels and clock, and the choice is remembered. Your own content (song lyrics, playlist names, Bible text) is never changed.
 - Built-in Bibles: **KJV**, **개역한글 (1961)** and **口語訳 (1955)**. All three are public domain.
@@ -90,7 +100,9 @@ src/render.*       shared slide renderer (1920×1080 stage, auto-fit text, fades
 src/output.*       projector window
 src/stage.*        stage/confidence monitor (layouts, timer, messages)
 src/timer.js       timer maths shared by control + stage
+src/remote.js      phone remote: HTTP + live updates + discovery server (main process)
+src/remote-control.js  phone remote: state snapshot and commands (control window)
 src/reference.js   Bible reference parser ("1 cor 13:4-7" → verses)
 src/bibles/KJV.json, KRV.json (개역한글), JA1955.json (口語訳)
-test/reference.test.js   npm test
+test/*.test.js     npm test
 ```

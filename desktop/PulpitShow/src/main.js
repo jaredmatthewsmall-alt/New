@@ -2,6 +2,7 @@
 const { app, BrowserWindow, ipcMain, screen, dialog, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { createRemote } = require('./remote');
 
 const BUILTIN_BIBLES = [
   { id: 'KJV', name: 'King James Version', lang: 'en' },
@@ -258,6 +259,26 @@ let lastLive = null;
 let lastStage = null;
 let lastMedia = null;
 
+// ================= REMOTE CONTROL (phone app) =================
+const remote = createRemote({
+  version: app.getVersion(),
+  sendToControl: (ch, payload) => { if (!control || control.isDestroyed()) return false; send(control, ch, payload); return true; },
+  // A small JPEG of the audience output: the first audience window if it is open,
+  // otherwise the live preview in the control window.
+  capturePreview: async (width) => {
+    let img = null;
+    const aud = [...wins.values()].find(w => w.kind === 'audience' && !w.win.isDestroyed());
+    if (aud) img = await aud.win.webContents.capturePage();
+    else if (control && !control.isDestroyed() && remoteRect) img = await control.webContents.capturePage(remoteRect);
+    if (!img || img.isEmpty()) return null;
+    const sz = img.getSize();
+    if (sz.width > width) img = img.resize({ width, quality: 'good' });
+    return img.toJPEG(72);
+  }
+});
+let remoteRect = null;
+remote.onChange(() => send(control, 'remote-info', remote.info()));
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   // Let the theme editor list installed fonts (Local Font Access API)
@@ -359,6 +380,12 @@ app.whenReady().then(() => {
     if (lastMedia) e.sender.send('media', lastMedia);
     if (w && w.kind === 'stage') e.sender.send('stage', stageFor(w.id));
   });
+  // Remote control
+  ipcMain.on('remote:config', (_e, cfg) => remote.configure(cfg));
+  ipcMain.on('remote:state', (_e, st, vol, rect) => { remoteRect = rect || null; remote.setState(st, vol); });
+  ipcMain.on('remote:reply', (_e, id, result) => remote.reply(id, result));
+  ipcMain.handle('remote:info', () => remote.info());
+
   // Keyboard on output/stage window forwards navigation to control
   ipcMain.on('nav', (_e, dir) => send(control, 'nav', dir));
 
@@ -368,6 +395,7 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => remote.stop());
 
 // Accepts several common Bible JSON layouts and converts them to
 // { id, name, books: [{ name, chapters: [[verse, ...], ...] }] }

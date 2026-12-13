@@ -13,6 +13,18 @@
     ['Shape & Text editor (slide style)', '도형 및 텍스트 편집기 (슬라이드 스타일)', '図形とテキストのエディター（スライドのスタイル）'],
     ['Projector output on/off (F5)', '프로젝터 송출 켜기/끄기 (F5)', 'プロジェクター出力のオン/オフ (F5)'], ['Stage display on/off', '무대 화면 켜기/끄기', 'ステージディスプレイのオン/オフ'],
     ['Screen configuration', '화면 구성', 'スクリーン構成'],
+    // remote control
+    ['Remote', '리모컨', 'リモコン'], ['Control PulpitShow from a phone', '휴대폰으로 PulpitShow 조작', 'スマートフォンから PulpitShow を操作'],
+    ['Remote control', '원격 조작', 'リモート操作'], ['Allow phones to control PulpitShow', '휴대폰에서 PulpitShow를 조작하도록 허용', 'スマートフォンからの PulpitShow の操作を許可'],
+    ['Computer address', '컴퓨터 주소', 'コンピューターのアドレス'], ['PIN', 'PIN', 'PIN'], ['New PIN', '새 PIN', '新しい PIN'], ['Port', '포트', 'ポート'],
+    ['Remote control is off.', '원격 조작이 꺼져 있습니다.', 'リモート操作はオフです。'], ['Starting…', '시작하는 중…', '開始しています…'],
+    ['1 device connected', '기기 1대 연결됨', '1 台のデバイスが接続中'],
+    ['This computer is not on a network.', '이 컴퓨터가 네트워크에 연결되어 있지 않습니다.', 'このコンピューターはネットワークに接続されていません。'],
+    ['Choose a port from 1024 to 65535.', '1024에서 65535 사이의 포트를 선택하세요.', '1024～65535 のポートを選んでください。'],
+    ['New PIN made. Connected phones need the new PIN.', '새 PIN을 만들었습니다. 연결된 휴대폰은 새 PIN이 필요합니다.', '新しい PIN を作成しました。接続中のスマートフォンには新しい PIN が必要です。'],
+    ['Open the PulpitShow Remote app on an Android phone on the same Wi-Fi network. Tap Find, or type the address above, then enter the PIN. The first time, Windows may ask whether PulpitShow can use the network: allow it on private networks.',
+      '같은 Wi-Fi에 연결된 Android 휴대폰에서 PulpitShow Remote 앱을 여세요. 찾기를 누르거나 위의 주소를 입력한 다음 PIN을 입력하세요. 처음에는 Windows에서 PulpitShow의 네트워크 사용을 허용할지 물을 수 있습니다. 개인 네트워크에서 허용하세요.',
+      '同じ Wi-Fi に接続した Android スマートフォンで PulpitShow Remote アプリを開きます。「検索」をタップするか上のアドレスを入力し、PIN を入力してください。初回は Windows が PulpitShow のネットワーク使用を確認することがあります。プライベート ネットワークで許可してください。'],
     // left column
     ['Playlists', '재생목록', 'プレイリスト'], ['Open a saved playlist', '저장된 재생목록 열기', '保存したプレイリストを開く'],
     ['Save this playlist to a file', '이 재생목록을 파일로 저장', 'このプレイリストをファイルに保存'], ['New playlist', '새 재생목록', '新しいプレイリスト'],
@@ -152,6 +164,8 @@
   // Messages that contain names or numbers
   const P = [
     [/^(\d+) items?$/, ['$1개 항목', '$1 項目']],
+    [/^Remote \((\d+)\)$/, ['리모컨 ($1)', 'リモコン ($1)']],
+    [/^(\d+) devices connected$/, ['기기 $1대 연결됨', '$1 台のデバイスが接続中']],
     [/^(\d+) slides?$/, ['$1개 슬라이드', '$1 スライド']],
     [/^([\d,]+) verses? found \(showing 300\)$/, ['$1절 찾음 (300개 표시)', '$1 節見つかりました（300件を表示）']],
     [/^([\d,]+) verses? found$/, ['$1절 찾음', '$1 節見つかりました']],

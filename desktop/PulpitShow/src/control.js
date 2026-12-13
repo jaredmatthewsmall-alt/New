@@ -510,20 +510,26 @@ function buildIndex() {
 // Lower-case, NFKC (full-width -> ASCII), keep letters/digits of every script
 function searchNorm(t) { return String(t).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, ' ').replace(/\s+/g, ' ').trim(); }
 const isCJK = w => /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(w);
-function keywordSearch(q, bookHint) {
+// Verses matching a word search: { out: [[book, chapter, verse], …] (at most `limit`), total, phrase, clean, words }
+function findVerses(q, limit = 300) {
   if (!state.index) buildIndex();
-  const hint = $('#refHint'), res = $('#searchResults');
   const phrase = /^["“「『].*["”」』]$/.test(q);
   const clean = searchNorm(q.replace(/["“”「」『』]/g, ''));
   // Korean/Japanese have no reliable word spaces (particles attach to words), so CJK terms match anywhere
   const words = clean.split(' ').filter(Boolean);
-  if (!words.length) return;
   const out = []; let total = 0;
+  if (!words.length) return { out, total, phrase, clean, words };
   for (const row of state.index) {
     const ok = phrase ? (isCJK(clean) ? row[3].includes(clean) : row[3].includes(' ' + clean + ' '))
       : words.every(w => row[3].includes(isCJK(w) ? w : ' ' + w));
-    if (ok) { total++; if (out.length < 300) out.push(row); }
+    if (ok) { total++; if (out.length < limit) out.push(row); }
   }
+  return { out, total, phrase, clean, words };
+}
+function keywordSearch(q, bookHint) {
+  const hint = $('#refHint'), res = $('#searchResults');
+  const { out, total, phrase, clean, words } = findVerses(q);
+  if (!words.length) return;
   const book = state.bible.books;
   const terms = (phrase ? [clean] : words).map(w => (isCJK(w) ? '' : '\\b') + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const re = new RegExp('(' + terms.join('|') + ')', 'giu');
@@ -1410,6 +1416,7 @@ function migrate(st) {
   if (!st.settings.screens) st.settings.screens = defaultScreensCfg(st.settings);
   if (!Array.isArray(st.timers)) { st.timers = defaultTimers(); st.stageTimerId = null; }
   if (!Array.isArray(st.macros)) st.macros = defaultMacros();
+  if (!st.settings.remote || !st.settings.remote.pin) st.settings.remote = { enabled: false, port: 1789, ...(st.settings.remote || {}), pin: newPin() };
   if (!st.seeded) { st.seeded = true; if (!st.songs.length) st.songs = STARTER_SONGS.map(s => ({ id: uid(), ...s })); }
 }
 
@@ -1429,7 +1436,7 @@ function migrate(st) {
   $('#itemTitle').textContent = I18N.t('Open a playlist item, a Bible passage or a song');
   $('#refHint').innerHTML = I18N.html('refHint');
   await refreshAutoSize();
-  wire(); bindSettings(); wireStage();
+  wire(); bindSettings(); wireStage(); wireRemote();
   state.bibleCache[want] = await api.loadBible(want);
   state.bible = state.bibleCache[want]; state.bible.id = state.bible.id || want;
   state.bible.lang = state.bible.lang || state.bibles.find(b => b.id === want)?.lang || '';

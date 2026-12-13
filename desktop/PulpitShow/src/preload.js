@@ -27,5 +27,9 @@ contextBridge.exposeInMainWorld('api', {
   settings: (s) => ipcRenderer.send('settings', s),
   ready: () => ipcRenderer.send('ready'),
   nav: (d) => ipcRenderer.send('nav', d),
+  remoteConfig: (cfg) => ipcRenderer.send('remote:config', cfg),
+  remoteState: (st, vol, rect) => ipcRenderer.send('remote:state', st, vol, rect),
+  remoteReply: (id, result) => ipcRenderer.send('remote:reply', id, result),
+  remoteInfo: () => ipcRenderer.invoke('remote:info'),
   on: (ch, fn) => ipcRenderer.on(ch, (_e, p) => fn(p))
 });

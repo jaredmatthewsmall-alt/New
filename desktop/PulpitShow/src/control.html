@@ -22,6 +22,7 @@
     <button class="tool" id="btnStage" title="Stage display on/off"><i>▣</i><span>Stage</span></button>
     <button class="tool" id="tScreens" title="Screen configuration"><i>🖥</i><span>Screens</span></button>
     <button class="tool" id="btnSettings" title="Settings"><i>⚙</i><span>Settings</span></button>
+    <button class="tool" id="btnRemote" title="Control PulpitShow from a phone"><i>📱</i><span>Remote</span></button>
   </nav>
   <div class="hstatus"><span id="clockNow"></span></div>
 </header>
@@ -196,6 +197,31 @@
 </div>
 
 
+<!-- Remote control (phone app) -->
+<div id="remoteModal" class="modal hidden">
+  <div class="dialog">
+    <h2>Remote control</h2>
+    <div class="row"><label class="sw"><input type="checkbox" id="remEnabled"><span></span></label><b>Allow phones to control PulpitShow</b></div>
+    <div id="remStatus" class="hint"></div>
+    <div class="remgrid">
+      <div>
+        <div class="sublabel">Computer address</div>
+        <div id="remAddrs"></div>
+      </div>
+      <div>
+        <div class="sublabel">PIN</div>
+        <div class="row"><span id="remPin" class="rempin" data-noi18n></span><button id="remNewPin" class="small">New PIN</button></div>
+      </div>
+      <div>
+        <div class="sublabel">Port</div>
+        <input id="remPort" type="number" min="1024" max="65535" class="remport">
+      </div>
+    </div>
+    <div class="hint">Open the PulpitShow Remote app on an Android phone on the same Wi-Fi network. Tap Find, or type the address above, then enter the PIN. The first time, Windows may ask whether PulpitShow can use the network: allow it on private networks.</div>
+    <div class="row end"><span class="grow"></span><button id="remDone" class="primary">Done</button></div>
+  </div>
+</div>
+
 <!-- Text item editor -->
 <div id="textModal" class="modal hidden">
   <div class="dialog">
@@ -333,5 +359,6 @@
 <script src="render.js"></script>
 <script src="timer.js"></script>
 <script src="control.js"></script>
+<script src="remote-control.js"></script>
 </body>
 </html>
