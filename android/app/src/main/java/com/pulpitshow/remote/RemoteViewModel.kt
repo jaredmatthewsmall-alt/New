@@ -132,7 +132,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
                         when (code) {
                             401 -> fail("Wrong PIN. The PIN may have changed on the computer.")
                             429 -> fail("Too many wrong PINs. Wait a minute and try again.")
-                            else -> retry(if (t != null) niceError(t) else "PulpitShow closed the connection")
+                            else -> retry(if (t != null) niceError(t) else "Pillar closed the connection")
                         }
                     }
                 }
@@ -277,8 +277,8 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun niceError(t: Throwable): String = when (t) {
-        is java.net.ConnectException -> "Can't reach PulpitShow. Is Remote turned on, and is the phone on the same Wi-Fi?"
-        is java.net.SocketTimeoutException -> "PulpitShow isn't answering"
+        is java.net.ConnectException -> "Can't reach Pillar. Is Remote turned on, and is the phone on the same Wi-Fi?"
+        is java.net.SocketTimeoutException -> "Pillar isn't answering"
         is java.net.UnknownHostException -> "Unknown address"
         is java.net.NoRouteToHostException -> "No route to the computer. Check the Wi-Fi network."
         else -> t.message ?: t.javaClass.simpleName

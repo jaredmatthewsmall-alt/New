@@ -29,7 +29,7 @@ data class Found(val name: String, val host: String, val port: Int)
 
 class AuthException(msg: String) : IOException(msg)
 
-/** Talks to the PulpitShow remote server (desktop src/remote.js). */
+/** Talks to the Pillar remote server (desktop src/remote.js). */
 class RemoteClient(val server: Server) {
     private val base = "http://${hostForUrl(server.host)}:${server.port}"
 
@@ -104,7 +104,7 @@ class RemoteClient(val server: Server) {
 
         private fun hostForUrl(h: String) = if (h.contains(':') && !h.startsWith("[")) "[$h]" else h
 
-        /** Asks every computer on the Wi-Fi network running PulpitShow (with Remote on) to answer. */
+        /** Asks every computer on the Wi-Fi network running Pillar (with Remote on) to answer. */
         suspend fun discover(context: Context, timeoutMs: Long = 1800): List<Found> = withContext(Dispatchers.IO) {
             val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             val lock = wifi?.createMulticastLock("pulpitshow-discovery")?.apply { setReferenceCounted(false); acquire() }
@@ -127,7 +127,7 @@ class RemoteClient(val server: Server) {
                             val p = DatagramPacket(buf, buf.size)
                             sock.receive(p)
                             val o = JSONObject(String(p.data, 0, p.length))
-                            if (o.optString("app") != "PulpitShow") continue
+                            if (o.optString("app") != "Pillar") continue
                             val host = p.address.hostAddress ?: continue
                             val port = o.optInt("port", 1789)
                             found["$host:$port"] = Found(o.optString("name", host), host, port)

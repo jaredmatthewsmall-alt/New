@@ -28,7 +28,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
   // info needs no PIN; everything else does
   const info = JSON.parse((await req('GET', '/api/info')).data);
-  assert.strictEqual(info.app, 'PulpitShow'); assert.strictEqual(info.version, '9.9.9');
+  assert.strictEqual(info.app, 'Pillar'); assert.strictEqual(info.version, '9.9.9');
   assert.strictEqual((await req('GET', '/api/state')).status, 401);
   assert.strictEqual((await req('GET', '/api/state', { pin: '000000' })).status, 401);
 

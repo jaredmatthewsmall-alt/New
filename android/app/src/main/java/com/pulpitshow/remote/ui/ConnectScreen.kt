@@ -1,6 +1,8 @@
 package com.pulpitshow.remote.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +45,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import com.pulpitshow.remote.R
 import com.pulpitshow.remote.Conn
 import com.pulpitshow.remote.RemoteViewModel
 import com.pulpitshow.remote.Server
@@ -66,18 +70,20 @@ fun ConnectScreen(vm: RemoteViewModel) {
         Modifier.fillMaxSize().statusBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("✦", color = Accent, fontSize = 30.sp)
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text("PulpitShow Remote", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Control PulpitShow from your phone", color = Muted, fontSize = 14.sp)
-            }
+        // Logo: the pillar mark, PILLAR, and a yellow rule, as in the Pillar logo
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(painterResource(R.drawable.pillar_mark), contentDescription = null, modifier = Modifier.size(width = 78.dp, height = 76.dp))
+            Spacer(Modifier.height(14.dp))
+            Text("PILLAR", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.width(96.dp).height(4.dp).background(Accent))
+            Spacer(Modifier.height(10.dp))
+            Text("Remote", color = Muted, fontSize = 15.sp, letterSpacing = 2.sp)
         }
 
         InfoCard {
             Text("1. On the computer", fontWeight = FontWeight.SemiBold)
-            Text("In PulpitShow, click 📱 Remote in the toolbar and turn on “Allow phones to control PulpitShow”. Keep this phone on the same Wi-Fi network as the computer.", color = Muted, fontSize = 14.sp)
+            Text("In Pillar, click 📱 Remote in the toolbar and turn on “Allow phones to control Pillar”. Keep this phone on the same Wi-Fi network as the computer.", color = Muted, fontSize = 14.sp)
         }
 
         InfoCard {
@@ -88,7 +94,7 @@ fun ConnectScreen(vm: RemoteViewModel) {
                     Text(if (finding) "Searching…" else "Find")
                 }
             }
-            if (found.isEmpty() && !finding) Text("Tap Find, or type the address shown in PulpitShow's Remote window below.", color = Muted, fontSize = 14.sp)
+            if (found.isEmpty() && !finding) Text("Tap Find, or type the address shown in Pillar's Remote window below.", color = Muted, fontSize = 14.sp)
             for (f in found) {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
@@ -138,7 +144,7 @@ fun ConnectScreen(vm: RemoteViewModel) {
             }
         }
         Text(
-            "Can't connect? Check that Remote is on in PulpitShow, that both devices use the same Wi-Fi network, and that Windows Firewall allows PulpitShow on private networks.",
+            "Can't connect? Check that Remote is on in Pillar, that both devices use the same Wi-Fi network, and that Windows Firewall allows Pillar on private networks.",
             color = Muted, fontSize = 13.sp
         )
     }

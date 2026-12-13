@@ -3,7 +3,7 @@ package com.pulpitshow.remote
 import org.json.JSONArray
 import org.json.JSONObject
 
-// What PulpitShow sends in /api/state and the "state" event (see desktop src/remote-control.js).
+// What Pillar sends in /api/state and the "state" event (see desktop src/remote-control.js).
 
 data class LiveInfo(val key: String?, val label: String, val black: Boolean, val hidden: Boolean, val mediaName: String?, val mediaIsLogo: Boolean, val mediaType: String?)
 data class CurItem(val key: String, val kind: String, val title: String, val sub: String)
@@ -91,7 +91,7 @@ data class RemoteState(
     }
 }
 
-/** A timer's value now, counting on from the value PulpitShow sent. */
+/** A timer's value now, counting on from the value Pillar sent. */
 fun Timer.valueAt(receivedAt: Long, now: Long): Int {
     val elapsed = ((now - receivedAt) / 1000).toInt()
     val v = when {

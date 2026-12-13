@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Launcher icon for Android 7 (adaptive icons start at Android 8) -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item><shape android:shape="oval"><solid android:color="#FF12305A" /></shape></item>
+    <item><shape android:shape="oval"><solid android:color="#FF011F53" /></shape></item>
     <item android:drawable="@drawable/ic_launcher_foreground" />
 </layer-list>

@@ -1,4 +1,4 @@
-// PulpitShow interface translations (English source -> 한국어 / 日本語).
+// Pillar interface translations (English source -> 한국어 / 日本語).
 // Interface text is translated by matching the English string; user content
 // (slides, Bible text, song lyrics, anything typed) is never touched.
 (function (root) {
@@ -14,17 +14,17 @@
     ['Projector output on/off (F5)', '프로젝터 송출 켜기/끄기 (F5)', 'プロジェクター出力のオン/オフ (F5)'], ['Stage display on/off', '무대 화면 켜기/끄기', 'ステージディスプレイのオン/オフ'],
     ['Screen configuration', '화면 구성', 'スクリーン構成'],
     // remote control
-    ['Remote', '리모컨', 'リモコン'], ['Control PulpitShow from a phone', '휴대폰으로 PulpitShow 조작', 'スマートフォンから PulpitShow を操作'],
-    ['Remote control', '원격 조작', 'リモート操作'], ['Allow phones to control PulpitShow', '휴대폰에서 PulpitShow를 조작하도록 허용', 'スマートフォンからの PulpitShow の操作を許可'],
+    ['Remote', '리모컨', 'リモコン'], ['Control Pillar from a phone', '휴대폰으로 Pillar 조작', 'スマートフォンから Pillar を操作'],
+    ['Remote control', '원격 조작', 'リモート操作'], ['Allow phones to control Pillar', '휴대폰에서 Pillar를 조작하도록 허용', 'スマートフォンからの Pillar の操作を許可'],
     ['Computer address', '컴퓨터 주소', 'コンピューターのアドレス'], ['PIN', 'PIN', 'PIN'], ['New PIN', '새 PIN', '新しい PIN'], ['Port', '포트', 'ポート'],
     ['Remote control is off.', '원격 조작이 꺼져 있습니다.', 'リモート操作はオフです。'], ['Starting…', '시작하는 중…', '開始しています…'],
     ['1 device connected', '기기 1대 연결됨', '1 台のデバイスが接続中'],
     ['This computer is not on a network.', '이 컴퓨터가 네트워크에 연결되어 있지 않습니다.', 'このコンピューターはネットワークに接続されていません。'],
     ['Choose a port from 1024 to 65535.', '1024에서 65535 사이의 포트를 선택하세요.', '1024～65535 のポートを選んでください。'],
     ['New PIN made. Connected phones need the new PIN.', '새 PIN을 만들었습니다. 연결된 휴대폰은 새 PIN이 필요합니다.', '新しい PIN を作成しました。接続中のスマートフォンには新しい PIN が必要です。'],
-    ['Open the PulpitShow Remote app on an Android phone on the same Wi-Fi network. Tap Find, or type the address above, then enter the PIN. The first time, Windows may ask whether PulpitShow can use the network: allow it on private networks.',
-      '같은 Wi-Fi에 연결된 Android 휴대폰에서 PulpitShow Remote 앱을 여세요. 찾기를 누르거나 위의 주소를 입력한 다음 PIN을 입력하세요. 처음에는 Windows에서 PulpitShow의 네트워크 사용을 허용할지 물을 수 있습니다. 개인 네트워크에서 허용하세요.',
-      '同じ Wi-Fi に接続した Android スマートフォンで PulpitShow Remote アプリを開きます。「検索」をタップするか上のアドレスを入力し、PIN を入力してください。初回は Windows が PulpitShow のネットワーク使用を確認することがあります。プライベート ネットワークで許可してください。'],
+    ['Open the Pillar Remote app on an Android phone on the same Wi-Fi network. Tap Find, or type the address above, then enter the PIN. The first time, Windows may ask whether Pillar can use the network: allow it on private networks.',
+      '같은 Wi-Fi에 연결된 Android 휴대폰에서 Pillar Remote 앱을 여세요. 찾기를 누르거나 위의 주소를 입력한 다음 PIN을 입력하세요. 처음에는 Windows에서 Pillar의 네트워크 사용을 허용할지 물을 수 있습니다. 개인 네트워크에서 허용하세요.',
+      '同じ Wi-Fi に接続した Android スマートフォンで Pillar Remote アプリを開きます。「検索」をタップするか上のアドレスを入力し、PIN を入力してください。初回は Windows が Pillar のネットワーク使用を確認することがあります。プライベート ネットワークで許可してください。'],
     // left column
     ['Playlists', '재생목록', 'プレイリスト'], ['Open a saved playlist', '저장된 재생목록 열기', '保存したプレイリストを開く'],
     ['Save this playlist to a file', '이 재생목록을 파일로 저장', 'このプレイリストをファイルに保存'], ['New playlist', '새 재생목록', '新しいプレイリスト'],
@@ -108,12 +108,12 @@
     ['Audience', '청중', 'オーディエンス'], ['Add an audience screen', '청중 화면 추가', 'オーディエンス画面を追加'], ['Add a stage screen', '무대 화면 추가', 'ステージ画面を追加'],
     ['Remove screen', '화면 제거', 'スクリーンを削除'], ['Your displays — click one to send this screen there', '연결된 디스플레이 — 클릭하면 이 화면을 그곳으로 보냅니다', '接続中のディスプレイ — クリックでこの画面を割り当て'],
     ['Output', '출력', '出力先'], ['Resolution', '해상도', '解像度'], ['Stage layout', '무대 레이아웃', 'ステージのレイアウト'],
-    ["“Automatic” picks the next free display that isn't showing the PulpitShow controls. “Window” opens a normal window, which is handy for testing on one screen.",
-      '“자동”은 PulpitShow 조작 화면이 아닌 빈 디스플레이를 고릅니다. “창”은 일반 창으로 열려 화면 하나로 테스트할 때 편리합니다.',
-      '「自動」は PulpitShow の操作画面以外の空いているディスプレイを選びます。「ウィンドウ」は通常のウィンドウで開き、1画面でのテストに便利です。'],
+    ["“Automatic” picks the next free display that isn't showing the Pillar controls. “Window” opens a normal window, which is handy for testing on one screen.",
+      '“자동”은 Pillar 조작 화면이 아닌 빈 디스플레이를 고릅니다. “창”은 일반 창으로 열려 화면 하나로 테스트할 때 편리합니다.',
+      '「自動」は Pillar の操作画面以外の空いているディスプレイを選びます。「ウィンドウ」は通常のウィンドウで開き、1画面でのテストに便利です。'],
     ['Automatic', '자동', '自動'], ['Window (for testing)', '창 (테스트용)', 'ウィンドウ（テスト用）'], ['Window', '창', 'ウィンドウ'],
     ['Audience screen', '청중 화면', 'オーディエンス画面'], ['Stage screen', '무대 화면', 'ステージ画面'], ['Matches display', '디스플레이에 맞춤', 'ディスプレイに合わせる'],
-    ['Main Projector', '메인 프로젝터', 'メインプロジェクター'], ['PulpitShow controls', 'PulpitShow 조작 화면', 'PulpitShow 操作画面'], ['No audience screens', '청중 화면 없음', 'オーディエンス画面なし'], ['No stage screens', '무대 화면 없음', 'ステージ画面なし'],
+    ['Main Projector', '메인 프로젝터', 'メインプロジェクター'], ['Pillar controls', 'Pillar 조작 화면', 'Pillar 操作画面'], ['No audience screens', '청중 화면 없음', 'オーディエンス画面なし'], ['No stage screens', '무대 화면 없음', 'ステージ画面なし'],
     ['Match output screen', '출력 화면에 맞춤', '出力画面に合わせる'],
     // settings
     ['Screens & resolution', '화면 및 해상도', 'スクリーンと解像度'], ['Open Screen Configuration…', '화면 구성 열기…', 'スクリーン構成を開く…'],
@@ -156,8 +156,8 @@
     ['Now using the default theme', '이제 기본 테마를 사용합니다', '既定のテーマを使用しています'], ['Choose a logo in Settings first.', '먼저 설정에서 로고를 선택하세요.', '先に設定でロゴを選んでください。'],
     ['Open a song or text item to edit it.', '편집할 찬양이나 텍스트 항목을 여세요.', '編集する曲やテキストを開いてください。'], ['Only songs and text slides can be edited.', '찬양과 텍스트 슬라이드만 편집할 수 있습니다.', '編集できるのは曲とテキストスライドだけです。'],
     ['Delete this song from the library?', '이 찬양을 목록에서 삭제할까요?', 'この曲をライブラリから削除しますか？'],
-    ['Reset the default theme to PulpitShow’s original style?', '기본 테마를 PulpitShow 원래 스타일로 되돌릴까요?', '既定のテーマを PulpitShow の元のスタイルに戻しますか？'],
-    ['This display shows the PulpitShow controls. Send this screen there anyway? It will cover the controls.', '이 디스플레이에는 PulpitShow 조작 화면이 있습니다. 그래도 보낼까요? 조작 화면이 가려집니다.', 'このディスプレイには PulpitShow の操作画面があります。それでも割り当てますか？操作画面が隠れます。'],
+    ['Reset the default theme to Pillar’s original style?', '기본 테마를 Pillar 원래 스타일로 되돌릴까요?', '既定のテーマを Pillar の元のスタイルに戻しますか？'],
+    ['This display shows the Pillar controls. Send this screen there anyway? It will cover the controls.', '이 디스플레이에는 Pillar 조작 화면이 있습니다. 그래도 보낼까요? 조작 화면이 가려집니다.', 'このディスプレイには Pillar の操作画面があります。それでも割り当てますか？操作画面が隠れます。'],
     ['Clear the service order?', '예배 순서를 지울까요?', '礼拝の順序を消去しますか？'],
     ['Language', '언어', '言語']
   ];

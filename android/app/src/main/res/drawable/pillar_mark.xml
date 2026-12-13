@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Pillar mark, for use inside the app -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="43dp" android:height="41.7dp"
+    android:viewportWidth="428" android:viewportHeight="417">
+    <path android:fillColor="#FFFDC906" android:pathData="M28,0 h372 a28,28 0 0 1 28,28 v0 a28,28 0 0 1 -28,28 h-372 a28,28 0 0 1 -28,-28 v0 a28,28 0 0 1 28,-28 z M95.5,44 h0 a28.5,28.5 0 0 1 28.5,28.5 v272 a28.5,28.5 0 0 1 -28.5,28.5 h-0 a28.5,28.5 0 0 1 -28.5,-28.5 v-272 a28.5,28.5 0 0 1 28.5,-28.5 z M213.5,44 h0 a28.5,28.5 0 0 1 28.5,28.5 v272 a28.5,28.5 0 0 1 -28.5,28.5 h-0 a28.5,28.5 0 0 1 -28.5,-28.5 v-272 a28.5,28.5 0 0 1 28.5,-28.5 z M331.5,44 h0 a28.5,28.5 0 0 1 28.5,28.5 v272 a28.5,28.5 0 0 1 -28.5,28.5 h-0 a28.5,28.5 0 0 1 -28.5,-28.5 v-272 a28.5,28.5 0 0 1 28.5,-28.5 z M28,361 h372 a28,28 0 0 1 28,28 v0 a28,28 0 0 1 -28,28 h-372 a28,28 0 0 1 -28,-28 v0 a28,28 0 0 1 28,-28 z" />
+</vector>

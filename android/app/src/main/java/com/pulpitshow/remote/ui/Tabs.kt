@@ -130,7 +130,7 @@ fun SlidesTab(vm: RemoteViewModel, s: RemoteState) {
                 val live = i == s.liveIdx
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).clip(RoundedCornerShape(8.dp))
-                        .background(if (live) Color(0xFF3A3420) else Panel)
+                        .background(if (live) Color(0xFF223A72) else Panel)
                         .border(if (live) 2.dp else 1.dp, if (live) Accent else Line, RoundedCornerShape(8.dp))
                         .clickable { haptic.performHapticFeedback(HapticFeedbackType.LongPress); vm.goSlide(i) }
                         .padding(12.dp)
@@ -165,7 +165,7 @@ fun PlaylistTab(vm: RemoteViewModel, s: RemoteState) {
                 }
             }
         }
-        if (s.items.isEmpty()) return Empty("This playlist is empty.\nAdd items in PulpitShow, or open a song or passage and tap ＋ Playlist.")
+        if (s.items.isEmpty()) return Empty("This playlist is empty.\nAdd items in Pillar, or open a song or passage and tap ＋ Playlist.")
         Text("Tap to open · ▶ to show the first slide now", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
         LazyColumn(contentPadding = PaddingValues(vertical = 6.dp)) {
             itemsIndexed(s.items) { i, it ->
@@ -304,7 +304,7 @@ fun SongsTab(vm: RemoteViewModel, s: RemoteState) {
             trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { vm.songText.value = "" }) { Icon(Icons.Default.Clear, "Clear") } },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
         )
-        if (list.isEmpty()) return Empty(if (s.songs.isEmpty()) "No songs yet. Add songs in PulpitShow." else "No songs match.")
+        if (list.isEmpty()) return Empty(if (s.songs.isEmpty()) "No songs yet. Add songs in Pillar." else "No songs match.")
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             items(list, key = { it.id }) { song ->
                 val isOpen = s.cur?.key == "song:${song.id}"
@@ -333,7 +333,7 @@ fun MediaTab(vm: RemoteViewModel, s: RemoteState) {
                 OutlinedButton(onClick = { vm.send("mediaCtl", "action" to "restart") }) { Text("⏮") }
             }
         }
-        if (s.media.all { it.files.isEmpty() }) return Empty("No media yet. Add pictures and videos to folders in PulpitShow.")
+        if (s.media.all { it.files.isEmpty() }) return Empty("No media yet. Add pictures and videos to folders in Pillar.")
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             s.media.filter { it.files.isNotEmpty() }.forEach { f ->
                 item(key = "h" + f.id) {
@@ -367,7 +367,7 @@ fun StageTab(vm: RemoteViewModel, s: RemoteState) {
             SwitchRow("Stage screens", s.stageOn) { vm.send("screen", "group" to "stage", "on" to it) }
         }
         item { Section("Timers") }
-        if (s.timers.isEmpty()) item { Text("No timers. Add them in PulpitShow.", color = Muted, modifier = Modifier.padding(14.dp)) }
+        if (s.timers.isEmpty()) item { Text("No timers. Add them in Pillar.", color = Muted, modifier = Modifier.padding(14.dp)) }
         items(s.timers, key = { it.id }) { t ->
             val v = t.valueAt(s.receivedAt, now)
             val onStage = s.stageTimerId == t.id
@@ -449,7 +449,7 @@ private fun IconToggle(glyph: String, on: Boolean, description: String, onClick:
 // ================= MACROS =================
 @Composable
 fun MacrosTab(vm: RemoteViewModel, s: RemoteState) {
-    if (s.macros.isEmpty()) return Empty("No macros. Make them in PulpitShow.")
+    if (s.macros.isEmpty()) return Empty("No macros. Make them in Pillar.")
     val haptic = LocalHapticFeedback.current
     LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = PaddingValues(8.dp)) {
         items(s.macros, key = { it.id }) { m ->

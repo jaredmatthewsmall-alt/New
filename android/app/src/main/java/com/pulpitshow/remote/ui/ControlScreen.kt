@@ -62,13 +62,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import com.pulpitshow.remote.R
 import com.pulpitshow.remote.Conn
 import com.pulpitshow.remote.RemoteState
 import com.pulpitshow.remote.RemoteViewModel
 import com.pulpitshow.remote.Tab as RTab
 
 @Composable
-fun PulpitRemoteApp(vm: RemoteViewModel) {
+fun PillarRemoteApp(vm: RemoteViewModel) {
     val conn by vm.conn.collectAsState()
     val state by vm.state.collectAsState()
     val snack = remember { SnackbarHostState() }
@@ -121,10 +123,10 @@ private fun TopBar(vm: RemoteViewModel, conn: Conn) {
     val showPreview by vm.showPreview.collectAsState()
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("✦", color = Accent, fontSize = 20.sp)
-            Spacer(Modifier.width(8.dp))
+            Image(painterResource(R.drawable.pillar_mark), contentDescription = null, modifier = Modifier.size(width = 24.dp, height = 23.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("PulpitShow", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("PILLAR", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, letterSpacing = 2.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (conn == Conn.Connected) Color(0xFF2ECC71) else Warn))
                     Spacer(Modifier.width(6.dp))
@@ -232,7 +234,7 @@ private fun Quick(label: String, on: Boolean, modifier: Modifier, danger: Boolea
         shape = RoundedCornerShape(8.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = when { on -> Accent; danger -> Color(0xFF4A2522); else -> Panel2 },
+            containerColor = when { on -> Accent; danger -> Color(0xFF4A1F2E); else -> Panel2 },
             contentColor = if (on) Color(0xFF111111) else Color.White
         )
     ) { Text(label, fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 13.sp, maxLines = 2) }

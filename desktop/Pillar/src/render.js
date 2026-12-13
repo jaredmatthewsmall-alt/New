@@ -44,7 +44,7 @@
       fill: { on: false, color: '#000000', alpha: 0.6 }, stroke: { on: false, color: '#ffffff', width: 4 },
       shadow: { on: false, color: '#000000', alpha: 0.6, blur: 40, x: 0, y: 12 }, feather: { on: false, amount: 30 }, blur: { on: false, amount: 24 } },
     text: { font: 'Segoe UI', weight: 600, size: 110, scaling: 'fit', bold: false, italic: false, underline: false, strike: false, caps: 'none',
-      fillMode: 'color', color: '#ffffff', gradient: { from: '#ffffff', to: '#f5c518', angle: 180 }, media: null,
+      fillMode: 'color', color: '#ffffff', gradient: { from: '#ffffff', to: '#fdc906', angle: 180 }, media: null,
       align: 'center', valign: 'middle', lineHeight: 1.22, letterSpacing: 0,
       stroke: { on: false, color: '#000000', width: 3 }, shadow: { on: true, color: '#000000', alpha: 0.85, blur: 18, x: 0, y: 4 } },
     ref: { show: true, position: 'bottom', size: 46 }

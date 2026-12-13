@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "PulpitShowRemote"
+rootProject.name = "PillarRemote"
 include(":app")

@@ -9,8 +9,8 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.pulpitshow.remote.ui.PulpitRemoteApp
-import com.pulpitshow.remote.ui.PulpitTheme
+import com.pulpitshow.remote.ui.PillarRemoteApp
+import com.pulpitshow.remote.ui.PillarTheme
 
 class MainActivity : ComponentActivity() {
     private val vm: RemoteViewModel by viewModels()
@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
                 if (keepOn && conn != Conn.Idle) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-            PulpitTheme { PulpitRemoteApp(vm) }
+            PillarTheme { PillarRemoteApp(vm) }
         }
     }
 

@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Drives a real PulpitShow running on this machine (set PULPIT_HOST / PULPIT_PIN; skipped otherwise).
+ * Drives a real Pillar running on this machine (set PULPIT_HOST / PULPIT_PIN; skipped otherwise).
  * Saves screenshots to build/screens.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -71,7 +71,7 @@ class EndToEndTest {
     private fun waitText(text: String, ms: Long = 8000) =
         rule.waitUntil(ms) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
-    @Test fun drivesPulpitShow() {
+    @Test fun drivesPillar() {
         assumeTrue("PULPIT_HOST not set", host != null)
         shot("1-connect")
         rule.onNode(hasSetTextAction() and hasText("Computer address")).performTextInput(host!!)

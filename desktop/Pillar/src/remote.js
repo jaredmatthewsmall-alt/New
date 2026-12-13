@@ -1,6 +1,6 @@
-// PulpitShow - remote control server (main process)
+// Pillar - remote control server (main process)
 //
-// Lets the PulpitShow Remote Android app (or anything that speaks HTTP) drive the
+// Lets the Pillar Remote Android app (or anything that speaks HTTP) drive the
 // control window over the local network. No extra npm packages are needed.
 //
 //   GET  /api/info                      name and version (no PIN needed; used by discovery)
@@ -73,9 +73,9 @@ function createRemote({ version, sendToControl, capturePreview }) {
   function runCommand(body) {
     return new Promise(resolve => {
       const id = ++seq;
-      const timer = setTimeout(() => { pending.delete(id); resolve({ ok: false, error: 'PulpitShow did not answer' }); }, 8000);
+      const timer = setTimeout(() => { pending.delete(id); resolve({ ok: false, error: 'Pillar did not answer' }); }, 8000);
       pending.set(id, { resolve, timer });
-      if (!sendToControl('remote', { ...body, rid: id })) { clearTimeout(timer); pending.delete(id); resolve({ ok: false, error: 'PulpitShow is not ready' }); }
+      if (!sendToControl('remote', { ...body, rid: id })) { clearTimeout(timer); pending.delete(id); resolve({ ok: false, error: 'Pillar is not ready' }); }
     });
   }
 
@@ -83,10 +83,10 @@ function createRemote({ version, sendToControl, capturePreview }) {
   async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
     const ip = req.socket.remoteAddress || '';
-    if (url.pathname === '/api/info') return json(res, 200, { app: 'PulpitShow', version, name: os.hostname() });
+    if (url.pathname === '/api/info') return json(res, 200, { app: 'Pillar', version, name: os.hostname() });
     if (!url.pathname.startsWith('/api/')) {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('PulpitShow remote control is running. Use the PulpitShow Remote app to connect.\n');
+      return res.end('Pillar remote control is running. Use the Pillar Remote app to connect.\n');
     }
     if (locked(ip)) return json(res, 429, { ok: false, error: 'Too many wrong PINs. Wait a minute and try again.' });
     if (!pinOk(req, url)) { fail(ip); return json(res, 401, { ok: false, error: 'Wrong PIN' }); }
@@ -142,7 +142,7 @@ function createRemote({ version, sendToControl, capturePreview }) {
     udp.on('error', () => { try { udp.close(); } catch {} udp = null; });
     udp.on('message', (msg, rinfo) => {
       if (!cfg.enabled || msg.toString('utf8').trim() !== DISCOVER_MSG) return;
-      const reply = Buffer.from(JSON.stringify({ app: 'PulpitShow', name: os.hostname(), port: cfg.port, version }));
+      const reply = Buffer.from(JSON.stringify({ app: 'Pillar', name: os.hostname(), port: cfg.port, version }));
       udp.send(reply, rinfo.port, rinfo.address);
     });
     udp.bind(DISCOVERY_PORT);

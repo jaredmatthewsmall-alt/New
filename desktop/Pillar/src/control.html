@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; style-src 'self' 'unsafe-inline'; media-src 'self' file: data:; img-src 'self' file: data:">
-<title>PulpitShow</title>
+<title>Pillar</title>
 <link rel="stylesheet" href="render.css">
 <link rel="stylesheet" href="control.css">
 </head>
 <body>
 <header>
-  <div class="brand"><span class="logo">✦</span> PulpitShow</div>
+  <div class="brand"><svg class="logo" viewBox="0 0 428 417" aria-hidden="true"><g fill="#FDC906"><rect x="0" y="0" width="428" height="56" rx="28"/><rect x="67" y="44" width="57" height="329" rx="28.5"/><rect x="185" y="44" width="57" height="329" rx="28.5"/><rect x="303" y="44" width="57" height="329" rx="28.5"/><rect x="0" y="361" width="428" height="56" rx="28"/></g></svg>PILLAR</div>
   <nav class="tools">
     <button class="tool" id="tBible" title="Bible (Ctrl+F)"><i>📖</i><span>Bible</span></button>
     <button class="tool" id="tMedia" title="Media bin"><i>🖼</i><span>Media</span></button>
@@ -22,7 +22,7 @@
     <button class="tool" id="btnStage" title="Stage display on/off"><i>▣</i><span>Stage</span></button>
     <button class="tool" id="tScreens" title="Screen configuration"><i>🖥</i><span>Screens</span></button>
     <button class="tool" id="btnSettings" title="Settings"><i>⚙</i><span>Settings</span></button>
-    <button class="tool" id="btnRemote" title="Control PulpitShow from a phone"><i>📱</i><span>Remote</span></button>
+    <button class="tool" id="btnRemote" title="Control Pillar from a phone"><i>📱</i><span>Remote</span></button>
   </nav>
   <div class="hstatus"><span id="clockNow"></span></div>
 </header>
@@ -201,7 +201,7 @@
 <div id="remoteModal" class="modal hidden">
   <div class="dialog">
     <h2>Remote control</h2>
-    <div class="row"><label class="sw"><input type="checkbox" id="remEnabled"><span></span></label><b>Allow phones to control PulpitShow</b></div>
+    <div class="row"><label class="sw"><input type="checkbox" id="remEnabled"><span></span></label><b>Allow phones to control Pillar</b></div>
     <div id="remStatus" class="hint"></div>
     <div class="remgrid">
       <div>
@@ -217,7 +217,7 @@
         <input id="remPort" type="number" min="1024" max="65535" class="remport">
       </div>
     </div>
-    <div class="hint">Open the PulpitShow Remote app on an Android phone on the same Wi-Fi network. Tap Find, or type the address above, then enter the PIN. The first time, Windows may ask whether PulpitShow can use the network: allow it on private networks.</div>
+    <div class="hint">Open the Pillar Remote app on an Android phone on the same Wi-Fi network. Tap Find, or type the address above, then enter the PIN. The first time, Windows may ask whether Pillar can use the network: allow it on private networks.</div>
     <div class="row end"><span class="grow"></span><button id="remDone" class="primary">Done</button></div>
   </div>
 </div>
@@ -258,7 +258,7 @@
           <label id="scrResWrap">Resolution <select id="scrRes"></select></label>
           <label id="scrLayoutWrap">Stage layout <select id="scrLayout"></select></label>
         </div>
-        <div class="hint">“Automatic” picks the next free display that isn't showing the PulpitShow controls. “Window” opens a normal window, which is handy for testing on one screen.</div>
+        <div class="hint">“Automatic” picks the next free display that isn't showing the Pillar controls. “Window” opens a normal window, which is handy for testing on one screen.</div>
       </div>
     </div>
   </div>

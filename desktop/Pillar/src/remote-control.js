@@ -1,4 +1,4 @@
-// PulpitShow - remote control (control-window side)
+// Pillar - remote control (control-window side)
 // Sends a snapshot of what the operator sees to the main process (remote.js serves it to
 // phones), and runs the commands phones send. Loaded after control.js and uses its globals.
 
@@ -76,7 +76,7 @@ async function runRemote(c) {
     }
     case 'black': if (c.on == null || !!c.on !== state.black) toggleBlack(); return {};
     case 'hide': if (c.on == null || !!c.on !== state.hidden) toggleHide(); return {};
-    case 'logo': if (!state.media?.logo && !S().logo) throw new Error('Choose a logo in PulpitShow Settings first.'); toggleLogo(); return {};
+    case 'logo': if (!state.media?.logo && !S().logo) throw new Error('Choose a logo in Pillar Settings first.'); toggleLogo(); return {};
     case 'clearAll': clearAll(); return {};
     case 'clearMedia': setMedia(null); return {};
     case 'mediaCtl': if (['toggle', 'restart'].includes(c.action)) { api.mediaCtl(c.action); preview.mediaCtl(c.action); } return {};

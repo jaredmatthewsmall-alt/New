@@ -1,10 +1,10 @@
-# PulpitShow
+# Pillar
 
 Church presentation software for Windows with a built-in, searchable King James Bible. It works like FreeShow: you run it from a control window on your laptop, and the slides show full-screen on the projector or TV.
 
 ## Running it
 
-- **Quickest:** double-click `PulpitShow-Portable-1.0.0.exe`. You don't need to install anything. The first launch takes a few seconds while it unpacks.
+- **Quickest:** double-click `Pillar-Portable-1.0.0.exe`. You don't need to install anything. The first launch takes a few seconds while it unpacks.
   - Windows SmartScreen may warn about an unsigned app. Click **More info → Run anyway**.
 - **From source:** install Node.js 20+ on Windows, then run in this folder:
   ```
@@ -28,7 +28,7 @@ The control window is laid out like ProPresenter:
 4. **Songs:** open the Songs drawer, then click a song to see its slides. A blank line in the lyrics starts a new slide, and a line like `[Chorus]` labels the slide.
 5. **Text:** the **Aa Text** button makes text or announcement slides and adds them to the playlist.
 6. **Media:** add images and videos to folders, then click one to show it. Each folder is set to show its media either **full screen** (which clears the slide text, for announcements and countdowns) or as a **background** behind slide text, which loops.
-7. **Playlists:** click **＋ Add to playlist** on anything you open. Drag items to reorder them, and double-click a playlist to rename it. Use ⤓ / ⤒ to save a playlist to a `.pulpit` file or open one.
+7. **Playlists:** click **＋ Add to playlist** on anything you open. Drag items to reorder them, and double-click a playlist to rename it. Use ⤓ / ⤒ to save a playlist to a `.pillar` file (older `.pulpit` files still open) or open one.
 8. Arrow keys step through slides and carry on into the next playlist item.
 9. **Theme (◧):** the Shape & Text editor, like ProPresenter's.
    - **Shape:** position, size (with aspect lock), rotation, opacity, corner radius, padding, fill, stroke, shadow, feathering, background blur and visibility. You can also drag and resize the box on the canvas.
@@ -49,10 +49,10 @@ The Screen Configuration window works like ProPresenter's.
 - **Macros:** coloured one-click buttons that run a list of actions: change stage layouts (all screens or one), start, stop or reset timers, choose the stage timer, show or hide a message, clear, black, logo, or turn screens on or off. Ready-made macros include Stage Display – Vocals, Band / Video, Current + Next, Teaching Countdown, Wrap Up and End of service.
 
 ### Remote control from a phone (📱)
-Run the show from an Android phone with the **PulpitShow Remote** app (in the `android/` folder of this repository).
-1. Click **📱 Remote** in the toolbar and turn on **Allow phones to control PulpitShow**. The window shows this computer's address, a 6-digit **PIN** and the port (1789).
-2. The first time, Windows may ask whether PulpitShow can use the network. Allow it on **private** networks.
-3. On the phone (same Wi-Fi), open PulpitShow Remote, tap **Find** (or type the address), enter the PIN and tap **Connect**.
+Run the show from an Android phone with the **Pillar Remote** app (in the `android/` folder of this repository).
+1. Click **📱 Remote** in the toolbar and turn on **Allow phones to control Pillar**. The window shows this computer's address, a 6-digit **PIN** and the port (1789).
+2. The first time, Windows may ask whether Pillar can use the network. Allow it on **private** networks.
+3. On the phone (same Wi-Fi), open Pillar Remote, tap **Find** (or type the address), enter the PIN and tap **Connect**.
 
 From the phone you can step through slides (**Prev / Next**, or the phone's volume buttons), see a small picture of the live output, tap any slide, open playlist items, songs and Bible passages (type `John 3:16`, search words, or browse book → chapter → verse), show media, use **Black**, **Hide text**, **Clear media**, **Logo** and **Clear all**, run macros, start, pause and reset timers, send messages to the stage, change stage layouts, and turn the audience and stage screens on or off. Everything you do on the phone also shows in the control window, and the other way round.
 
@@ -90,7 +90,7 @@ Click **＋** next to the translation picker and choose a JSON file. Two formats
 Only import translations you're licensed to use. KJV, WEB, ASV, YLT, 개역한글 and 口語訳 are public domain. 개역개정, 新改訳 and 新共同訳 are copyrighted. NIV, ESV and NKJV are copyrighted.
 
 ## Where your data lives
-Songs, the service order and settings are stored in `%APPDATA%\PulpitShow\library.json`. Imported Bibles are stored in `%APPDATA%\PulpitShow\bibles\`.
+Songs, the service order and settings are stored in `%APPDATA%\Pillar\library.json`. Imported Bibles are stored in `%APPDATA%\Pillar\bibles\`. If you used Pillar when it was called PulpitShow, it keeps using your old `%APPDATA%\PulpitShow` folder, so nothing is lost.
 
 ## Project layout
 ```

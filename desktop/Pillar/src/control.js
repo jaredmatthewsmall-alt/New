@@ -1,4 +1,4 @@
-// PulpitShow - control window (ProPresenter-style layout)
+// Pillar - control window (ProPresenter-style layout)
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -614,7 +614,7 @@ function editCurrent() {
 async function savePlaylistFile() {
   const pl = playlist();
   const songIds = new Set(pl.items.filter(i => i.type === 'song').map(i => i.songId));
-  if (await api.exportShow({ app: 'PulpitShow', version: 2, playlist: pl, songs: state.store.songs.filter(s => songIds.has(s.id)) })) toast('Playlist saved');
+  if (await api.exportShow({ app: 'Pillar', version: 2, playlist: pl, songs: state.store.songs.filter(s => songIds.has(s.id)) })) toast('Playlist saved');
 }
 async function openPlaylistFile() {
   const d = await api.importShow(); if (!d) return;
@@ -669,7 +669,7 @@ async function renderScreens() {
   $('#scrName').value = s.name;
   $('#scrInfo').textContent = `${g === 'audience' ? 'Audience screen' : 'Stage screen'} · currently ${where(s.id)}${targetsCache[s.id] && targetsCache[s.id] !== 'window' ? '' : ''}`;
   $('#scrDisplay').innerHTML = `<option value="auto">Automatic</option><option value="window">Window (for testing)</option>` +
-    displaysCache.map(d => `<option value="${d.id}">${esc(d.label)}${d.control ? ' — PulpitShow controls' : ''}</option>`).join('');
+    displaysCache.map(d => `<option value="${d.id}">${esc(d.label)}${d.control ? ' — Pillar controls' : ''}</option>`).join('');
   $('#scrDisplay').value = s.display == null ? 'auto' : String(s.display);
   $('#scrResWrap').classList.toggle('hidden', g !== 'audience');
   $('#scrLayoutWrap').classList.toggle('hidden', g !== 'stage');
@@ -691,14 +691,14 @@ function drawMap(sel) {
   const all = [...cfg().audience, ...cfg().stage];
   box.innerHTML = ds.map(d => {
     const who = all.filter(sc => targetsCache[sc.id] === d.id).map(sc => esc(sc.name));
-    if (d.control) who.push('<span style="color:var(--muted)">PulpitShow controls</span>');
+    if (d.control) who.push('<span style="color:var(--muted)">Pillar controls</span>');
     return `<div class="drect ${d.control ? 'ctl' : ''} ${targetsCache[sel.id] === d.id ? 'sel' : ''}" data-id="${d.id}"
       style="left:${ox + (d.bounds.x - minX) * k + 2}px;top:${oy + (d.bounds.y - minY) * k + 2}px;width:${d.bounds.width * k - 4}px;height:${d.bounds.height * k - 4}px">
       <div class="num">${d.index}</div><div class="res">${d.size.w}×${d.size.h}${d.primary ? ' · primary' : ''}</div><div class="who">${who.join('<br>')}</div></div>`;
   }).join('');
   $$('.drect', box).forEach(el => el.onclick = () => {
     const d = ds.find(x => String(x.id) === el.dataset.id);
-    if (d.control && !ask('This display shows the PulpitShow controls. Send this screen there anyway? It will cover the controls.')) return;
+    if (d.control && !ask('This display shows the Pillar controls. Send this screen there anyway? It will cover the controls.')) return;
     sel.display = d.id; applyScreens(); renderScreens();
   });
 }
@@ -924,7 +924,7 @@ function defaultMacros() {
     { id: uid(), name: 'Stage Display – Vocals', color: '#c0392b', actions: [{ type: 'stageLayout', screen: 'all', layout: 'lyrics' }] },
     { id: uid(), name: 'Stage Display – Band / Video', color: '#2e7d4f', actions: [{ type: 'stageLayout', screen: 'all', layout: 'slides' }] },
     { id: uid(), name: 'Stage Display – Current + Next', color: '#1c4580', actions: [{ type: 'stageLayout', screen: 'all', layout: 'standard' }] },
-    { id: uid(), name: 'Stage Display – Teaching Countdown', color: '#f5c518', actions: [{ type: 'stageLayout', screen: 'all', layout: 'speaker' }, { type: 'timerRestart', timer: 'tm4' }, { type: 'stageTimer', timer: 'tm4' }] },
+    { id: uid(), name: 'Stage Display – Teaching Countdown', color: '#fdc906', actions: [{ type: 'stageLayout', screen: 'all', layout: 'speaker' }, { type: 'timerRestart', timer: 'tm4' }, { type: 'stageTimer', timer: 'tm4' }] },
     { id: uid(), name: 'Wrap Up', color: '#c3c7ce', actions: [{ type: 'timerRestart', timer: 'tm5' }, { type: 'stageTimer', timer: 'tm5' }, { type: 'message', text: 'Please wrap up', flash: true }] },
     { id: uid(), name: 'End of service', color: '#555a62', actions: [{ type: 'clearAll' }, { type: 'messageHide' }, { type: 'logo' }] }
   ];
@@ -1184,7 +1184,7 @@ function wireInspector() {
   $('#edPaste').onclick = () => { if (!ed.clip) return toast('Copy a style first.'); ed.theme = R.normTheme(R.clone(ed.clip)); fillInspector(); edChanged(); toast('Style pasted'); };
   $('#edReset').onclick = () => {
     if (ed.scope === 'default') {
-      if (!ask('Reset the default theme to PulpitShow’s original style?')) return;
+      if (!ask('Reset the default theme to Pillar’s original style?')) return;
       ed.theme = R.normTheme({}); fillInspector(); edChanged();
     } else {
       const t = scopeTarget(ed.scope); if (t) delete t.theme;

@@ -1,16 +1,16 @@
-# PulpitShow Remote (Android)
+# Pillar Remote (Android)
 
-An Android app that controls [PulpitShow](../desktop/PulpitShow) over Wi-Fi.
+An Android app that controls [Pillar](../desktop/Pillar) over Wi-Fi.
 
 ## Install
 
-Copy `releases/PulpitShowRemote-1.0.0.apk` (at the top of this repository) to the phone and open it. Android asks you to allow installing apps from that source (Files, Chrome, Drive…) the first time. Android 7.0 or newer is needed.
+Copy `releases/PillarRemote-1.0.0.apk` (at the top of this repository) to the phone and open it. Android asks you to allow installing apps from that source (Files, Chrome, Drive…) the first time. Android 7.0 or newer is needed.
 
 ## Connect
 
-1. In PulpitShow on the computer, click **📱 Remote** and turn on **Allow phones to control PulpitShow**.
+1. In Pillar on the computer, click **📱 Remote** and turn on **Allow phones to control Pillar**.
 2. Put the phone on the same Wi-Fi network as the computer.
-3. Open PulpitShow Remote, tap **Find** (or type the address shown in PulpitShow), enter the PIN, and tap **Connect**.
+3. Open Pillar Remote, tap **Find** (or type the address shown in Pillar), enter the PIN, and tap **Connect**.
 
 The app remembers the computer and connects again by itself next time. If the Wi-Fi drops, it keeps retrying.
 
@@ -43,9 +43,9 @@ cd android
 
 The release build is signed with your machine's debug key so it installs straight away. To publish on Google Play, set up your own signing key in `app/build.gradle.kts`. An APK signed with a different key can't update an installed one: uninstall the old app first.
 
-The end-to-end test (`EndToEndTest`) drives a real PulpitShow, so it changes what's live: don't run it during a service. Turn Remote on, then run `PULPIT_HOST=<computer address> PULPIT_PIN=<pin> ./gradlew testDebugUnitTest`. It saves screenshots to `app/build/screens/`. Without `PULPIT_HOST` it is skipped.
+The end-to-end test (`EndToEndTest`) drives a real Pillar, so it changes what's live: don't run it during a service. Turn Remote on, then run `PULPIT_HOST=<computer address> PULPIT_PIN=<pin> ./gradlew testDebugUnitTest`. It saves screenshots to `app/build/screens/`. Without `PULPIT_HOST` it is skipped.
 
-## How it talks to PulpitShow
+## How it talks to Pillar
 
 Plain HTTP on port 1789 (changeable), PIN in an `X-PIN` header:
 
@@ -57,7 +57,7 @@ Plain HTTP on port 1789 (changeable), PIN in an `X-PIN` header:
 | `POST /api/cmd` | `{"cmd": "next"}`, `{"cmd": "slide", "i": 2}`, `{"cmd": "bibleRef", "q": "John 3:16"}`… |
 | `GET /api/preview.jpg?w=640` | picture of the live output |
 
-UDP port 1790 answers `PULPITSHOW_DISCOVER` for **Find**. The commands are listed in `desktop/PulpitShow/src/remote-control.js` (`runRemote`).
+UDP port 1790 answers `PULPITSHOW_DISCOVER` for **Find**. The commands are listed in `desktop/Pillar/src/remote-control.js` (`runRemote`).
 
 ## Code
 
