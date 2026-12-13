@@ -24,6 +24,13 @@ The app is a single **universal** build, so it runs natively on both Intel and A
    - On macOS 15 Sequoia or later, if there's no Open button: try to open it once, then go to **System Settings ▸ Privacy & Security**, scroll down and click **Open Anyway**.
 3. After that it opens normally.
 
+If macOS says **“Pillar is damaged and can't be opened”** (this happens with unsigned builds), open **Terminal** and run:
+```
+xattr -cr /Applications/Pillar.app
+codesign --force --deep --sign - /Applications/Pillar.app
+```
+Then open Pillar again. The first command removes the “downloaded from the internet” flag; the second gives the app the free ad-hoc signature that Apple Silicon Macs require.
+
 ### Build it yourself
 - **On GitHub:** every push builds the Mac app automatically (**Actions ▸ Build Pillar for macOS**). Download the `Pillar-mac` artifact from the finished run.
 - **On a Mac:** install Node.js 20+, then in this folder:
