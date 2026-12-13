@@ -1,10 +1,10 @@
 {
-  "name": "pulpitshow",
-  "productName": "PulpitShow",
+  "name": "pillar",
+  "productName": "Pillar",
   "version": "1.0.0",
-  "description": "Church presentation software with a built-in searchable Bible (macOS and Windows)",
+  "description": "Pillar: church presentation software with a built-in searchable Bible (macOS and Windows)",
   "main": "src/main.js",
-  "author": "PulpitShow",
+  "author": "Pillar",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
@@ -18,8 +18,8 @@
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "com.pulpitshow.app",
-    "productName": "PulpitShow",
+    "appId": "com.pillar.presenter",
+    "productName": "Pillar",
     "files": [
       "src/**/*",
       "package.json"
@@ -33,10 +33,10 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "PulpitShow-Setup-${version}.${ext}"
+      "artifactName": "Pillar-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "PulpitShow-Portable-${version}.${ext}"
+      "artifactName": "Pillar-Portable-${version}.${ext}"
     },
     "afterPack": "build/adhoc-sign.js",
     "mac": {
@@ -60,15 +60,23 @@
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "darkModeSupport": true,
-      "artifactName": "PulpitShow-${version}-mac-universal.${ext}",
+      "artifactName": "Pillar-${version}-mac-universal.${ext}",
       "extendInfo": {
         "NSHighResolutionCapable": true,
         "LSApplicationCategoryType": "public.app-category.productivity"
       }
     },
     "dmg": {
-      "title": "PulpitShow ${version}",
-      "artifactName": "PulpitShow-${version}-mac-universal.${ext}"
-    }
+      "title": "Pillar ${version}",
+      "artifactName": "Pillar-${version}-mac-universal.${ext}"
+    },
+    "icon": "build/icon.png",
+    "fileAssociations": [
+      {
+        "ext": "pillar",
+        "name": "Pillar playlist",
+        "role": "Editor"
+      }
+    ]
   }
 }

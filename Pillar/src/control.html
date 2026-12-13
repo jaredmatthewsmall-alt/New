@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; style-src 'self' 'unsafe-inline'; media-src 'self' file: data:; img-src 'self' file: data:">
-<title>PulpitShow</title>
+<title>Pillar</title>
 <link rel="stylesheet" href="render.css">
 <link rel="stylesheet" href="control.css">
 </head>
 <body>
 <header>
-  <div class="brand"><span class="logo">✦</span> PulpitShow</div>
+  <div class="brand"><img class="logo" src="assets/pillar-mark.svg" alt=""> PILLAR</div>
   <nav class="tools">
     <button class="tool" id="tBible" title="Bible (Ctrl+F)"><i>📖</i><span>Bible</span></button>
     <button class="tool" id="tMedia" title="Media bin"><i>🖼</i><span>Media</span></button>
@@ -189,7 +189,7 @@
       <label>Background colour <input id="setBgColor" type="color"></label>
       <label>Background file <span class="row"><input id="setBgFile" readonly placeholder="none"><button id="btnPickBg" class="small">Browse…</button></span></label>
       <label>Darken background <input id="setDim" type="range" min="0" max="0.9" step="0.05"></label>
-      <label>Logo (for the Logo button) <span class="row"><input id="setLogo" readonly placeholder="none"><button id="btnPickLogo" class="small">Browse…</button></span></label>
+      <label>Logo (for the Logo button) <span class="row"><input id="setLogo" readonly placeholder="Pillar logo (built in)"><button id="btnPickLogo" class="small">Browse…</button></span></label>
     </div>
     <div class="row end"><span class="hint">Changes apply live.</span><span class="grow"></span><button id="btnCloseSettings" class="primary">Done</button></div>
   </div>
@@ -232,7 +232,7 @@
           <label id="scrResWrap">Resolution <select id="scrRes"></select></label>
           <label id="scrLayoutWrap">Stage layout <select id="scrLayout"></select></label>
         </div>
-        <div class="hint">“Automatic” picks the next free display that isn't showing the PulpitShow controls. “Window” opens a normal window, which is handy for testing on one screen.</div>
+        <div class="hint">“Automatic” picks the next free display that isn't showing the Pillar controls. “Window” opens a normal window, which is handy for testing on one screen.</div>
       </div>
     </div>
   </div>

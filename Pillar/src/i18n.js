@@ -1,4 +1,4 @@
-// PulpitShow interface translations (English source -> 한국어 / 日本語).
+// Pillar interface translations (English source -> 한국어 / 日本語).
 // Interface text is translated by matching the English string; user content
 // (slides, Bible text, song lyrics, anything typed) is never touched.
 (function (root) {
@@ -96,12 +96,12 @@
     ['Audience', '청중', 'オーディエンス'], ['Add an audience screen', '청중 화면 추가', 'オーディエンス画面を追加'], ['Add a stage screen', '무대 화면 추가', 'ステージ画面を追加'],
     ['Remove screen', '화면 제거', 'スクリーンを削除'], ['Your displays — click one to send this screen there', '연결된 디스플레이 — 클릭하면 이 화면을 그곳으로 보냅니다', '接続中のディスプレイ — クリックでこの画面を割り当て'],
     ['Output', '출력', '出力先'], ['Resolution', '해상도', '解像度'], ['Stage layout', '무대 레이아웃', 'ステージのレイアウト'],
-    ["“Automatic” picks the next free display that isn't showing the PulpitShow controls. “Window” opens a normal window, which is handy for testing on one screen.",
-      '“자동”은 PulpitShow 조작 화면이 아닌 빈 디스플레이를 고릅니다. “창”은 일반 창으로 열려 화면 하나로 테스트할 때 편리합니다.',
-      '「自動」は PulpitShow の操作画面以外の空いているディスプレイを選びます。「ウィンドウ」は通常のウィンドウで開き、1画面でのテストに便利です。'],
+    ["“Automatic” picks the next free display that isn't showing the Pillar controls. “Window” opens a normal window, which is handy for testing on one screen.",
+      '“자동”은 Pillar 조작 화면이 아닌 빈 디스플레이를 고릅니다. “창”은 일반 창으로 열려 화면 하나로 테스트할 때 편리합니다.',
+      '「自動」は Pillar の操作画面以外の空いているディスプレイを選びます。「ウィンドウ」は通常のウィンドウで開き、1画面でのテストに便利です。'],
     ['Automatic', '자동', '自動'], ['Window (for testing)', '창 (테스트용)', 'ウィンドウ（テスト用）'], ['Window', '창', 'ウィンドウ'],
     ['Audience screen', '청중 화면', 'オーディエンス画面'], ['Stage screen', '무대 화면', 'ステージ画面'], ['Matches display', '디스플레이에 맞춤', 'ディスプレイに合わせる'],
-    ['Main Projector', '메인 프로젝터', 'メインプロジェクター'], ['PulpitShow controls', 'PulpitShow 조작 화면', 'PulpitShow 操作画面'], ['No audience screens', '청중 화면 없음', 'オーディエンス画面なし'], ['No stage screens', '무대 화면 없음', 'ステージ画面なし'],
+    ['Main Projector', '메인 프로젝터', 'メインプロジェクター'], ['Pillar controls', 'Pillar 조작 화면', 'Pillar 操作画面'], ['No audience screens', '청중 화면 없음', 'オーディエンス画面なし'], ['No stage screens', '무대 화면 없음', 'ステージ画面なし'],
     ['Match output screen', '출력 화면에 맞춤', '出力画面に合わせる'],
     // settings
     ['Screens & resolution', '화면 및 해상도', 'スクリーンと解像度'], ['Open Screen Configuration…', '화면 구성 열기…', 'スクリーン構成を開く…'],
@@ -110,7 +110,7 @@
     ['Background', '배경', '背景'], ['Solid colour', '단색', '単色'], ['Image', '이미지', '画像'], ['Video (loops)', '동영상 (반복)', '動画（ループ）'],
     ['Background colour', '배경색', '背景色'], ['Background file', '배경 파일', '背景ファイル'], ['Browse…', '찾아보기…', '参照…'],
     ['Darken background', '배경 어둡게', '背景を暗くする'], ['Logo (for the Logo button)', '로고 (로고 버튼용)', 'ロゴ（ロゴボタン用）'], ['Changes apply live.', '변경 사항은 바로 적용됩니다.', '変更はすぐに反映されます。'],
-    ['none', '없음', 'なし'],
+    ['none', '없음', 'なし'], ['Pillar logo (built in)', 'Pillar 로고 (기본 제공)', 'Pillar ロゴ（内蔵）'],
     // song + text editors
     ['Title', '제목', 'タイトル'], ['Author / CCLI # (optional)', '작사·작곡 / CCLI 번호 (선택)', '作者 / CCLI番号（任意）'],
     ['Text slides', '텍스트 슬라이드', 'テキストスライド'], ['Title (shown in the playlist only)', '제목 (재생목록에만 표시)', 'タイトル（プレイリストにのみ表示）'],
@@ -144,8 +144,8 @@
     ['Now using the default theme', '이제 기본 테마를 사용합니다', '既定のテーマを使用しています'], ['Choose a logo in Settings first.', '먼저 설정에서 로고를 선택하세요.', '先に設定でロゴを選んでください。'],
     ['Open a song or text item to edit it.', '편집할 찬양이나 텍스트 항목을 여세요.', '編集する曲やテキストを開いてください。'], ['Only songs and text slides can be edited.', '찬양과 텍스트 슬라이드만 편집할 수 있습니다.', '編集できるのは曲とテキストスライドだけです。'],
     ['Delete this song from the library?', '이 찬양을 목록에서 삭제할까요?', 'この曲をライブラリから削除しますか？'],
-    ['Reset the default theme to PulpitShow’s original style?', '기본 테마를 PulpitShow 원래 스타일로 되돌릴까요?', '既定のテーマを PulpitShow の元のスタイルに戻しますか？'],
-    ['This display shows the PulpitShow controls. Send this screen there anyway? It will cover the controls.', '이 디스플레이에는 PulpitShow 조작 화면이 있습니다. 그래도 보낼까요? 조작 화면이 가려집니다.', 'このディスプレイには PulpitShow の操作画面があります。それでも割り当てますか？操作画面が隠れます。'],
+    ['Reset the default theme to Pillar’s original style?', '기본 테마를 Pillar 원래 스타일로 되돌릴까요?', '既定のテーマを Pillar の元のスタイルに戻しますか？'],
+    ['This display shows the Pillar controls. Send this screen there anyway? It will cover the controls.', '이 디스플레이에는 Pillar 조작 화면이 있습니다. 그래도 보낼까요? 조작 화면이 가려집니다.', 'このディスプレイには Pillar の操作画面があります。それでも割り当てますか？操作画面が隠れます。'],
     ['Clear the service order?', '예배 순서를 지울까요?', '礼拝の順序を消去しますか？'],
     ['Language', '언어', '言語']
   ];

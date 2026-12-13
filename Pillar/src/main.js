@@ -1,4 +1,4 @@
-// PulpitShow - main process
+// Pillar - main process
 const { app, BrowserWindow, ipcMain, screen, dialog, Menu, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -40,6 +40,18 @@ const DEFAULT_STORE = {
     versesPerSlide: 1
   }
 };
+
+// The app used to be called PulpitShow: bring its songs, playlists and settings across once
+function migrateOldData() {
+  try {
+    const old = path.join(app.getPath('appData'), 'PulpitShow');
+    if (!fs.existsSync(storeFile()) && fs.existsSync(path.join(old, 'library.json'))) {
+      fs.mkdirSync(dataDir(), { recursive: true });
+      fs.copyFileSync(path.join(old, 'library.json'), storeFile());
+      if (fs.existsSync(path.join(old, 'bibles'))) fs.cpSync(path.join(old, 'bibles'), bibleDir(), { recursive: true });
+    }
+  } catch (e) { console.error('Could not copy PulpitShow data:', e); }
+}
 
 function readStore() {
   try {
@@ -118,7 +130,7 @@ function applyScreens() {
   let n = 0;
   for (const [id, { sc, kind }] of want) {
     const w = wins.get(id);
-    if (w) { w.win.setTitle(`${sc.name} — PulpitShow`); pushTo(id); continue; }
+    if (w) { w.win.setTitle(`${sc.name} — Pillar`); pushTo(id); continue; }
     createScreenWin(sc, kind, targets.get(id), n++);
   }
   keepAwake(groupOn.audience || groupOn.stage);
@@ -141,7 +153,7 @@ function createScreenWin(sc, kind, target, n) {
     x: isWin ? undefined : target.bounds.x, y: isWin ? undefined : target.bounds.y,
     width: isWin ? 960 : target.bounds.width, height: isWin ? Math.round(960 * asp) : target.bounds.height,
     frame: isWin, fullscreen: !isWin && !IS_MAC, autoHideMenuBar: true, backgroundColor: '#000000',
-    title: `${sc.name} — PulpitShow`,
+    title: `${sc.name} — Pillar`,
     ...(macCover ? { fullscreenable: false, enableLargerThanScreen: true, hasShadow: false, roundedCorners: false, movable: false, resizable: false, minimizable: false } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, backgroundThrottling: false }
   });
@@ -181,9 +193,9 @@ function identify() {
   const cfg = screensCfg(), targets = resolveTargets(), ctl = controlDisplay();
   screen.getAllDisplays().forEach((d, i) => {
     const names = [...cfg.audience, ...cfg.stage].filter(sc => targets.get(sc.id) !== 'window' && targets.get(sc.id)?.id === d.id).map(sc => sc.name);
-    if (d.id === ctl.id) names.push('PulpitShow controls');
-    const html = `<html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:rgba(18,48,90,.82);color:#fff;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif;flex-direction:column;border:10px solid #f5c518;box-sizing:border-box">
-      <div style="font-size:30vh;font-weight:800;color:#f5c518;line-height:1">${i + 1}</div>
+    if (d.id === ctl.id) names.push('Pillar controls');
+    const html = `<html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:rgba(1,31,83,.85);color:#fff;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif;flex-direction:column;border:10px solid #fdc906;box-sizing:border-box">
+      <div style="font-size:30vh;font-weight:800;color:#fdc906;line-height:1">${i + 1}</div>
       <div style="font-size:5vh;font-weight:600">${physSize(d).w} × ${physSize(d).h}${d.id === screen.getPrimaryDisplay().id ? ' · primary' : ''}</div>
       <div style="font-size:4vh;margin-top:2vh">${names.map(n => n.replace(/[<&]/g, '')).join(' · ') || 'Not used'}</div></body></html>`;
     const w = new BrowserWindow({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height, frame: false, transparent: true,
@@ -199,17 +211,17 @@ const MENU_TEXT = {
   en: { file: '&File', newPl: 'New Playlist', openPl: 'Open Playlist…', savePl: 'Save Playlist…', newSong: 'New Song', newText: 'New Text Slides',
     screens: 'Screen Configuration…', settings: 'Settings…', language: 'Language', exit: 'Exit', edit: '&Edit', undo: 'Undo', redo: 'Redo', cut: 'Cut',
     copy: 'Copy', paste: 'Paste', selectAll: 'Select All', view: '&View', audience: 'Audience Screens On/Off', stage: 'Stage Screens On/Off', bible: 'Bible Search',
-    theme: 'Shape & Text Editor…', zoomIn: 'Zoom In', zoomOut: 'Zoom Out', zoomReset: 'Actual Size', full: 'Full Screen', help: '&Help', about: 'About PulpitShow',
+    theme: 'Shape & Text Editor…', zoomIn: 'Zoom In', zoomOut: 'Zoom Out', zoomReset: 'Actual Size', full: 'Full Screen', help: '&Help', about: 'About Pillar',
     addMedia: 'Add media', chooseFile: 'Choose file', imgVid: 'Images & Video', saveSvc: 'Save playlist', openSvc: 'Open playlist', importBible: 'Import Bible (JSON)', aboutText: 'Church presentation software with a built-in searchable Bible.' },
   ko: { file: '파일(&F)', newPl: '새 재생목록', openPl: '재생목록 열기…', savePl: '재생목록 저장…', newSong: '새 찬양', newText: '새 텍스트 슬라이드',
     screens: '화면 구성…', settings: '설정…', language: '언어 (Language)', exit: '끝내기', edit: '편집(&E)', undo: '실행 취소', redo: '다시 실행', cut: '잘라내기',
     copy: '복사', paste: '붙여넣기', selectAll: '모두 선택', view: '보기(&V)', audience: '청중 화면 켜기/끄기', stage: '무대 화면 켜기/끄기', bible: '성경 검색',
-    theme: '도형 및 텍스트 편집기…', zoomIn: '확대', zoomOut: '축소', zoomReset: '실제 크기', full: '전체 화면', help: '도움말(&H)', about: 'PulpitShow 정보',
+    theme: '도형 및 텍스트 편집기…', zoomIn: '확대', zoomOut: '축소', zoomReset: '실제 크기', full: '전체 화면', help: '도움말(&H)', about: 'Pillar 정보',
     addMedia: '미디어 추가', chooseFile: '파일 선택', imgVid: '이미지 및 동영상', saveSvc: '재생목록 저장', openSvc: '재생목록 열기', importBible: '성경 가져오기 (JSON)', aboutText: '검색 가능한 성경이 들어 있는 교회 프레젠테이션 프로그램입니다.' },
   ja: { file: 'ファイル(&F)', newPl: '新しいプレイリスト', openPl: 'プレイリストを開く…', savePl: 'プレイリストを保存…', newSong: '新しい曲', newText: '新しいテキストスライド',
     screens: 'スクリーン構成…', settings: '設定…', language: '言語 (Language)', exit: '終了', edit: '編集(&E)', undo: '元に戻す', redo: 'やり直し', cut: '切り取り',
     copy: 'コピー', paste: '貼り付け', selectAll: 'すべて選択', view: '表示(&V)', audience: 'オーディエンス画面のオン/オフ', stage: 'ステージ画面のオン/オフ', bible: '聖書を検索',
-    theme: '図形とテキストのエディター…', zoomIn: '拡大', zoomOut: '縮小', zoomReset: '実際のサイズ', full: '全画面表示', help: 'ヘルプ(&H)', about: 'PulpitShow について',
+    theme: '図形とテキストのエディター…', zoomIn: '拡大', zoomOut: '縮小', zoomReset: '実際のサイズ', full: '全画面表示', help: 'ヘルプ(&H)', about: 'Pillar について',
     addMedia: 'メディアを追加', chooseFile: 'ファイルを選択', imgVid: '画像と動画', saveSvc: 'プレイリストを保存', openSvc: 'プレイリストを開く', importBible: '聖書を読み込む (JSON)', aboutText: '検索できる聖書を内蔵した教会向けプレゼンテーションソフトです。' }
 };
 let appMenu = null;
@@ -274,13 +286,13 @@ function buildMenu() {
   else if (control) control.setMenu(menu);
 }
 function showAbout() {
-  dialog.showMessageBox(control, { type: 'info', title: 'PulpitShow', message: 'PulpitShow ' + app.getVersion(), detail: L().aboutText });
+  dialog.showMessageBox(control, { type: 'info', title: 'Pillar', message: 'Pillar ' + app.getVersion(), detail: L().aboutText });
 }
 
 function createControl() {
   control = new BrowserWindow({
     width: 1560, height: 940, minWidth: 1240, minHeight: 740,
-    title: 'PulpitShow', backgroundColor: '#26292e',
+    title: 'Pillar', backgroundColor: '#26292e', icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true }
   });
   control.loadFile(path.join(__dirname, 'control.html'));
@@ -301,6 +313,8 @@ let lastStage = null;
 let lastMedia = null;
 
 app.whenReady().then(() => {
+  migrateOldData();
+  if (IS_MAC && app.dock) app.dock.setIcon(path.join(__dirname, 'assets', 'icon.png'));
   if (!IS_MAC) Menu.setApplicationMenu(null);   // Windows: the menu lives on the control window
   // Let the theme editor list installed fonts (Local Font Access API)
   const { session } = require('electron');
@@ -353,13 +367,13 @@ app.whenReady().then(() => {
     return r.canceled ? null : (multi ? r.filePaths : r.filePaths[0]);
   });
   ipcMain.handle('file:exportShow', async (_e, data) => {
-    const r = await dialog.showSaveDialog(control, { title: L().saveSvc, defaultPath: 'service.pulpit', filters: [{ name: 'PulpitShow service', extensions: ['pulpit'] }] });
+    const r = await dialog.showSaveDialog(control, { title: L().saveSvc, defaultPath: 'service.pillar', filters: [{ name: 'Pillar playlist', extensions: ['pillar'] }] });
     if (r.canceled) return false;
     fs.writeFileSync(r.filePath, JSON.stringify(data, null, 2));
     return true;
   });
   ipcMain.handle('file:importShow', async () => {
-    const r = await dialog.showOpenDialog(control, { title: L().openSvc, properties: ['openFile'], filters: [{ name: 'PulpitShow service', extensions: ['pulpit', 'json'] }] });
+    const r = await dialog.showOpenDialog(control, { title: L().openSvc, properties: ['openFile'], filters: [{ name: 'Pillar playlist', extensions: ['pillar', 'pulpit', 'json'] }] });
     if (r.canceled) return null;
     return JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
   });

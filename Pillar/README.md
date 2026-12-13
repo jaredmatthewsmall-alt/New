@@ -1,4 +1,6 @@
-# PulpitShow
+# Pillar
+
+![Pillar](src/assets/pillar-logo.png)
 
 Church presentation software for **macOS** (and Windows) with a built-in, searchable King James Bible. It works like FreeShow: you run it from a control window on your laptop, and the slides show full-screen on the projector or TV.
 
@@ -16,19 +18,19 @@ Church presentation software for **macOS** (and Windows) with a built-in, search
 The app is a single **universal** build, so it runs natively on both Intel and Apple Silicon Macs. A Mac Studio (M1 Max, 32 GB) is far above these minimums.
 
 ### Install
-1. Open `PulpitShow-1.0.0-mac-universal.dmg` and drag **PulpitShow** into **Applications**.
+1. Open `Pillar-1.0.0-mac-universal.dmg` and drag **Pillar** into **Applications**.
 2. The first time only, macOS will block it because it isn't from an identified developer:
-   - **Right-click (or Control-click) PulpitShow ▸ Open ▸ Open.**
+   - **Right-click (or Control-click) Pillar ▸ Open ▸ Open.**
    - On macOS 15 Sequoia or later, if there's no Open button: try to open it once, then go to **System Settings ▸ Privacy & Security**, scroll down and click **Open Anyway**.
 3. After that it opens normally.
 
 ### Build it yourself
-- **On GitHub:** every push builds the Mac app automatically (**Actions ▸ Build PulpitShow for macOS**). Download the `PulpitShow-mac` artifact from the finished run.
+- **On GitHub:** every push builds the Mac app automatically (**Actions ▸ Build Pillar for macOS**). Download the `Pillar-mac` artifact from the finished run.
 - **On a Mac:** install Node.js 20+, then in this folder:
   ```
   npm install
   npm start           # run it
-  npm run dist:mac    # build dist/PulpitShow-…-mac-universal.dmg (and .zip)
+  npm run dist:mac    # build dist/Pillar-…-mac-universal.dmg (and .zip)
   npm run dist:win    # Windows installer + portable .exe (build on Windows)
   ```
 
@@ -42,12 +44,12 @@ The control window is laid out like ProPresenter:
 - **Right:** the live output, video playback controls, Black / Logo, the **Clear** buttons (All, Slide, Media), and the stage display tools.
 
 1. Plug in the projector or TV. In **System Settings ▸ Displays**, set it to **Extended display** (not Mirror).
-2. Click **▶ Show** in the toolbar (or press **⌘↩** / F5). The output covers the whole second screen, above the menu bar and Dock, and doesn't take over your Mac's own screen. While a screen is on, PulpitShow stops the Mac and displays from going to sleep.
+2. Click **▶ Show** in the toolbar (or press **⌘↩** / F5). The output covers the whole second screen, above the menu bar and Dock, and doesn't take over your Mac's own screen. While a screen is on, Pillar stops the Mac and displays from going to sleep.
 3. **Bible:** type a reference in the Bible drawer, such as `John 3:16`, `jn 3 16`, `1 cor 13:4-7`, `ps 23`, `rom 8:38-9:1` or `jude 24`, and press **Enter** to show it live. Type words to search instead (`faith hope`, or `"still waters"` for an exact phrase). Click a verse to show it, or shift-click to show a range together.
 4. **Songs:** open the Songs drawer, then click a song to see its slides. A blank line in the lyrics starts a new slide, and a line like `[Chorus]` labels the slide.
 5. **Text:** the **Aa Text** button makes text or announcement slides and adds them to the playlist.
 6. **Media:** add images and videos to folders, then click one to show it. Each folder is set to show its media either **full screen** (which clears the slide text, for announcements and countdowns) or as a **background** behind slide text, which loops.
-7. **Playlists:** click **＋ Add to playlist** on anything you open. Drag items to reorder them, and double-click a playlist to rename it. Use ⤓ / ⤒ to save a playlist to a `.pulpit` file or open one.
+7. **Playlists:** click **＋ Add to playlist** on anything you open. Drag items to reorder them, and double-click a playlist to rename it. Use ⤓ / ⤒ to save a playlist to a `.pillar` file or open one (older `.pulpit` files open too).
 8. Arrow keys step through slides and carry on into the next playlist item.
 9. **Theme (◧):** the Shape & Text editor, like ProPresenter's.
    - **Shape:** position, size (with aspect lock), rotation, opacity, corner radius, padding, fill, stroke, shadow, feathering, background blur and visibility. You can also drag and resize the box on the canvas.
@@ -81,7 +83,7 @@ The Screen Configuration window works like ProPresenter's.
 | B | Black screen on/off |
 | C | Hide slide text |
 | M | Clear media |
-| L | Logo on/off (set the logo in Settings) |
+| L | Logo on/off (shows the Pillar logo, or your own logo chosen in Settings) |
 | Esc | Clear everything |
 | ⌘↩ or F5 | Output window on/off (on most Mac keyboards F5 needs **fn**) |
 | ⌘F or / | Jump to the Bible search |
@@ -90,7 +92,7 @@ The Screen Configuration window works like ProPresenter's.
 
 Presentation clickers send PgUp/PgDn, so they work too.
 
-### Settings (⚙, or PulpitShow ▸ Settings… ⌘,)
+### Settings (⚙, or Pillar ▸ Settings… ⌘,)
 Screens are set up in **🖥 Screens**. Resolution choices per audience screen are 720p, 1080p, 1440p, 4K UHD, DCI 4K, 16:10 and 4:3 sizes, or match the display. Settings also has font, weight, colour, maximum text size, alignment, shadow, scripture reference on/off and position, **lower-third mode** for livestream overlays, transition speed, and a background (solid colour, image, or looping video) with a darken slider.
 
 ## Adding other translations
@@ -101,7 +103,7 @@ Click **＋** next to the translation picker and choose a JSON file. Two formats
 Only import translations you're licensed to use. KJV, WEB, ASV, YLT, 개역한글 and 口語訳 are public domain. 개역개정, 新改訳 and 新共同訳 are copyrighted. NIV, ESV and NKJV are copyrighted.
 
 ## Where your data lives
-Songs, the service order and settings are stored in `~/Library/Application Support/PulpitShow/library.json`. Imported Bibles are stored in `~/Library/Application Support/PulpitShow/bibles/`. (On Windows: `%APPDATA%\PulpitShow\`.) To move your library from a Windows PC, copy `library.json` across; media files you added will need re-adding because their paths differ.
+Songs, the service order and settings are stored in `~/Library/Application Support/Pillar/library.json`. Imported Bibles are stored in `~/Library/Application Support/Pillar/bibles/`. (On Windows: `%APPDATA%\Pillar\`.) Pillar used to be called PulpitShow: the first time Pillar starts, it copies your songs, playlists, settings and imported Bibles from the old PulpitShow folder, which is left as it was. To move your library from a Windows PC, copy `library.json` across; media files you added will need re-adding because their paths differ.
 
 ## Project layout
 ```

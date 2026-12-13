@@ -46,7 +46,7 @@
       fill: { on: false, color: '#000000', alpha: 0.6 }, stroke: { on: false, color: '#ffffff', width: 4 },
       shadow: { on: false, color: '#000000', alpha: 0.6, blur: 40, x: 0, y: 12 }, feather: { on: false, amount: 30 }, blur: { on: false, amount: 24 } },
     text: { font: BASE_FONT, weight: 600, size: 110, scaling: 'fit', bold: false, italic: false, underline: false, strike: false, caps: 'none',
-      fillMode: 'color', color: '#ffffff', gradient: { from: '#ffffff', to: '#f5c518', angle: 180 }, media: null,
+      fillMode: 'color', color: '#ffffff', gradient: { from: '#ffffff', to: '#fdc906', angle: 180 }, media: null,
       align: 'center', valign: 'middle', lineHeight: 1.22, letterSpacing: 0,
       stroke: { on: false, color: '#000000', width: 3 }, shadow: { on: true, color: '#000000', alpha: 0.85, blur: 18, x: 0, y: 4 } },
     ref: { show: true, position: 'bottom', size: 46 }
@@ -55,7 +55,7 @@
     full: { label: 'Full screen', box: { x: 5.73, y: 8.33, w: 88.54, h: 77.78, rotation: 0, fill: { on: false } }, text: { valign: 'middle', align: 'center' }, ref: { position: 'bottom' } },
     lower: { label: 'Lower third (livestream)', box: { x: 4.2, y: 68, w: 91.6, h: 26, radius: 18, fill: { on: true, color: '#000000', alpha: 0.62 } }, text: { size: 64, valign: 'middle', align: 'center' }, ref: { position: 'below', size: 34 } },
     top: { label: 'Top third', box: { x: 4.2, y: 5, w: 91.6, h: 30, radius: 18, fill: { on: true, color: '#000000', alpha: 0.55 } }, text: { size: 70 }, ref: { position: 'below', size: 34 } },
-    left: { label: 'Left half', box: { x: 4, y: 8, w: 46, h: 84, fill: { on: true, color: '#12305a', alpha: 0.8 }, radius: 12 }, text: { align: 'left' }, ref: { position: 'below' } },
+    left: { label: 'Left half', box: { x: 4, y: 8, w: 46, h: 84, fill: { on: true, color: '#011f53', alpha: 0.8 }, radius: 12 }, text: { align: 'left' }, ref: { position: 'below' } },
     boxed: { label: 'Centred card', box: { x: 12, y: 15, w: 76, h: 62, radius: 24, fill: { on: true, color: '#000000', alpha: 0.5 }, blur: { on: true, amount: 24 } }, ref: { position: 'below' } }
   };
   function merge(base, over) {

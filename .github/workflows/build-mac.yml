@@ -1,8 +1,8 @@
-name: Build PulpitShow for macOS
+name: Build Pillar for macOS
 
 on:
   push:
-    paths: ['PulpitShow/**', '.github/workflows/build-mac.yml']
+    paths: ['Pillar/**', '.github/workflows/build-mac.yml']
   workflow_dispatch:
 
 jobs:
@@ -10,14 +10,14 @@ jobs:
     runs-on: macos-latest
     defaults:
       run:
-        working-directory: PulpitShow
+        working-directory: Pillar
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: PulpitShow/package-lock.json
+          cache-dependency-path: Pillar/package-lock.json
       - run: npm ci
       - run: npm test
       - name: Build universal (Apple Silicon + Intel) app
@@ -26,14 +26,14 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Check the app
         run: |
-          APP="dist/mac-universal/PulpitShow.app"
-          lipo -archs "$APP/Contents/MacOS/PulpitShow"
+          APP="dist/mac-universal/Pillar.app"
+          lipo -archs "$APP/Contents/MacOS/Pillar"
           codesign --verify --deep --strict "$APP" && echo "signature OK"
           /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist"
       - uses: actions/upload-artifact@v4
         with:
-          name: PulpitShow-mac
+          name: Pillar-mac
           path: |
-            PulpitShow/dist/*.dmg
-            PulpitShow/dist/*.zip
+            Pillar/dist/*.dmg
+            Pillar/dist/*.zip
           if-no-files-found: error

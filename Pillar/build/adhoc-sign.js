@@ -1,6 +1,6 @@
 // electron-builder afterPack hook.
 // Without an Apple Developer ID the app is left unsigned, and Apple Silicon Macs refuse
-// to run unsigned code ("PulpitShow is damaged"). Ad-hoc signing fixes that for free;
+// to run unsigned code ("Pillar is damaged"). Ad-hoc signing fixes that for free;
 // the first launch then only needs right-click ▸ Open (see README).
 const { execFileSync } = require('child_process');
 const path = require('path');

@@ -1,4 +1,4 @@
-:root { --blue: #12305a; --blue2: #1c4580; --grey: #26292e; --line: #3b3f45; --light: #c3c7ce; --white: #fff; --yellow: #f5c518; }
+:root { --blue: #011f53; --blue2: #0d3577; --grey: #26292e; --line: #3b3f45; --light: #c3c7ce; --white: #fff; --yellow: #fdc906; }
 html, body { margin: 0; height: 100%; background: #000; color: var(--white); font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Malgun Gothic", "Apple SD Gothic Neo", "Yu Gothic UI", "Meiryo", "Hiragino Sans", Arial, sans-serif; overflow: hidden; cursor: none; }
 .hidden { display: none !important; }
 #root { position: absolute; inset: 0; display: grid; }
