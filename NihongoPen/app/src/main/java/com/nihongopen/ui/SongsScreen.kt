@@ -46,6 +46,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -199,87 +200,203 @@ private fun SectionItem(en: String, ja: String, selected: Boolean, done: Boolean
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private enum class SongTab(val label: String) { LYRICS("Lyrics 歌詞"), WORDS("Words"), BEATS("Chorus beats"), SOUNDS("Pronunciation"), PLAN("7-day plan") }
+
+private fun Song.say(text: String) = sayAs.fold(text) { t, (w, r) -> t.replace(w, r) }
+
 @Composable
 private fun WholeSong(state: AppState, song: Song, onSection: (SongSection) -> Unit, modifier: Modifier) {
-    var showKana by rememberSaveable { mutableStateOf(true) }
-    var showRomaji by rememberSaveable { mutableStateOf(false) }
-    var showEnglish by rememberSaveable { mutableStateOf(true) }
+    var tab by rememberSaveable { mutableStateOf(SongTab.LYRICS) }
+    var slow by rememberSaveable { mutableStateOf(false) }
 
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    fun speak(text: String) {
+        val old = state.speaker.rate
+        state.speaker.rate = if (slow) 0.55f else 0.85f
+        state.speaker.speak(song.say(text))
+        state.speaker.rate = old
+    }
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(song.titleJa, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
                 Text(song.titleEn, style = MaterialTheme.typography.titleMedium)
             }
-            FilledTonalButton(onClick = { state.speaker.speak(song.japanese) }, enabled = state.speaker.available) {
+            FilterChip(selected = slow, onClick = { slow = !slow }, label = { Text("Slow") })
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton(onClick = { speak(song.japanese) }, enabled = state.speaker.available) {
                 Icon(Icons.AutoMirrored.Outlined.VolumeUp, null); Spacer(Modifier.width(8.dp)); Text("Listen to all")
             }
         }
-        Text(song.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = showKana, onClick = { showKana = !showKana }, label = { Text("かな reading") })
-            FilterChip(selected = showRomaji, onClick = { showRomaji = !showRomaji }, label = { Text("Romaji") })
-            FilterChip(selected = showEnglish, onClick = { showEnglish = !showEnglish }, label = { Text("English") })
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(SongTab.entries) { t -> FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label) }) }
         }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            when (tab) {
+                SongTab.LYRICS -> Lyrics(song, onSection, ::speak)
+                SongTab.WORDS -> Words(state, song, ::speak)
+                SongTab.BEATS -> Beats(song, ::speak)
+                SongTab.SOUNDS -> Sounds(song, ::speak)
+                SongTab.PLAN -> Plan(state, song, onSection, onTab = { tab = it })
+            }
+        }
+    }
+}
 
-        // Significant words
-        Text("Key words", style = MaterialTheme.typography.titleLarge)
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-            Column(Modifier.padding(vertical = 8.dp)) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    listOf("Japanese" to 1.2f, "Romanization" to 1f, "English" to 1f).forEach { (h, w) ->
-                        Text(h, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(w))
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Lyrics(song: Song, onSection: (SongSection) -> Unit, speak: (String) -> Unit) {
+    var showRomaji by rememberSaveable { mutableStateOf(true) }
+    var showKana by rememberSaveable { mutableStateOf(false) }
+    var showEnglish by rememberSaveable { mutableStateOf(true) }
+
+    Text(song.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = showRomaji, onClick = { showRomaji = !showRomaji }, label = { Text("Romaji") })
+        FilterChip(selected = showKana, onClick = { showKana = !showKana }, label = { Text("かな reading") })
+        FilterChip(selected = showEnglish, onClick = { showEnglish = !showEnglish }, label = { Text("English") })
+    }
+    song.sections.forEach { s ->
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            Column(Modifier.padding(20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${s.labelJa}  ", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(s.labelEn, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    FilledTonalIconButton(onClick = { speak(s.lines.joinToString(" ") { it.japanese }) }) {
+                        Icon(Icons.AutoMirrored.Outlined.VolumeUp, "Listen to ${s.labelEn}")
                     }
-                    Spacer(Modifier.width(96.dp))
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(onClick = { onSection(s) }) {
+                        Icon(Icons.Outlined.Draw, null); Spacer(Modifier.width(6.dp)); Text("Practice")
+                    }
                 }
-                song.words.forEach { w ->
-                    HorizontalDivider()
-                    Row(Modifier.clickable { state.speaker.speak(w.kana) }.padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1.2f)) {
-                            Text(w.japanese, fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
-                            Text(w.kana, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Text(w.roman.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Text(w.english, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        SpeakButton(state.speaker, w.kana)
-                        IconButton(onClick = { state.practice(w.japanese) }) { Icon(Icons.Outlined.Draw, "Write ${w.japanese}") }
+                s.lines.forEach { line ->
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { speak(line.japanese) }.padding(vertical = 4.dp),
+                    ) {
+                        Text(line.japanese, fontSize = 28.sp, lineHeight = 38.sp)
+                        if (showRomaji) Text(line.romaji, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.secondary)
+                        if (showKana) Text(line.kana, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.tertiary)
+                        if (showEnglish) Text(line.english, style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
+    }
+    Text("Tap a line to hear it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
 
-        // Lyrics
-        Text("Lyrics 歌詞", style = MaterialTheme.typography.titleLarge)
-        song.sections.forEach { s ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                Column(Modifier.padding(20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${s.labelJa}  ", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                        Text(s.labelEn, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        SpeakButton(state.speaker, s.lines.joinToString("") { it.japanese })
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = { onSection(s) }) {
-                            Icon(Icons.Outlined.Draw, null); Spacer(Modifier.width(6.dp)); Text("Practice")
-                        }
+@Composable
+private fun Words(state: AppState, song: Song, speak: (String) -> Unit) {
+    Text("Important words to practise. Tap a row to hear it; ✎ writes it with the S Pen.", style = MaterialTheme.typography.bodyMedium)
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                listOf("Japanese" to 1.1f, "Romaji" to 0.9f, "Sounds like" to 1.1f, "Meaning" to 1.1f).forEach { (h, w) ->
+                    Text(h, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(w))
+                }
+                Spacer(Modifier.width(96.dp))
+            }
+            song.words.forEach { w ->
+                HorizontalDivider()
+                Row(Modifier.clickable { speak(w.kana) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1.1f)) {
+                        Text(w.japanese, fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+                        if (w.kana != w.japanese) Text(w.kana, style = MaterialTheme.typography.bodySmall)
                     }
-                    s.lines.forEach { line ->
-                        Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { state.speaker.speak(line.japanese) }
-                                .padding(vertical = 4.dp),
-                        ) {
-                            Text(line.japanese, fontSize = 28.sp, lineHeight = 38.sp)
-                            if (showKana) Text(line.kana, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary)
-                            if (showRomaji) Text(Kana.romaji(line.kana), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (showEnglish) Text(line.english, style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    Text(w.roman, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(0.9f))
+                    Text(w.soundsLike, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1.1f))
+                    Text(w.english, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1.1f))
+                    SpeakButton(state.speaker, w.kana)
+                    IconButton(onClick = { state.practice(w.japanese) }) { Icon(Icons.Outlined.Draw, "Write ${w.japanese}") }
                 }
             }
         }
-        Text("Tap a line to hear it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Text("These words are also a flashcard category (Cards › Song: ${song.titleJa}).", style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Beats(song: Song, speak: (String) -> Unit) {
+    Text("Start with the chorus, since it repeats throughout the song. Tap a beat to hear it (try Slow).", style = MaterialTheme.typography.bodyMedium)
+    song.beats.forEach { line ->
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            Column(Modifier.padding(20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(line.title.uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                    FilledTonalIconButton(onClick = { speak(line.japanese) }) { Icon(Icons.AutoMirrored.Outlined.VolumeUp, "Listen") }
+                }
+                Text(line.japanese, fontSize = 30.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    line.beats.forEachIndexed { i, (ja, romaji, sounds) ->
+                        OutlinedCard(onClick = { speak(ja) }) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(ja, fontSize = 26.sp, color = MaterialTheme.colorScheme.primary)
+                                Text(romaji, style = MaterialTheme.typography.titleMedium)
+                                Text(sounds, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                    }
+                }
+                Text(line.english, style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Sounds(song: Song, speak: (String) -> Unit) {
+    Text("Japanese vowels", style = MaterialTheme.typography.titleLarge)
+    Text("Japanese vowels always sound the same, unlike English vowels.", style = MaterialTheme.typography.bodyMedium)
+    val vowelKana = listOf("あ", "い", "う", "え", "お")
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Song.VOWELS.forEachIndexed { i, (v, said, example) ->
+                if (i > 0) HorizontalDivider()
+                Row(Modifier.clickable { speak(vowelKana[i]) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(vowelKana[i], fontSize = 28.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(56.dp))
+                    Text(v, style = MaterialTheme.typography.titleLarge, modifier = Modifier.width(48.dp))
+                    Text(said, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text("as in “$example”", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    Icon(Icons.AutoMirrored.Outlined.VolumeUp, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    Text("Important pronunciation notes", style = MaterialTheme.typography.titleLarge)
+    song.pronunciationNotes.forEach { n ->
+        Row { Text("•  ", style = MaterialTheme.typography.bodyLarge); Text(n, style = MaterialTheme.typography.bodyLarge) }
+    }
+}
+
+@Composable
+private fun Plan(state: AppState, song: Song, onSection: (SongSection) -> Unit, onTab: (SongTab) -> Unit) {
+    state.progress.version
+    val done = song.plan.count { state.progress.isPlanDayDone(song.id, it.day) }
+    Text("Seven-day learning plan", style = MaterialTheme.typography.titleLarge)
+    LinearProgressIndicator(progress = { done / song.plan.size.toFloat() }, modifier = Modifier.fillMaxWidth())
+    Text("$done of ${song.plan.size} days done", style = MaterialTheme.typography.bodyMedium)
+    song.plan.forEach { d ->
+        val checked = state.progress.isPlanDayDone(song.id, d.day)
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = checked, onCheckedChange = { state.progress.setPlanDay(song.id, d.day, it) })
+                Text("Day ${d.day}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(72.dp))
+                Text(d.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    val section = d.sectionKey?.let { k -> song.sections.firstOrNull { it.key == k } }
+                    when {
+                        section != null -> onSection(section)
+                        d.day == 1 -> onTab(SongTab.BEATS)
+                        else -> onTab(SongTab.LYRICS)
+                    }
+                }) { Text("Open") }
+            }
+        }
     }
 }
 

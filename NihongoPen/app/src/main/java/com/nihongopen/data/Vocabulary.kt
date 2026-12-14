@@ -168,7 +168,7 @@ object Vocabulary {
             "犬|いぬ" to "dog",
         ),
     ).flatten() + Songs.all.flatMap { song ->
-        song.words.map { Word(it.japanese, it.kana, it.roman, it.english.lowercase(), "Song: ${song.titleJa}") }
+        song.words.map { Word(it.japanese, it.kana, it.roman.lowercase(), it.english.lowercase(), "Song: ${song.titleJa}") }
     }
 
     val categories: List<String> = words.map { it.category }.distinct()

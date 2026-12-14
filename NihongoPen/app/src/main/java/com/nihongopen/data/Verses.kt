@@ -20,7 +20,12 @@ data class Verse(
     val userAdded: Boolean = false,
     /** Set for verses that aren't Bible references (song sections); otherwise the id is [refEn]. */
     val customId: String? = null,
+    /** Words read aloud differently from usual (a song's 聖霊 sung いぶき). */
+    val sayAs: List<Pair<String, String>> = emptyList(),
 ) {
+    /** [text] (from this verse) as it should be spoken. */
+    fun spoken(text: String): String = sayAs.fold(text) { t, (w, r) -> t.replace(w, r) }
+
     val id: String get() = customId ?: refEn
 
     /** The verse split into short writable phrases (Japanese has no spaces; see [JaText]). */

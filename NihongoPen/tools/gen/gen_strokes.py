@@ -17,6 +17,11 @@ def chars():
     cs += [chr(c) for c in range(0x30A1, 0x30FB)] + ['ー', '々']  # katakana (incl. small kana), long-vowel bar, repeat mark
     data = json.load(open(kanji_json, encoding='utf-8'))
     cs += [k for k, v in data.items() if v.get('jlpt_new') or v.get('jlpt_old')]
+    # Plus any other kanji written in the built-in verses and songs (e.g. 塵)
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../app/src/main/java/com/nihongopen/data')
+    for name in ('Verses.kt', 'Songs.kt'):
+        text = open(os.path.join(src, name), encoding='utf-8').read()
+        cs += sorted({c for c in text if '\u4e00' <= c <= '\u9fff'} - set(cs))
     return cs
 
 TOK = re.compile(r'[MmCcSsLlZzHhVv]|-?\d*\.?\d+(?:e-?\d+)?')

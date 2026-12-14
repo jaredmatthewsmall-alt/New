@@ -53,7 +53,7 @@ Release builds use R8 (`minifyEnabled` + `shrinkResources`), `abiFilters arm64-v
 
   ```bash
   ./gradlew -p tools/checker-test test --console=plain --no-daemon
-  # results: tools/checker-test/build/test-results/test/*.xml   (47 tests)
+  # results: tools/checker-test/build/test-results/test/*.xml   (48 tests)
   ```
 
   It adds `org.json:json` because `BackupArchive` uses `org.json`, which is built into Android. `BibleTest` reads the real asset through the `bible.asset` system property. Other tests load `strokes.dat` and `kanji.dat` through `TestAssets` (system property `assets.dir`). When you add a pure source file or test, add it to the `include(...)` lists in `tools/checker-test/build.gradle.kts`.
@@ -74,7 +74,7 @@ Grading isn't only recognizer top-N matching. `ink/WritingChecker.kt` also check
 
 | File | What | How it was made |
 |---|---|---|
-| `app/src/main/assets/strokes.dat` | Stroke-order polylines for hiragana, katakana, ー, 々 and every kanji in kanji.dat (2,408 characters, ~380 KB gzipped TSV, coordinates 0–1000) | `tools/gen/gen_strokes.py <kanjivg-checkout> <kanji-data/kanji.json> app/src/main/assets/strokes.dat` (bezier sampling + RDP simplification) |
+| `app/src/main/assets/strokes.dat` | Stroke-order polylines for hiragana, katakana, ー, 々, every kanji in kanji.dat and any other kanji in `Verses.kt`/`Songs.kt` (rerun after adding a song) (2,411 characters, ~380 KB gzipped TSV, coordinates 0–1000) | `tools/gen/gen_strokes.py <kanjivg-checkout> <kanji-data/kanji.json> app/src/main/assets/strokes.dat` (bezier sampling + RDP simplification) |
 | `app/src/main/assets/kanji.dat` | 2,230 kanji: JLPT level, grade, strokes, meanings, on/kun readings, up to a few example words | `tools/gen/gen_kanji.py <kanji-data/kanji.json> <jmdict-eng-common.json> app/src/main/assets/kanji.dat` |
 | `app/src/main/assets/bible.dat` | Whole Bible, Japanese 口語訳 (1955, public domain) + KJV: 31,104 verses as **gzipped TSV** (~2.9 MB) | `tools/gen/gen_bible.py <bbl-checkout> app/src/main/assets/bible.dat` |
 | `app/src/main/java/com/nihongopen/data/Verses.kt` | 34 built-in themed verses (generated Kotlin) | `tools/gen/gen_verses.py <bbl-checkout> <out.kt>` |

@@ -549,7 +549,7 @@ internal fun ReadVerse(state: AppState, verse: Verse, onCopy: () -> Unit, onMemo
     fun speak(text: String) {
         val old = state.speaker.rate
         state.speaker.rate = if (slow) 0.55f else 0.85f
-        state.speaker.speak(text)
+        state.speaker.speak(verse.spoken(text))
         state.speaker.rate = old
     }
 
@@ -696,7 +696,7 @@ internal fun CopyVerse(state: AppState, verse: Verse, onDone: () -> Unit) {
             controller.setFeedback(r.ok)
             message = r.ok to r.message
             if (r.ok) {
-                state.speaker.speak(target)
+                state.speaker.speak(verse.spoken(target))
                 delay(700)
                 index++
                 message = null
@@ -782,7 +782,7 @@ internal fun MemorizeVerse(state: AppState, verse: Verse, onDone: () -> Unit) {
 
     fun advance(correct: Boolean) {
         results += correct
-        state.speaker.speak(words[blanks[step]])
+        state.speaker.speak(verse.spoken(words[blanks[step]]))
         step++
         if (step >= blanks.size && results.all { it }) state.progress.markVerse(verse, VerseMode.MEMORIZE)
     }
@@ -864,10 +864,10 @@ private fun Completion(title: String, body: String, state: AppState, verse: Vers
             Text(body, style = MaterialTheme.typography.bodyLarge)
             Text(verse.japanese, fontSize = 26.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(onClick = { state.speaker.speak(verse.japanese) }) {
+                FilledTonalButton(onClick = { state.speaker.speak(verse.spoken(verse.japanese)) }) {
                     Icon(Icons.AutoMirrored.Outlined.VolumeUp, null); Spacer(Modifier.width(8.dp)); Text("Listen")
                 }
-                Button(onClick = onDone) { Text("Back to verse") }
+                Button(onClick = onDone) { Text("Back") }
             }
         }
     }

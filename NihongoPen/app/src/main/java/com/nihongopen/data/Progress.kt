@@ -115,6 +115,16 @@ class Progress(context: Context) {
     fun isVerseDone(verse: Verse, mode: VerseMode) = prefs.getBoolean("verse:${mode.name}:${verse.id}", false)
     fun versesDone(mode: VerseMode, verses: List<Verse>) = verses.count { isVerseDone(it, mode) }
 
+    // ---- song learning plans ----
+
+    fun isPlanDayDone(songId: String, day: Int) = prefs.getBoolean("plan:$songId:$day", false)
+
+    fun setPlanDay(songId: String, day: Int, done: Boolean) {
+        prefs.edit().putBoolean("plan:$songId:$day", done).apply()
+        if (done) recordActivity()
+        version++
+    }
+
     fun counter(key: String) = prefs.getInt("count:$key", 0)
 
     private fun bump(key: String) {
