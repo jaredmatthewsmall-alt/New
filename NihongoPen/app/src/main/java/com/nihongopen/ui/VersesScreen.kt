@@ -100,7 +100,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class VerseTab(val label: String) { READ("Read"), COPY("筆写 Copy-write"), MEMORIZE("Memorize") }
+internal enum class VerseTab(val label: String) { READ("Read"), COPY("筆写 Copy-write"), MEMORIZE("Memorize") }
 private enum class Section(val label: String) { MINE("My verses"), BIBLE("Bible") }
 
 @Composable
@@ -540,7 +540,7 @@ private fun VerseDetail(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ReadVerse(state: AppState, verse: Verse, onCopy: () -> Unit, onMemorize: () -> Unit) {
+internal fun ReadVerse(state: AppState, verse: Verse, onCopy: () -> Unit, onMemorize: () -> Unit) {
     var tapped by remember { mutableStateOf<String?>(null) }
     var slow by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -672,7 +672,7 @@ private fun AddKeyWordDialog(state: AppState, verse: Verse, initial: String, onD
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CopyVerse(state: AppState, verse: Verse, onDone: () -> Unit) {
+internal fun CopyVerse(state: AppState, verse: Verse, onDone: () -> Unit) {
     val words = verse.words
     var index by remember { mutableIntStateOf(0) }
     var showGuide by rememberSaveable { mutableStateOf(true) }
@@ -760,7 +760,7 @@ private fun CopyVerse(state: AppState, verse: Verse, onDone: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MemorizeVerse(state: AppState, verse: Verse, onDone: () -> Unit) {
+internal fun MemorizeVerse(state: AppState, verse: Verse, onDone: () -> Unit) {
     val words = verse.words
     // Blank out up to 3 key words (or the last word if the verse has none)
     val blanks = remember(verse.id) {

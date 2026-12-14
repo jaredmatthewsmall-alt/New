@@ -102,8 +102,10 @@ data class Verse(
     val keyWords: List<Pair<String, String>>,
     /** True for passages the learner added from the Bible browser. */
     val userAdded: Boolean = false,
+    /** Set for verses that aren't Bible references (song sections); otherwise the id is [refEn]. */
+    val customId: String? = null,
 ) {
-    val id: String get() = refEn
+    val id: String get() = customId ?: refEn
 
     /** The verse split into short writable phrases (Japanese has no spaces; see [JaText]). */
     val words: List<String>

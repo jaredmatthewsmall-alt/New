@@ -40,7 +40,7 @@ class Speaker(private val context: Context) : TextToSpeech.OnInitListener {
             "ゅ", "ュ" -> "ちいさいゆ"
             "ょ", "ョ" -> "ちいさいよ"
             "を", "ヲ" -> "お"
-            else -> text
+            else -> com.nihongopen.data.JaText.forSpeech(text)
         }
         tts.setSpeechRate(rate)
         tts.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, spoken.hashCode().toString())

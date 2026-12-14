@@ -85,4 +85,22 @@ object JaText {
         }
         return split(display.substring(0, dCut), maxLen) + split(display.substring(dCut), maxLen)
     }
+
+    // ---- speech ------------------------------------------------------------------------------
+
+    private val LORD = Regex("(?<![いちり])主(?![\\u4E00-\\u9FFF々])")
+    private val HONORIFIC = listOf(
+        "御言葉" to "みことば", "御心" to "みこころ", "御声" to "みこえ", "御霊" to "みたま",
+        "御子" to "みこ", "御名" to "みな", "御手" to "みて", "御国" to "みくに",
+    )
+
+    /**
+     * Text as it should be read aloud. Speech engines often read 主 (the Lord, しゅ) as ぬし and the
+     * honorific 御 as お/ご; Bible and hymn Japanese uses しゅ and み. 主人, 救い主 and 持ち主 are left alone.
+     */
+    fun forSpeech(text: String): String {
+        var t = text
+        for ((w, r) in HONORIFIC) t = t.replace(w, r)
+        return LORD.replace(t, "しゅ")
+    }
 }

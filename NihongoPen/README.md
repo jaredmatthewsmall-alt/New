@@ -16,6 +16,7 @@ It is the Japanese sibling of Hangul Pen (Korean), built from the same code.
 | **Cards** | 120 vocabulary words in 9 categories with spaced repetition (Again/Good/Easy). "Write" mode: see the English and write the Japanese with the S Pen, in kana or (with "Answer with kanji") in kanji |
 | **Quiz** | Meaning → Write, Listen → Write (dictation), Read → Choose, **Kanji → meaning** and **Reading** (kanji word → kana) rounds |
 | **Verses** | The **whole Bible** in Japanese (口語訳, 1955) + English (KJV), both public domain. Search by reference (`ヨハネ 3:16`, `ヨハ3:16`, `ヨハネによる福音書3章16節`, `John 3:16`, `詩篇23篇`) or by word (`愛`, `shepherd`), or browse book → chapter. Select verses and **Save & learn**. Each verse: read & listen phrase by phrase, **筆写** copy-writing with the S Pen, and **暗唱** memorizing (write the missing phrases). Create your own **themes**, move any verse between themes, and add/remove **key words** |
+| **Songs** | Worship songs to sing and study. **主の息吹 (By the Breath of the Lord)**, based on Ezekiel 37: the whole song with each line's kana reading, romaji (optional) and English, a key-word table (Japanese / romanization / English) with audio and a Write button, and Listen for a line, a section or the whole song. Each section (chorus, verse, bridges) opens like a verse: tap-to-hear phrases, key words, **筆写** copy-writing and memorizing. The song's key words are also a flashcard category. Speech reads 主 as しゅ and 御声 as みこえ (also in Bible verses) |
 | **Notes** | Handwritten notes on ruled pages with the S Pen (pressure, palm rejection, 4 ink colours, multiple pages). **Eraser** next to undo: *Whole stroke* or *Precise*, in three sizes; the S Pen side button uses the chosen eraser. Autosaved, plus **Save** and **Export** a page as an image (Gallery › Pictures/Nihongo Pen) or the whole note as a PDF (Downloads/Nihongo Pen). **Import** from Samsung Notes: share a note as PDF/Text to Nihongo Pen (or pick a PDF, picture, .txt or .docx file). **Convert to text** reads the page line by line (Japanese or English, on-device) into an editable text box you can copy, share or listen to |
 | **Backup & restore** | On Home: **Back up now** saves notes, verse library, themes, key words, streak and flashcard progress to one .zip (save it to Google Drive). **Restore…** replaces the app's data with a backup and restarts |
 
@@ -63,6 +64,7 @@ app/src/main/java/com/nihongopen/
   data/BibleText.kt              Full-Bible search + reference parsing (BibleBooks.kt: 66 books, Japanese/English names & abbreviations)
   data/VerseLibrary.kt           Your saved passages, custom themes and key words
   data/Verses.kt                 34 built-in verses (generated from 口語訳 + KJV)
+  data/Songs.kt                  Worship songs: lyrics, kana readings, English, key words
   data/NotesStore.kt             Notes: text + handwriting pages, one JSON file per note
   ink/LineGrouper.kt             Splits a handwritten page into lines for text conversion
   data/Progress.kt               Spaced repetition, streak, stats

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Translate
@@ -50,6 +51,7 @@ enum class Screen(val label: String, val icon: ImageVector) {
     CARDS("Cards", Icons.Outlined.Style),
     QUIZ("Quiz", Icons.Outlined.Quiz),
     VERSES("Verses", Icons.AutoMirrored.Outlined.MenuBook),
+    SONGS("Songs", Icons.Outlined.MusicNote),
     NOTES("Notes", Icons.Outlined.EditNote),
 }
 
@@ -151,6 +153,7 @@ private fun Content(state: AppState) {
         Screen.CARDS -> FlashcardScreen(state)
         Screen.QUIZ -> QuizScreen(state)
         Screen.VERSES -> VersesScreen(state)
+        Screen.SONGS -> SongsScreen(state)
         Screen.NOTES -> NotesScreen(state)
     }
 }

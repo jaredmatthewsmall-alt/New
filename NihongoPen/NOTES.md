@@ -49,11 +49,11 @@ Release builds use R8 (`minifyEnabled` + `shrinkResources`), `abiFilters arm64-v
 
 - `app/src/test/` contains pure-Kotlin unit tests plus a Robolectric/Roborazzi `ScreenshotTest`.
 - **Robolectric can't run in the cloud container.** Its large `android-all` jars on Maven Central redirect to `gcp.mirrors.maven.org`, which the proxy blocks. Don't try to work around that with alternate mirrors.
-- The pure tests run in a separate plain-JVM Gradle project, **`tools/checker-test/`**. It compiles only the Android-free source files (Kana, KanjiDict, JaText, Vocabulary, StrokeData, WritingChecker, Verses, BibleBooks, BibleText, LineGrouper, InkEraser, DocText, BackupArchive) and their tests, straight from `app/src`:
+- The pure tests run in a separate plain-JVM Gradle project, **`tools/checker-test/`**. It compiles only the Android-free source files (Kana, Songs, KanjiDict, JaText, Vocabulary, StrokeData, WritingChecker, Verses, BibleBooks, BibleText, LineGrouper, InkEraser, DocText, BackupArchive) and their tests, straight from `app/src`:
 
   ```bash
   ./gradlew -p tools/checker-test test --console=plain --no-daemon
-  # results: tools/checker-test/build/test-results/test/*.xml   (43 tests)
+  # results: tools/checker-test/build/test-results/test/*.xml   (47 tests)
   ```
 
   It adds `org.json:json` because `BackupArchive` uses `org.json`, which is built into Android. `BibleTest` reads the real asset through the `bible.asset` system property. Other tests load `strokes.dat` and `kanji.dat` through `TestAssets` (system property `assets.dir`). When you add a pure source file or test, add it to the `include(...)` lists in `tools/checker-test/build.gradle.kts`.
@@ -78,7 +78,8 @@ Grading isn't only recognizer top-N matching. `ink/WritingChecker.kt` also check
 | `app/src/main/assets/kanji.dat` | 2,230 kanji: JLPT level, grade, strokes, meanings, on/kun readings, up to a few example words | `tools/gen/gen_kanji.py <kanji-data/kanji.json> <jmdict-eng-common.json> app/src/main/assets/kanji.dat` |
 | `app/src/main/assets/bible.dat` | Whole Bible, Japanese 口語訳 (1955, public domain) + KJV: 31,104 verses as **gzipped TSV** (~2.9 MB) | `tools/gen/gen_bible.py <bbl-checkout> app/src/main/assets/bible.dat` |
 | `app/src/main/java/com/nihongopen/data/Verses.kt` | 34 built-in themed verses (generated Kotlin) | `tools/gen/gen_verses.py <bbl-checkout> <out.kt>` |
-| `data/Vocabulary.kt` | 120 vocabulary words (hand-written) | |
+| `data/Vocabulary.kt` | 120 vocabulary words (hand-written), plus each song's key words | |
+| `data/Songs.kt` | Songs (hand-written). Each section becomes a `Verse` with `customId = "song:<song>:<section>"`, so the verse tools, key-word edits (`VerseLibrary.withKeyEdits`) and progress work on it. To add a song, add a `Song` to `Songs.all`; `SongsTest` checks every phrase has stroke data and each kana reading matches its line | |
 
 - Sources: KanjiVG (github.com/KanjiVG/kanjivg, CC BY-SA 3.0); davidluzgouveia/kanji-data `kanji.json` (only its KANJIDIC fields and JLPT levels are used, not the WaniKani fields); jmdict-simplified `jmdict-eng-common` (CC BY-SA 4.0); nehemiaharchives/bbl (`jc` and `kjv` texts under `resources/bbltexts`).
 - About 19 kanji (分, 的, 無…) have only a pre-2010 JLPT level in kanji-data; `gen_kanji.py` maps it to N5–N1 (old 4→N5, 3→N4, 2→N3, 1→N1).

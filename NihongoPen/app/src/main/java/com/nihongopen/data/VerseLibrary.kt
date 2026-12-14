@@ -67,6 +67,13 @@ class VerseLibrary(context: Context) {
 
     fun contains(id: String) = Verses.all.any { it.id == id } || passages.any { it.id == id }
 
+    /** A verse from outside the library (a song section) with the learner's key-word edits applied. */
+    fun withKeyEdits(v: Verse): Verse {
+        version // read for recomposition
+        val removed = keyRemovals[v.id].orEmpty()
+        return v.copy(keyWords = (keyAdds[v.id].orEmpty() + v.keyWords.filter { it.first !in removed }).distinctBy { it.first })
+    }
+
     private fun applyEdits(v: Verse): Verse {
         val themeJa = themeOverride[v.id] ?: v.themeJa
         val t = theme(themeJa)
@@ -146,7 +153,9 @@ class VerseLibrary(context: Context) {
 
     fun removeKeyWord(verse: Verse, word: String) {
         keyAdds[verse.id]?.removeAll { it.first == word }
-        if (Verses.all.firstOrNull { it.id == verse.id }?.keyWords?.any { it.first == word } == true) {
+        val builtIn = Verses.all.firstOrNull { it.id == verse.id }?.keyWords
+            ?: Songs.all.flatMap { s -> s.sections.map { s.verse(it) } }.firstOrNull { it.id == verse.id }?.keyWords
+        if (builtIn?.any { it.first == word } == true) {
             keyRemovals.getOrPut(verse.id) { mutableSetOf() } += word
         }
         save()

@@ -111,6 +111,7 @@ fun HomeScreen(state: AppState) {
             ActionCard("5. Flashcards", "${p.dueCount()} due • spaced repetition vocabulary.", "水") { state.screen = Screen.CARDS }
             ActionCard("6. Quiz", "Write answers by hand or pick from choices.", "?") { state.screen = Screen.QUIZ }
             ActionCard("7. Bible verses", "Search the whole Bible; read, copy-write (筆写) and memorize verses.", "聖書") { state.screen = Screen.VERSES }
+            ActionCard("8. Worship songs", "主の息吹: sing along with readings, key words, 筆写 and memorizing.", "賛美") { state.screen = Screen.SONGS }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
