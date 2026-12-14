@@ -6,3 +6,4 @@ local.properties
 *.iml
 *.apk
 *.zip
+.kotlin/
