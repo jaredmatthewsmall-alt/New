@@ -432,8 +432,10 @@ QWidget *ControlWindow::buildHeader() {
             saveSoon();
         });
         m.addSeparator();
-        for (auto [code, name] : {std::pair{"en", "English"}, std::pair{"ko", "한국어"}, std::pair{"ja", "日本語"}}) {
-            QAction *la = m.addAction(QString::fromUtf8(name), this, [this, c = QString(code)] { setLanguage(c); });
+        static const char *const langs[][2] = {{"en", "English"}, {"ko", "한국어"}, {"ja", "日本語"}};
+        for (const auto &lg : langs) {
+            const QString code = QString::fromLatin1(lg[0]);
+            QAction *la = m.addAction(QString::fromUtf8(lg[1]), this, [this, code] { setLanguage(code); });
             la->setCheckable(true);
             la->setChecked(I18n::lang() == code);
         }
