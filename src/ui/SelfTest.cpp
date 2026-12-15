@@ -505,8 +505,18 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
     // picture dropped on it replaces the blank slide of.
     {
         const size_t songsBefore = pj::at(w->st(), "songs").size();
+        w->newSong();
+        wait(300);
+        const Json &songs2 = pj::at(w->st(), "songs");
+        const Json *ns = songs2.size() > songsBefore ? &songs2[songs2.size() - 1] : nullptr;
+        check(ns && pj::str(*ns, "title").startsWith(I18n::t("Untitled song")), "New Song makes an untitled song right away");
+        check(ns && !QApplication::activeModalWidget() && w->slides_.size() == 1 && w->slides_[0].text.isEmpty() && w->slides_[0].label == "Verse 1",
+              "the new song is one blank slide, without a dialog");
+        check(ns && !ns->contains("theme") && !ns->contains("themeRef"), "the new song uses the default theme");
+        w->grab().save(QDir(dir).filePath("31-new-song.png"));
+        // its slide is then edited like any other (right-click ▸ Edit slide…), with a picture of the slide
         bool editorOpen = false, previewDrawn = false;
-        QTimer::singleShot(1000, qApp, [&] {
+        QTimer::singleShot(800, qApp, [&] {
             QWidget *m = QApplication::activeModalWidget();
             if (!m) return;
             editorOpen = true;
@@ -514,16 +524,13 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             const auto edits = m->findChildren<QPlainTextEdit *>();
             if (!edits.isEmpty()) edits.first()->setPlainText("Amazing love\nHow can it be");
             wait(300);
-            m->grab().save(QDir(dir).filePath("31-new-song-slide-editor.png"));
+            m->grab().save(QDir(dir).filePath("31b-new-song-slide-editor.png"));
             for (auto *b : m->findChildren<QPushButton *>())
                 if (b->text() == I18n::t("Save")) { b->click(); break; }
         });
-        w->newSong();
-        wait(1600);
-        const Json &songs2 = pj::at(w->st(), "songs");
-        const Json *ns = songs2.size() > songsBefore ? &songs2[songs2.size() - 1] : nullptr;
-        check(ns && pj::str(*ns, "title").startsWith(I18n::t("Untitled song")), "New Song makes an untitled song right away");
-        check(editorOpen && previewDrawn, "the new song's first slide opens in the slide editor, with a picture of the slide");
+        w->slideCtxAction("edit", 0);
+        wait(300);
+        check(editorOpen && previewDrawn, "Edit slide… on the new song's slide opens the editor, with a picture of the slide");
         check(ns && w->slides_.size() == 1 && w->slides_[0].text == "Amazing love\nHow can it be" && w->slides_[0].label == "Verse 1",
               "what's typed on the first slide becomes the song (" + (ns ? pj::str(*ns, "lyrics").replace('\n', " / ") : QString()) + ")");
         const QString songId = ns ? pj::str(*ns, "id") : QString();

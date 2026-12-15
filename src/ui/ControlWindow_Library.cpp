@@ -669,7 +669,8 @@ void ControlWindow::openPres(const QString &id) {
 }
 
 void ControlWindow::newSong() {
-    // A new song starts with one blank slide, opened in the slide editor (title: right-click ▸ Rename)
+    // A new song starts like a new presentation: one blank slide in the default theme, nothing to fill in
+    // first (right-click the slide ▸ Edit slide… or F2 to type words; right-click the song ▸ Rename…)
     QSet<QString> titles;
     for (const auto &x : pj::at(st(), "songs")) titles.insert(pj::str(x, "title"));
     QString title = t("Untitled song");
@@ -681,7 +682,7 @@ void ControlWindow::newSong() {
     renderSongList();
     renderLibraries();
     if (view_ != "playlist") renderItems();
-    QTimer::singleShot(0, this, [this] { editSlide(0, false); });
+    Style::toast(this, t("New song: right-click the slide and choose Edit slide… (F2) to type the words"));
 }
 
 void ControlWindow::renameLibItem(const QString &kind, const QString &id) {
