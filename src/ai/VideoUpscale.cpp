@@ -28,11 +28,13 @@ QString avErr(int e) {
     return QString::fromUtf8(buf);
 }
 
-// The pixel formats an encoder takes (the API changed in FFmpeg 7.1)
+// The pixel formats an encoder takes. FFmpeg 7.1 added avcodec_get_supported_config, but Pillar runs
+// on Qt's FFmpeg DLLs, which may be 7.0 (Qt 6.8) with the same major version: so within major 61 it
+// reads the older field, which every 7.x has.
 std::vector<AVPixelFormat> pixFormats(const AVCodec *c) {
     std::vector<AVPixelFormat> out;
     const AVPixelFormat *list = nullptr;
-#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
+#if LIBAVCODEC_VERSION_MAJOR >= 62
     const void *cfg = nullptr;
     int n = 0;
     if (avcodec_get_supported_config(nullptr, c, AV_CODEC_CONFIG_PIX_FORMAT, 0, &cfg, &n) >= 0 && cfg)
