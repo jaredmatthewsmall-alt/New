@@ -867,22 +867,31 @@ void ControlWindow::goLive(int i) {
     if (logoOn_) { logoOn_ = false; setOn(btnLogo_, false); }
     Json act = slideAction(*it, i);
     runClear(pj::str(act, "clear"), "slide");
+    // A picture or video that's already on screen keeps going (as in ProPresenter): coming back to its
+    // slide doesn't start it again, unless it has finished or was cleared
+    auto playing = [this](const Json &m) { return media_.is_object() && engine_->stillShowing(pj::str(m, "path")); };
     const Json &bg = pj::at(act, "media");
-    if (bg.is_object() && !sl.hasMedia() && (!media_.is_object() || pj::str(media_, "path") != pj::str(bg, "path"))) {
+    if (bg.is_object() && !sl.hasMedia() && !playing(bg)) {
         Json m = bg;
         m["mode"] = "background";
         m["loop"] = true;
         setMedia(m);
     }
     if (sl.hasMedia() && !sl.text.isEmpty()) {   // presentation slide with words over a picture/video
-        if (!media_.is_object() || pj::str(media_, "path") != pj::str(sl.media, "path")) {
+        if (!playing(sl.media)) {
             Json m = sl.media;
             m["mode"] = "background";
             setMedia(m);
         }
     } else if (sl.hasMedia()) {
-        Json fld = {{"mode", ss(pj::str(sl.media, "mode", "foreground"))}, {"loop", pj::boolean(sl.media, "loop")}};
-        triggerMedia(sl.media, fld);
+        const QString mode = pj::str(sl.media, "mode", "foreground");
+        if (!playing(sl.media)) {
+            Json fld = {{"mode", ss(mode)}, {"loop", pj::boolean(sl.media, "loop")}};
+            triggerMedia(sl.media, fld);
+        } else if (mode == "foreground") {
+            hidden_ = false;
+            sendLive({{"text", ""}, {"label", pj::at(sl.media, "name")}});
+        }
         liveKey_ = cur_.key;
         liveIdx_ = i;
         markLive();

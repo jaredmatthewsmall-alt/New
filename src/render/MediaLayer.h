@@ -55,6 +55,8 @@ public:
     bool playing() const;
     double position() const;   // seconds
     double duration() const;   // seconds
+    // `path` is on screen and hasn't finished: showing it again should let it keep going
+    bool stillShowing(const QString &path) const;
 
 signals:
     void changed();   // a new frame or fade step: views repaint

@@ -234,6 +234,13 @@ void MediaEngine::setAudioDevice(const QAudioDevice &d) {
 }
 QAudioDevice MediaEngine::audioDevice() const { return audio_->device(); }
 void MediaEngine::setVolume(double v) { audio_->setVolume(float(std::clamp(v, 0.0, 1.0))); }
+bool MediaEngine::stillShowing(const QString &path) const {
+    if (path.isEmpty() || !shown_.is_object() || fadingOut_ || pj::str(shown_, "path") != path) return false;
+    if (pj::str(shown_, "type") != "video") return true;
+    // a video that played to its end (and holds its last frame) starts again
+    return player_->mediaStatus() != QMediaPlayer::EndOfMedia;
+}
+
 bool MediaEngine::playing() const { return player_->playbackState() == QMediaPlayer::PlayingState; }
 double MediaEngine::position() const { return player_->position() / 1000.0; }
 double MediaEngine::duration() const { return player_->duration() / 1000.0; }

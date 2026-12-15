@@ -573,6 +573,74 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         }
     }
 
+    // A motion background on a song slide keeps playing: going to the next slide and back doesn't
+    // start it again
+    {
+        QString vwhy, cerr;
+        const QString clip = QDir(dir).filePath("motion-background.mp4");
+        if (VideoUpscale::available(&vwhy) && VideoUpscale::makeTestClip(clip, QSize(160, 90), 120, 12, false, &cerr)) {
+            const QString id = qs(uid());
+            pj::arr(w->st(), "songs").push_back({{"id", ss(id)}, {"title", "Motion test"}, {"author", ""},
+                                                  {"lyrics", "[Verse 1]\nFirst line here\n\nSecond line here\n\nThird line here"}});
+            w->openSong(id);
+            wait(150);
+            w->mediaDropped(-1, 0, false, clip);   // the video onto slide 1, as its background
+            wait(150);
+            MediaEngine *eng = w->engine();
+            w->goLive(0);
+            wait(2500);
+            const double t1 = eng->position();
+            w->goLive(1);
+            wait(1200);
+            const double t2 = eng->position();
+            w->goLive(0);
+            wait(600);
+            const double t3 = eng->position();
+            w->goLive(2);
+            wait(300);
+            w->goLive(0);
+            wait(300);
+            const double t4 = eng->position();
+            report << "INFO  motion background position: " << t1 << " → " << t2 << " → " << t3 << " → " << t4 << "\n";
+            check(eng->isVideo() && t1 > 1.0 && t2 > t1 && t3 > t2 && t4 > t3,
+                  QString("a slide's motion background keeps going when you come back to the slide (%1 s → %2 s → %3 s → %4 s)").arg(t1).arg(t2).arg(t3).arg(t4));
+            w->clearAll();
+            wait(600);
+            // a video slide of its own (a presentation's): back to it from a words slide, it keeps going
+            const QString pid = qs(uid());
+            Json &libs = pj::arr(w->st(), "libraries");
+            pj::arr(w->st(), "presentations").push_back({{"id", ss(pid)}, {"libId", libs.empty() ? Json("") : libs[0]["id"]}, {"title", "Motion slides"},
+                                                          {"text", ss("@media " + clip + "\n\nWelcome")}});
+            w->openPres(pid);
+            wait(150);
+            w->goLive(0);
+            wait(2000);
+            const double p1 = eng->position();
+            w->goLive(1);
+            wait(800);
+            w->goLive(0);
+            wait(400);
+            const double p2 = eng->position();
+            check(eng->isVideo() && p1 > 1.0 && p2 > p1 + 0.8, QString("a video slide keeps going when you come back to it (%1 s → %2 s)").arg(p1).arg(p2));
+            w->clearAll();
+            wait(600);
+            w->goLive(0);
+            wait(300);
+            check(eng->position() < p2, QString("after Clear, the video slide starts again (%1 s)").arg(eng->position()));
+            w->clearAll();
+            Json &pl = pj::arr(w->st(), "presentations");
+            for (auto k = pl.begin(); k != pl.end(); ++k) if (pj::str(*k, "id") == pid) { pl.erase(k); break; }
+            Json &sl = pj::arr(w->st(), "songs");
+            for (auto k = sl.begin(); k != sl.end(); ++k) if (pj::str(*k, "id") == id) { sl.erase(k); break; }
+            w->cur_ = ControlWindow::Cur();
+            w->slides_.clear();
+            w->renderSlides();
+            w->renderSongList();
+        } else {
+            report << "INFO  motion background: no test clip (" << vwhy << cerr << ")\n";
+        }
+    }
+
     // Groups and slide labels (right-click a slide): Group ▸ changes only that slide's group, Group
     // colour ▸ recolours that group everywhere, Slide label ▸ adds "Repeat" etc. at the caption's right
     {
