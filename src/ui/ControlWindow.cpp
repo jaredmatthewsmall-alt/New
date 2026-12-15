@@ -602,7 +602,7 @@ void ControlWindow::buildMenus() {
             // Installed copies keep them in "licenses" next to Pillar.exe
             const QString dir = QDir(QCoreApplication::applicationDirPath()).filePath("licenses");
             if (QDir(dir).exists()) QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
-            else QDesktopServices::openUrl(QUrl("https://github.com/jaredmatthewsmall-alt/New/tree/v" + QCoreApplication::applicationVersion() + "/packaging/licenses"));
+            else QDesktopServices::openUrl(QUrl("https://github.com/jaredmatthewsmall-alt/pillar/tree/main/packaging/licenses"));
         }
     });
 }
