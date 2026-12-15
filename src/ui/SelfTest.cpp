@@ -317,16 +317,20 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         if (jpg.open(QIODevice::WriteOnly)) jpg.write(b5);
     }
 
-    // NDI, Spout and Blackmagic outputs: each feed draws what's live at its own size, with a transparent
+    // NDI, Spout, Syphon and Blackmagic outputs: each feed draws what's live at its own size, with a transparent
     // background when asked; without the NDI Runtime or Blackmagic's driver they say what's missing
     {
         VideoOutputs *vo = w->screens()->videoOutputs();
-        w->S()["videoOutputs"] = Json::array({
+        Json outputConfigs = Json::array({
             {{"id", "st-ndi"}, {"name", "NDI test"}, {"enabled", true}, {"kind", "ndi"}, {"ndiName", "Pillar Test"}, {"resolution", "1280x720"}, {"fps", "30"}, {"alpha", false}},
             {{"id", "st-ndia"}, {"name", "NDI alpha test"}, {"enabled", true}, {"kind", "ndi"}, {"ndiName", "Pillar Test Alpha"}, {"resolution", "1920x1080"}, {"fps", "29.97"}, {"alpha", true}},
             {{"id", "st-dl"}, {"name", "DeckLink test"}, {"enabled", true}, {"kind", "decklink"}, {"device", ""}, {"mode", "720p59.94"}, {"key", "external"}},
             {{"id", "st-dl2"}, {"name", "DeckLink off"}, {"enabled", false}, {"kind", "decklink"}, {"device", ""}, {"mode", "1080p29.97"}, {"key", "off"}},
             {{"id", "st-sp"}, {"name", "Spout test"}, {"enabled", true}, {"kind", "spout"}, {"spoutName", "Pillar Self-Test"}, {"resolution", "1280x720"}, {"fps", "30"}, {"alpha", false}}});
+#ifdef PILLAR_SYPHON
+        outputConfigs.push_back({{"id", "st-sy"}, {"name", "Syphon test"}, {"enabled", true}, {"kind", "syphon"}, {"syphonName", "Pillar Self-Test"}, {"resolution", "1280x720"}, {"fps", "30"}, {"alpha", false}});
+#endif
+        w->S()["videoOutputs"] = std::move(outputConfigs);
         w->pushSettings();
         wait(2000);
         QString why;
@@ -372,6 +376,15 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             report << "INFO  Spout: " << why << "\n";
             check(!vo->running("st-sp") && !vo->status("st-sp").isEmpty(), "where Spout can't run, the Spout output says why: " + vo->status("st-sp"));
         }
+#ifdef PILLAR_SYPHON
+        if (Syphon::available(&why)) {
+            check(vo->running("st-sy") && vo->framesSent("st-sy") >= 30,
+                  QString("Syphon output publishes frames (%1 in 2 s): %2").arg(vo->framesSent("st-sy")).arg(vo->status("st-sy")));
+        } else {
+            report << "INFO  Syphon: " << why << "\n";
+            check(!vo->running("st-sy") && !vo->status("st-sy").isEmpty(), "where Syphon can't run, the output says why: " + vo->status("st-sy"));
+        }
+#endif
         shootModal(QDir(dir).filePath("22-video-outputs.png"), [&] { w->openVideoOutputs(); }, 1200);
         // the Blackmagic page (only DeckLink outputs left, so it's the one shown)
         Json &outs = w->S()["videoOutputs"];
@@ -379,14 +392,26 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         w->pushSettings();
         wait(400);
         shootModal(QDir(dir).filePath("23-video-outputs-blackmagic.png"), [&] { w->openVideoOutputs(); }, 1000);
-        outs.erase(outs.begin(), outs.begin() + 2);   // the Spout page
+#ifdef PILLAR_SYPHON
+        outs.erase(outs.begin(), outs.begin() + 3);   // leave Syphon selected for its page
+#else
+        outs.erase(outs.begin(), outs.begin() + 2);   // leave Spout selected for its page
+#endif
         w->pushSettings();
         wait(400);
+#ifdef PILLAR_SYPHON
+        shootModal(QDir(dir).filePath("24-video-outputs-syphon.png"), [&] { w->openVideoOutputs(); }, 1000);
+#else
         shootModal(QDir(dir).filePath("24-video-outputs-spout.png"), [&] { w->openVideoOutputs(); }, 1000);
+#endif
         w->S()["videoOutputs"] = Json::array();
         w->pushSettings();
         wait(300);
-        check(!vo->running("st-ndi") && !vo->running("st-dl") && !vo->running("st-sp"), "removed outputs stop");
+        check(!vo->running("st-ndi") && !vo->running("st-dl") && !vo->running("st-sp")
+#ifdef PILLAR_SYPHON
+              && !vo->running("st-sy")
+#endif
+              , "removed outputs stop");
     }
 
     // Audio and Dante: the channel picking, media sound sent to a Dante device, and a route

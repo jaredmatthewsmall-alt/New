@@ -22,6 +22,7 @@ VideoOutputs::~VideoOutputs() {
 
 Json VideoOutputs::defaults(const QString &kind) {
     if (kind == "spout") return {{"kind", "spout"}, {"enabled", true}, {"resolution", "1920x1080"}, {"fps", "30"}, {"alpha", false}};
+    if (kind == "syphon") return {{"kind", "syphon"}, {"enabled", true}, {"resolution", "1920x1080"}, {"fps", "30"}, {"alpha", false}};
     if (kind == "decklink") return {{"kind", "decklink"}, {"enabled", true}, {"device", ""}, {"mode", "1080p29.97"}, {"key", "off"}};
     return {{"kind", "ndi"}, {"enabled", true}, {"resolution", "1920x1080"}, {"fps", "29.97"}, {"alpha", false}};
 }
@@ -91,6 +92,19 @@ void VideoOutputs::start(Feed &f) {
             auto *sp = new SpoutSink(name, size, pj::str(f.cfg, "fps", "30"), f.transparent);
             f.sink.reset(sp);
             if (!sp->ok()) { f.error = sp->error(); f.sink.reset(); return; }
+        }
+#ifdef PILLAR_SYPHON
+        else if (kind == "syphon") {
+            QString name = pj::str(f.cfg, "syphonName").trimmed();
+            if (name.isEmpty()) name = "Pillar";
+            auto *sy = new SyphonSink(name, size, pj::str(f.cfg, "fps", "30"), f.transparent);
+            f.sink.reset(sy);
+            if (!sy->ok()) { f.error = sy->error(); f.sink.reset(); return; }
+        }
+#endif
+        else if (kind == "syphon") {
+            f.error = "Syphon output is only available on macOS";
+            return;
         } else {
             QString name = pj::str(f.cfg, "ndiName").trimmed();
             if (name.isEmpty()) name = "Pillar";

@@ -2,6 +2,14 @@ cmake_minimum_required(VERSION 3.21)
 
 project(Pillar VERSION 1.2.1 DESCRIPTION "Church presentation software with a built-in searchable Bible" LANGUAGES CXX)
 
+if(APPLE)
+    enable_language(C)
+    enable_language(OBJC)
+    enable_language(OBJCXX)
+    set(CMAKE_OBJCXX_STANDARD 17)
+    set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -21,6 +29,7 @@ option(PILLAR_REQUIRE_GPU "Stop with an error if the GPU drawing can't be built 
 option(PILLAR_DECKLINK "Blackmagic DeckLink output (the card's driver, Desktop Video, is needed at run time)" ON)
 option(PILLAR_REQUIRE_DECKLINK "Stop with an error if DeckLink support can't be built (release builds)" OFF)
 option(PILLAR_SPOUT "Spout output on Windows (shares the picture with other programs through the graphics card)" ON)
+option(PILLAR_SYPHON "Syphon output on macOS (shares the picture with programs on this computer)" ON)
 option(PILLAR_AI "AI upscaling of pictures and videos with OpenVINO (NPU, graphics or processor), when OpenVINO is found" ON)
 option(PILLAR_ONNXRUNTIME "AI upscaling with ONNX Runtime too: DirectML (NVIDIA, AMD, Intel graphics) and AMD Ryzen AI NPUs (onnxruntime is loaded at run time)" ON)
 option(PILLAR_REQUIRE_AI "Stop with an error if AI upscaling (OpenVINO, and FFmpeg's libraries for video) can't be built" OFF)
@@ -49,6 +58,10 @@ if(PILLAR_BUILD_APP)
     endif()
 else()
     find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui)
+endif()
+
+if(NOT APPLE)
+    set(PILLAR_SYPHON OFF)
 endif()
 
 # ---------- core: data, Bible, slides (no windows) ----------
@@ -119,12 +132,33 @@ set(PILLAR_SOURCES
 if(WIN32)
     list(APPEND PILLAR_SOURCES resources/pillar.rc)
 endif()
+
+if(PILLAR_SYPHON)
+    file(GLOB SYPHON_SOURCES CONFIGURE_DEPENDS
+        ${CMAKE_SOURCE_DIR}/third_party/syphon/Sources/*.m
+        ${CMAKE_SOURCE_DIR}/third_party/syphon/Sources/*.c)
+    add_library(pillar_syphon STATIC ${SYPHON_SOURCES})
+    target_include_directories(pillar_syphon PRIVATE
+        ${CMAKE_SOURCE_DIR}/third_party/syphon
+        ${CMAKE_SOURCE_DIR}/third_party/syphon/Syphon
+        ${CMAKE_SOURCE_DIR}/third_party/syphon/Sources)
+    target_compile_options(pillar_syphon PRIVATE
+        $<$<COMPILE_LANGUAGE:OBJC>:-fobjc-arc>
+        $<$<COMPILE_LANGUAGE:OBJC>:-include>
+        $<$<COMPILE_LANGUAGE:OBJC>:${CMAKE_SOURCE_DIR}/third_party/syphon/Sources/Syphon_Prefix.pch>
+        -DGL_SILENCE_DEPRECATION)
+    foreach(framework Foundation Metal OpenGL IOSurface)
+        find_library(${framework}_FRAMEWORK ${framework} REQUIRED)
+        target_link_libraries(pillar_syphon PUBLIC ${${framework}_FRAMEWORK})
+    endforeach()
+    list(APPEND PILLAR_SOURCES src/output/SyphonSink.mm)
+endif()
 if(PILLAR_GPU)
     list(APPEND PILLAR_SOURCES src/render/gpu/GpuScene.h src/render/gpu/GpuScene.cpp src/render/gpu/gpu.qrc)
 endif()
 
-# Blackmagic DeckLink: the SDK's interface files are in third_party/decklink (Boost licence).
-# Windows reaches the driver through COM (the IDL is compiled with MIDL), Linux through libDeckLinkAPI.so.
+# Blackmagic DeckLink: Windows and Linux use third_party/decklink; macOS uses the SDK headers below.
+# Windows uses COM; Linux and macOS use the SDK dispatch implementation.
 set(PILLAR_DECKLINK_DIR ${CMAKE_SOURCE_DIR}/third_party/decklink)
 if(PILLAR_DECKLINK)
     if(WIN32)
@@ -152,6 +186,9 @@ if(PILLAR_DECKLINK)
         endif()
     elseif(UNIX AND NOT APPLE)
         list(APPEND PILLAR_SOURCES ${PILLAR_DECKLINK_DIR}/linux/DeckLinkAPIDispatch.cpp)
+        message(STATUS "Pillar: Blackmagic DeckLink output on")
+    elseif(APPLE)
+        list(APPEND PILLAR_SOURCES ${CMAKE_SOURCE_DIR}/blackmagic/Mac/include/DeckLinkAPIDispatch.cpp)
         message(STATUS "Pillar: Blackmagic DeckLink output on")
     else()
         message(STATUS "Pillar: Blackmagic DeckLink output off (not supported on this system yet)")
@@ -232,6 +269,12 @@ if(PILLAR_REQUIRE_AI AND NOT (PILLAR_OPENVINO AND PILLAR_VIDEO_UPSCALE))
 endif()
 
 qt_add_executable(Pillar WIN32 ${PILLAR_SOURCES})
+if(PILLAR_SYPHON)
+    target_compile_definitions(Pillar PRIVATE PILLAR_SYPHON)
+    target_include_directories(Pillar PRIVATE ${CMAKE_SOURCE_DIR}/third_party/syphon)
+    target_link_libraries(Pillar PRIVATE pillar_syphon)
+    set_source_files_properties(src/output/SyphonSink.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-DGL_SILENCE_DEPRECATION")
+endif()
 if(PILLAR_OPENVINO)
     target_compile_definitions(Pillar PRIVATE PILLAR_OPENVINO)
     target_link_libraries(Pillar PRIVATE openvino::runtime)
@@ -267,7 +310,13 @@ if(PILLAR_DECKLINK)
         target_include_directories(Pillar PRIVATE ${DL_OUT})
         target_link_libraries(Pillar PRIVATE oleaut32)
     else()
-        target_include_directories(Pillar PRIVATE ${PILLAR_DECKLINK_DIR}/linux)
+        if(APPLE)
+            target_include_directories(Pillar PRIVATE ${CMAKE_SOURCE_DIR}/blackmagic/Mac/include)
+            find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+            target_link_libraries(Pillar PRIVATE ${COREFOUNDATION_FRAMEWORK})
+        else()
+            target_include_directories(Pillar PRIVATE ${PILLAR_DECKLINK_DIR}/linux)
+        endif()
         find_package(Threads REQUIRED)
         target_link_libraries(Pillar PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
         set_source_files_properties(${PILLAR_DECKLINK_DIR}/linux/DeckLinkAPIDispatch.cpp PROPERTIES SKIP_AUTOMOC ON COMPILE_OPTIONS "-w")
@@ -312,7 +361,13 @@ install(FILES ${CMAKE_BINARY_DIR}/THIRD-PARTY-NOTICES.txt
               packaging/licenses/LGPL-2.1.txt packaging/licenses/nlohmann-json-MIT.txt packaging/licenses/ProPresenter7-Proto-MIT.txt
         DESTINATION licenses)
 install(FILES third_party/decklink/LICENSE.txt DESTINATION licenses RENAME DeckLink-SDK-BSL-1.0.txt)
+if(APPLE AND PILLAR_DECKLINK)
+    install(FILES blackmagic/Mac/include/LICENSE.txt DESTINATION licenses RENAME DeckLink-Mac-SDK-LICENSE.txt)
+endif()
 install(FILES third_party/spout/LICENSE.txt DESTINATION licenses RENAME Spout-SDK-BSD-2-Clause.txt)
+if(PILLAR_SYPHON)
+    install(FILES third_party/syphon/LICENSE.txt DESTINATION licenses RENAME Syphon-Framework-BSD-3-Clause.txt)
+endif()
 install(FILES third_party/onnxruntime/LICENSE.txt DESTINATION licenses RENAME ONNX-Runtime-MIT.txt)
 install(FILES resources/models/LICENSE-Real-ESRGAN.txt DESTINATION licenses RENAME Real-ESRGAN-BSD-3-Clause.txt)
 endif()
