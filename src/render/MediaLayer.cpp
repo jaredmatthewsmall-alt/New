@@ -2,7 +2,9 @@
 
 #include "SlideRenderer.h"
 
+#include <QAudioDevice>
 #include <QAudioOutput>
+#include <QMediaDevices>
 #include <QMediaPlayer>
 #include <QUrl>
 #include <QVideoFrame>
@@ -226,6 +228,11 @@ void MediaEngine::setMuted(bool m) {
     applyProps();
 }
 
+void MediaEngine::setAudioDevice(const QAudioDevice &d) {
+    const QAudioDevice dev = d.isNull() ? QMediaDevices::defaultAudioOutput() : d;
+    if (audio_->device() != dev) audio_->setDevice(dev);
+}
+QAudioDevice MediaEngine::audioDevice() const { return audio_->device(); }
 void MediaEngine::setVolume(double v) { audio_->setVolume(float(std::clamp(v, 0.0, 1.0))); }
 bool MediaEngine::playing() const { return player_->playbackState() == QMediaPlayer::PlayingState; }
 double MediaEngine::position() const { return player_->position() / 1000.0; }

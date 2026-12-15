@@ -7,6 +7,7 @@
 #include "core/Store.h"
 #include "output/ScreenManager.h"
 #include "output/StageView.h"
+#include "remote/QlcClient.h"
 
 #include <QCheckBox>
 #include <QColorDialog>
@@ -22,6 +23,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSpinBox>
 #include <QStyle>
 #include <QTimeEdit>
 #include <QVBoxLayout>
@@ -78,7 +80,8 @@ const std::vector<std::pair<QString, QString>> &macroActions() {
         {"timerRestart", "Reset and start timer"}, {"stageTimer", "Show timer on stage"}, {"message", "Show stage message"},
         {"messageHide", "Hide stage message"}, {"clearAll", "Clear all"}, {"clearSlide", "Clear slide text"}, {"clearMedia", "Clear media"},
         {"black", "Black screen on/off"}, {"logo", "Logo on/off"}, {"audienceOn", "Audience screens on"}, {"audienceOff", "Audience screens off"},
-        {"stageOn", "Stage screens on"}, {"stageOff", "Stage screens off"}};
+        {"stageOn", "Stage screens on"}, {"stageOff", "Stage screens off"},
+        {"qlcFunction", "Lights (QLC+): function"}, {"qlcWidget", "Lights (QLC+): virtual console"}, {"qlcChannel", "Lights (QLC+): DMX channel"}};
     return a;
 }
 QString actionName(const QString &k) {
@@ -510,6 +513,16 @@ static QString describeAction(ControlWindow *cw, const Json &a) {
     }
     if (type.startsWith("timer") || type == "stageTimer") return actionName(type) + ": " + (pj::str(a, "timer") == "none" ? t("none") : tn(pj::str(a, "timer")));
     if (type == "message") return t("Message") + QString::fromUtf8(": “") + pj::str(a, "text") + QString::fromUtf8("”");
+    if (type == "qlcFunction") {
+        const QString mode = pj::str(a, "mode", "start");
+        return "QLC+ " + (mode == "stop" ? t("stop") : mode == "toggle" ? t("start/stop") : t("start")) + QString::fromUtf8(" “") + pj::str(a, "functionName") + QString::fromUtf8("”");
+    }
+    if (type == "qlcWidget") {
+        const QString v = pj::str(a, "value", "press");
+        const QString what = v == "press" ? t("press") : v == "PLAY" ? t("play") : v == "STOP" ? t("stop") : v == "NEXT" ? t("next cue") : v == "PREV" ? t("previous cue") : v;
+        return "QLC+ " + QString::fromUtf8("“") + pj::str(a, "widgetName") + QString::fromUtf8("” ") + what;
+    }
+    if (type == "qlcChannel") return "QLC+ DMX " + QString::number(int(pj::num(a, "address", 1))) + QString::fromUtf8(" → ") + QString::number(int(pj::num(a, "value", 255)));
     return actionName(type);
 }
 
@@ -551,6 +564,7 @@ void ControlWindow::renderMacros() {
 }
 
 void ControlWindow::runMacro(const Json &m) {
+    bool qlcMissed = false;
     for (const auto &a : pj::at(m, "actions")) {
         const QString type = pj::str(a, "type");
         auto timer = [&]() { return pj::findById(pj::arr(st(), "timers"), ss(pj::str(a, "timer"))); };
@@ -579,7 +593,23 @@ void ControlWindow::runMacro(const Json &m) {
         else if (type == "audienceOff") setGroup("audience", false);
         else if (type == "stageOn") setGroup("stage", true);
         else if (type == "stageOff") setGroup("stage", false);
+        else if (type.startsWith("qlc")) {
+            if (!qlc_->connected()) { qlcMissed = true; continue; }
+            if (type == "qlcFunction") qlc_->function(int(pj::num(a, "function", -1)), pj::str(a, "mode", "start"));
+            else if (type == "qlcChannel") qlc_->channel(int(pj::num(a, "address", 1)), int(pj::num(a, "value", 255)));
+            else if (type == "qlcWidget") {
+                const int wid = int(pj::num(a, "widget", -1));
+                const QString v = pj::str(a, "value", "press");
+                if (v == "press") {   // a tap: down, then up (a flash button lights only while held)
+                    qlc_->widget(wid, "255");
+                    QTimer::singleShot(200, qlc_, [q = qlc_, wid] { q->widget(wid, "0"); });
+                } else {
+                    qlc_->widget(wid, v);
+                }
+            }
+        }
     }
+    if (qlcMissed) Style::toast(this, t("QLC+ isn't connected: open Lighting (QLC+) to set it up"));
     renderStageScreens();
     renderMacros();
     Style::toast(this, t(QString::fromUtf8("Ran “%1”").arg(pj::str(m, "name"))));
@@ -639,6 +669,12 @@ void ControlWindow::editMacro(const QString &id) {
                     if (!pj::truthy(pj::at(a, "screen"))) a["screen"] = "all";
                     if (!pj::truthy(pj::at(a, "layout"))) a["layout"] = "standard";
                 }
+                if (nt == "qlcFunction" && !a.contains("mode")) a["mode"] = "start";
+                if (nt == "qlcWidget" && (!a.contains("value") || !a["value"].is_string())) a["value"] = "press";
+                if (nt == "qlcChannel") {
+                    if (!a.contains("address")) a["address"] = 1;
+                    if (!a.contains("value") || !a["value"].is_number()) a["value"] = 255;
+                }
                 if ((nt.startsWith("timer") || nt == "stageTimer") && !pj::truthy(pj::at(a, "timer"))) {
                     const Json &T = pj::at(st(), "timers");
                     a["timer"] = T.empty() ? Json("none") : pj::at(T[0], "id");
@@ -673,6 +709,70 @@ void ControlWindow::editMacro(const QString &id) {
                 connect(fl, &QCheckBox::toggled, box, [&draft, i](bool on) { draft["actions"][i]["flash"] = on; });
                 row->addWidget(e, 2);
                 row->addWidget(fl);
+            } else if (ty == "qlcFunction" || ty == "qlcWidget") {
+                // what QLC+ has (asked for when it connected), keeping the saved choice when QLC+ isn't running
+                const bool fn = ty == "qlcFunction";
+                auto *c = new QComboBox(box);
+                c->setMinimumWidth(180);
+                const char *idKey = fn ? "function" : "widget", *nameKey = fn ? "functionName" : "widgetName";
+                const int cur = int(pj::num(acts[i], idKey, -1));
+                c->addItem(fn ? t("Choose a function…") : t("Choose a widget…"), -1);
+                static const QStringList usable = {"Button", "Slider", "Cue list", "Audio Triggers"};
+                for (const auto &it : fn ? qlc_->functions() : qlc_->widgets()) {
+                    if (!fn && !it.type.isEmpty() && !usable.contains(it.type)) continue;
+                    c->addItem(it.type.isEmpty() ? it.name : it.name + QString::fromUtf8(" · ") + t(it.type), it.id);
+                    c->setItemData(c->count() - 1, it.name, Qt::UserRole + 1);
+                    c->setItemData(c->count() - 1, it.type, Qt::UserRole + 2);
+                }
+                if (cur >= 0 && c->findData(cur) < 0) {
+                    c->addItem(pj::str(acts[i], nameKey) + QString(" (#%1)").arg(cur), cur);
+                    c->setItemData(c->count() - 1, pj::str(acts[i], nameKey), Qt::UserRole + 1);
+                    c->setItemData(c->count() - 1, pj::str(acts[i], "widgetType"), Qt::UserRole + 2);
+                }
+                c->setCurrentIndex(std::max(0, c->findData(cur)));
+                connect(c, &QComboBox::activated, box, [&, i, c, idKey, nameKey, fn] {
+                    Json &a = draft["actions"][i];
+                    a[idKey] = c->currentData().toInt();
+                    a[nameKey] = ss(c->currentData(Qt::UserRole + 1).toString());
+                    if (!fn) {
+                        const QString wt = c->currentData(Qt::UserRole + 2).toString();
+                        a["widgetType"] = ss(wt);
+                        a["value"] = wt == "Slider" ? "255" : wt == "Cue list" ? "NEXT" : "press";
+                        QTimer::singleShot(0, &dlg, draw);
+                    }
+                });
+                row->addWidget(c, 2);
+                if (fn) {
+                    combo({{"start", t("Start")}, {"stop", t("Stop")}, {"toggle", t("Start or stop (toggle)")}}, "mode");
+                } else {
+                    const QString wt = pj::str(acts[i], "widgetType");
+                    if (wt == "Slider") {
+                        auto *sp = new QSpinBox(box);
+                        sp->setRange(0, 255);
+                        sp->setValue(pj::str(acts[i], "value", "255").toInt());
+                        connect(sp, qOverload<int>(&QSpinBox::valueChanged), box, [&draft, i](int val) { draft["actions"][i]["value"] = ss(QString::number(val)); });
+                        row->addWidget(sp);
+                    } else if (wt == "Cue list") {
+                        combo({{"NEXT", t("Next cue")}, {"PREV", t("Previous cue")}, {"PLAY", t("Play")}, {"STOP", t("Stop")}}, "value");
+                    } else {
+                        combo({{"press", t("Press")}, {"255", t("Hold down")}, {"0", t("Let go")}}, "value");
+                    }
+                }
+                if (!qlc_->connected()) c->setToolTip(t("QLC+ isn't connected, so its list is empty: open Lighting (QLC+) to set it up"));
+            } else if (ty == "qlcChannel") {
+                auto *addr = new QSpinBox(box);
+                addr->setRange(1, 512 * 64);
+                addr->setPrefix(t("Channel") + " ");
+                addr->setToolTip(t("Universe 1 is 1–512, universe 2 is 513–1024, …"));
+                addr->setValue(int(pj::num(acts[i], "address", 1)));
+                connect(addr, qOverload<int>(&QSpinBox::valueChanged), box, [&draft, i](int val) { draft["actions"][i]["address"] = val; });
+                auto *val = new QSpinBox(box);
+                val->setRange(0, 255);
+                val->setPrefix(t("Value") + " ");
+                val->setValue(int(pj::num(acts[i], "value", 255)));
+                connect(val, qOverload<int>(&QSpinBox::valueChanged), box, [&draft, i](int v2) { draft["actions"][i]["value"] = v2; });
+                row->addWidget(addr, 1);
+                row->addWidget(val, 1);
             }
             auto *x = Style::iconButton(QString::fromUtf8("✕"), t("Remove"), box);
             connect(x, &QPushButton::clicked, box, [&, i] {

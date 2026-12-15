@@ -53,13 +53,15 @@ For the GPU drawing on Linux, use Qt 6.7 or newer from the Qt installer (or cond
   - `-DPILLAR_BUILD_TESTS=OFF` skips the tests.
   - `-DPILLAR_GPU=OFF` leaves out the GPU drawing.
   - `-DPILLAR_REQUIRE_GPU=ON` stops the build if the GPU drawing can't be included.
-  - `-DPILLAR_DECKLINK=OFF` leaves out the Blackmagic output. On Windows it needs MIDL from the Windows SDK, which is on the PATH in a Visual Studio developer prompt. `-DPILLAR_REQUIRE_DECKLINK=ON` stops the build if it can't be included. The NDI output is always built, because it only needs headers.
+  - `-DPILLAR_DECKLINK=OFF` leaves out the Blackmagic output. On Windows it needs MIDL from the Windows SDK, which is on the PATH in a Visual Studio developer prompt. `-DPILLAR_REQUIRE_DECKLINK=ON` stops the build if it can't be included. The NDI output is always built, because it only needs headers. `-DPILLAR_SPOUT=OFF` leaves out the Spout output (Windows only).
 - `ctest` runs `test_reference` (the Bible reference parser in English, Korean and Japanese, against the built-in Bibles) and `test_core` (the starter library, song parsing and arrangements, copyright lines, verse splitting, stage timers, translations and themes).
 - `render_samples <folder>` writes sample slides as PNGs, one for each theme, text effect and language.
 - **End-to-end self-test:** set `PILLAR_SELFTEST_DIR` to an empty folder and `PILLAR_DATA_DIR` to a throw-away data folder, then start Pillar. It drives the real UI on its own, saves screenshots and writes `report.txt`, then quits.
   - It covers songs, playlists, Bible reference and word search, the audience window, Black/Clear, media, the theme browser and editor, timers, macros, the stage display, screens and the media inspector.
   - It also checks the phone remote's HTTP API: PIN check, state, Bible command and preview picture.
-  - It checks the NDI and Blackmagic outputs. Without the NDI Runtime or a card, it checks that each output says what's missing. On Linux the build makes stand-ins for both (`build/fakes`), so the outputs can be tested in full: run with `PILLAR_NDI_LIB=build/fakes/libndi.so LD_LIBRARY_PATH=build/fakes`. The self-test then checks frame size and rate, that the NDI picture matches the projector, and that the transparent output keeps the words but not the background. Set `FAKE_NDI_REPORT` / `FAKE_DECKLINK_REPORT` to a file to see what the stand-ins received: frames, format, keyer, and any frame played out of order.
+  - It checks the NDI, Spout and Blackmagic outputs. On Windows a Spout receiver reads the output back and compares it with what was sent.
+  - It checks audio routing (channel picking, media sound sent to a Dante device, and an input route passing sound) and the QLC+ connection (a macro starts and stops a function, presses a button and sets a DMX channel, each read back from QLC+). Without sound devices or QLC+, it checks that each says what's missing. To test with QLC+, run `qlcplus --web --operate` first; `PILLAR_SELFTEST_QLC_PORT` picks another port.
+  - It checks the NDI and Blackmagic outputs in more detail. Without the NDI Runtime or a card, it checks that each output says what's missing. On Linux the build makes stand-ins for both (`build/fakes`), so the outputs can be tested in full: run with `PILLAR_NDI_LIB=build/fakes/libndi.so LD_LIBRARY_PATH=build/fakes`. The self-test then checks frame size and rate, that the NDI picture matches the projector, and that the transparent output keeps the words but not the background. Set `FAKE_NDI_REPORT` / `FAKE_DECKLINK_REPORT` to a file to see what the stand-ins received: frames, format, keyer, and any frame played out of order.
   - With GPU drawing on, it checks that the projector is drawn by the GPU. It also compares the GPU's picture with the CPU renderer's picture of the same moment: a picture, colour filters with zoom/move/rotate/flip, blur, and slide text over media. It saves each pair as `20-gpu-vs-cpu-*.png`. Set `PILLAR_SELFTEST_VIDEO` to a short video with a still picture to compare video frames too.
   ```
   set PILLAR_DATA_DIR=%TEMP%\pillar-test
@@ -148,7 +150,7 @@ The Screen Configuration window works like ProPresenter's.
 - **Stage:** every stage screen with its layout.
 - **Timers:** named timers. Each is a countdown with a duration, a countdown to a time of day, or elapsed time, with an **Allows overrun** option and ⏮ reset / ▶ start. 📺 picks the timer the stage display shows.
 - **Messages:** messages to the stage, with an optional flash.
-- **Macros:** coloured one-click buttons that run a list of actions: change stage layouts (all screens or one), start, stop or reset timers, choose the stage timer, show or hide a message, clear, black, logo, or turn screens on or off. Ready-made macros include Stage Display – Vocals, Band / Video, Current + Next, Teaching Countdown, Wrap Up and End of service.
+- **Macros:** coloured one-click buttons that run a list of actions: change stage layouts (all screens or one), start, stop or reset timers, choose the stage timer, show or hide a message, clear, black, logo, turn screens on or off, or change the lights in QLC+. Ready-made macros include Stage Display – Vocals, Band / Video, Current + Next, Teaching Countdown, Wrap Up and End of service.
 
 ### Korean and Japanese
 - **Interface language:** choose **File ▸ Language ▸ English / 한국어 / 日本語**. The whole interface switches straight away, including menus, buttons, editors, timers, macros, messages and the stage display labels and clock, and the choice is remembered. Your own content (song lyrics, playlist names, Bible text) is never changed.
@@ -187,20 +189,46 @@ Only import translations you're licensed to use. KJV, WEB, ASV, YLT, 개역한�
 3. The Windows workflow builds and tests the program and runs the Direct3D self-test. If all of that passes, it publishes a GitHub Release with `Pillar-Setup-x.y.z.exe` and `Pillar-Portable-x.y.z.zip`. If the tag and the two version numbers don't match, or a release with that version already exists, it stops before publishing.
 
 ## Licences
-Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified DLLs that can be replaced. The NDI output is built with the NDI SDK's headers (MIT) and the Blackmagic output with the DeckLink SDK's interface files (Boost licence), both in `third_party`; neither company's libraries are shipped. The build puts the notices (`THIRD-PARTY-NOTICES.txt`) and the full licence texts in a `licenses` folder next to `Pillar.exe`, and Help ▸ About Pillar ▸ Licences opens it. The Windows build script also records the exact FFmpeg DLLs it shipped, and the licence they report, in `licenses\ffmpeg-build.txt`. It refuses to package an FFmpeg that isn't an LGPL build.
+Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified DLLs that can be replaced. The NDI output is built with the NDI SDK's headers (MIT) and the Blackmagic output with the DeckLink SDK's interface files (Boost licence), both in `third_party`; neither company's libraries are shipped. The Spout output is built from the Spout SDK's sources (BSD-2-Clause). The build puts the notices (`THIRD-PARTY-NOTICES.txt`) and the full licence texts in a `licenses` folder next to `Pillar.exe`, and Help ▸ About Pillar ▸ Licences opens it. The Windows build script also records the exact FFmpeg DLLs it shipped, and the licence they report, in `licenses\ffmpeg-build.txt`. It refuses to package an FFmpeg that isn't an LGPL build.
 
-## NDI and Blackmagic outputs (OBS, vMix, ATEM, …)
-**File ▸ NDI and Blackmagic outputs…** (also under More, and in Screen Configuration) sends what's live on the main projector to other video gear. Each output draws its own picture off screen at its own size, so it doesn't depend on a projector being connected. Add as many as you need.
+## NDI, Spout and Blackmagic outputs (OBS, vMix, Resolume, ATEM, …)
+**File ▸ NDI, Spout and Blackmagic outputs…** (also under More, and in Screen Configuration) sends what's live on the main projector to other video gear. Each output draws its own picture off screen at its own size, so it doesn't depend on a projector being connected. Add as many as you need.
 
 - **NDI** sends the output over your network. You set its name (receivers list it as `COMPUTER (name)`), size (720p, 1080p, 4K or portrait) and frame rate.
   - **Transparent background** sends only the words, with real transparency, to lay them over cameras. Black then fades to transparent.
   - **OBS:** install the [DistroAV](https://github.com/DistroAV/DistroAV) plugin, then add a source ▸ **NDI Source** and pick Pillar. OBS keeps the transparency. vMix, TriCaster, Wirecast and NDI Studio Monitor work the same way.
   - Needs the free **NDI Runtime** (or **NDI Tools**) from [ndi.video](https://ndi.video/tools/) on the computer running Pillar. Pillar finds it through the `NDI_RUNTIME_DIR_V6` / `_V5` variables that the installer sets. Without it, the output says what to install.
+- **Spout** (Windows) shares the output with programs on the same computer through the graphics card: no delay, no network, and no extra install for Pillar. Set its name, size, frame rate and transparent background as for NDI.
+  - **OBS:** install the [Spout2 plugin](https://github.com/Off-World-Live/obs-spout2-plugin), then add a source ▸ **Spout2 Capture** and pick the name. Resolume, TouchDesigner, MadMapper and other Spout programs read it the same way, transparency included.
 - **Blackmagic** plays out of a DeckLink or UltraStudio device over SDI or HDMI, in any of the card's video modes (the list comes from the card, interlaced modes included). The card's own clock times the frames.
   - **Fill and key** sends the picture on one connector and its shape on the next, for the downstream keyer on an ATEM or another vision mixer. Set that keyer to *pre-multiplied*. **Key over the card's own input** uses the card's internal keyer. Pillar only offers what the card supports.
   - Needs **Blackmagic Desktop Video** (the card's driver) installed.
 - The dialog shows each output's state (receivers watching, playing, or what's missing) and a preview of the frame it last sent. A transparent background shows as a checkerboard.
-- Sound isn't sent over NDI or to the card.
+- Sound isn't sent over NDI, Spout or to the card. To get Pillar's sound to a mixer or stream, use **Audio and Dante** (below) or the computer's sound output.
+
+## Audio and Dante
+**File ▸ Audio and Dante…** (also under More) routes sound. Dante works through **Dante Virtual Soundcard** (DVS) or a Dante adapter such as an AVIO, which Windows shows as ordinary sound devices. Pillar marks them ◆ and lists them first. Pillar doesn't need the Dante SDK or a licence of its own; DVS needs its own licence from Audinate.
+
+- **Media sound to Dante:** *Play through* picks the device that videos, songs and sound cues play on. Choose a DVS transmit device, then route those channels to the desk in Dante Controller. Media sound plays on the device's first two channels. If the device disappears (DVS stopped), Pillar plays on the system's default and finds the DVS device again when it comes back.
+- **Sound in from Dante:** each *input route* takes a channel pair of an input (for example the desk's mix on Dante receive channels 3–4, or one channel as mono) and plays it out of a channel pair of an output: side-room speakers, a recording computer, an overflow room, or back onto Dante. Each route has its own level and a meter. Routes run at the input's sample rate with about 20–80 ms of delay, and drop audio rather than fall further behind.
+- **Dante Virtual Soundcard set-up:** the dialog shows which Dante devices it found, the settings that matter, and buttons to open Dante Controller, DVS and the Windows sound settings:
+  1. Run DVS in **WDM** mode (not ASIO); Pillar uses Windows sound devices.
+  2. Choose the channel count in DVS (2–64 each way). Windows then lists devices like *DVS Transmit 1-2* and *DVS Receive 1-2*.
+  3. Run everything at **48 kHz**, like the Dante network, including each DVS device's format in Windows Sound settings.
+  4. Patch channels in **Dante Controller**.
+  5. Use wired gigabit networking, and raise the DVS latency if you hear clicks.
+
+## Lighting (QLC+)
+**File ▸ Lighting (QLC+)…** connects to [QLC+](https://www.qlcplus.org), the free lighting program, through its web interface, so macros can change the lights.
+
+- In QLC+, turn on web access: start it with `qlcplus --web` (add `--operate` to open in Operate mode, which buttons and sliders need). On Windows, put `--web --operate` at the end of the shortcut's Target, after the closing quote. QLC+ then listens on port 9999.
+- In Pillar, tick **Connect to QLC+** and enter the lighting computer's address (`127.0.0.1` if it's the same computer). A user name and password are only needed if QLC+ runs with `--web-auth`. Pillar reconnects on its own if QLC+ is restarted.
+- The dialog lists QLC+'s functions (scenes, chasers, shows, …) and virtual console widgets. You can try each one, and **＋ Macro** makes a macro from it.
+- Macro actions (in the macro editor, alongside the stage actions):
+  - **Lights (QLC+): function** — start, stop, or toggle a function.
+  - **Lights (QLC+): virtual console** — press a button, hold it down or let it go; set a slider (0–255); move a cue list to the next or previous cue, play or stop.
+  - **Lights (QLC+): DMX channel** — set a channel by its absolute address (universe 2 starts at 513) to a value.
+- So one macro can switch the stage display to *Teaching*, start the sermon timer and bring up the sermon lights.
 
 ## Hardware acceleration
 The live views are drawn by the graphics card. These are the projector and stage windows, the Live preview and the Media Inspector preview. On Windows this uses **Direct3D 11** through Qt Quick, Qt's own GPU scene graph. It plays the role WPFDXInterop plays for WPF programs. On other systems Qt picks Vulkan, Metal or OpenGL.
@@ -225,8 +253,10 @@ src/render/             slide renderer (1920×1080, auto-fit text, text effects,
 src/render/gpu/         hardware-accelerated live views: Qt Quick scene (Scene.qml), colour-matrix and
                         blur shaders, the C++ side that feeds it (GpuScene), the on/off switch (Gpu)
 src/output/             audience windows, stage display + custom layouts, screen/display manager,
-                        NDI and Blackmagic DeckLink outputs
-src/remote/             phone remote: HTTP + server-sent events on 1789, UDP discovery on 1790
+                        NDI, Spout and Blackmagic DeckLink outputs
+src/audio/              sound routing: media sound device, input routes (Dante Virtual Soundcard)
+src/remote/             phone remote: HTTP + server-sent events on 1789, UDP discovery on 1790;
+                        QLC+ client (WebSocket to QLC+'s web interface)
 src/ui/                 control window (split by area: _Library, _Bible, _Live, _Stage, _Remote),
                         dialogs, Shape & Text editor, theme browser, media inspector, screens,
                         stage-layout editor, shortcuts, self-test
@@ -235,6 +265,7 @@ resources/              icon, logo, Windows resource file
 third_party/nlohmann/   JSON library (single header, MIT)
 third_party/ndi/        NDI SDK headers (MIT); the NDI Runtime is loaded at run time
 third_party/decklink/   Blackmagic DeckLink SDK 12.0 interface files (Boost licence)
+third_party/spout/      Spout SDK SpoutDX sources (BSD-2-Clause), built on Windows only
 packaging/              build-windows.ps1, installer.nsi (+ the original Electron installer script for reference),
                         release-notes.md, licenses/ (third-party notices and licence texts)
 LICENSE                 MIT licence for Pillar

@@ -32,6 +32,8 @@ class QGridLayout;
 class QHBoxLayout;
 class MediaEngine;
 class ScreenManager;
+class AudioRouter;
+class QlcClient;
 class RemoteServer;
 class SlideView;
 class ThemeBrowser;
@@ -70,6 +72,8 @@ public:
     Json &st();
     MediaEngine *engine() const { return engine_; }
     ScreenManager *screens() const { return screens_; }
+    AudioRouter *audioRouter() const { return audioRouter_; }
+    QlcClient *qlc() const { return qlc_; }
     RemoteServer *remote() const { return remote_; }
     // Settings with the output size, for previews and thumbnails
     Json previewSettings() const;
@@ -164,6 +168,8 @@ public:
     void renderMacros();
     void openScreens();
     void openVideoOutputs();
+    void openAudio();
+    void openLighting();
     void openStageLayouts();
     void openSettings();
     void openRemote();
@@ -280,6 +286,8 @@ private:
     MediaEngine *engine_;
     ScreenManager *screens_;
     RemoteServer *remote_;
+    AudioRouter *audioRouter_ = nullptr;
+    QlcClient *qlc_ = nullptr;
 
     // ----- state -----
     QString plId_, folderId_, view_ = "playlist", drawer_ = "media";

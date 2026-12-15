@@ -15,6 +15,7 @@
 
 class QMediaPlayer;
 class QAudioOutput;
+class QAudioDevice;
 class QVideoSink;
 
 class MediaEngine : public QObject {
@@ -48,6 +49,9 @@ public:
     void control(const QString &cmd);
     void setMuted(bool m);
     void setVolume(double v);
+    // Where media sound plays (a null device = the system's default)
+    void setAudioDevice(const QAudioDevice &d);
+    QAudioDevice audioDevice() const;
     bool playing() const;
     double position() const;   // seconds
     double duration() const;   // seconds

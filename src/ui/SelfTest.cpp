@@ -4,6 +4,12 @@
 // Use it with a throw-away library (PILLAR_DATA_DIR) because it changes things.
 #include "ControlWindow.h"
 
+#include "audio/AudioRouting.h"
+#include "remote/QlcClient.h"
+#include <QAudioFormat>
+#include <QMediaDevices>
+#include <cmath>
+
 #include "ThemeBrowser.h"
 #include "core/Store.h"
 #include "output/OutputWindow.h"
@@ -361,6 +367,125 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         w->pushSettings();
         wait(300);
         check(!vo->running("st-ndi") && !vo->running("st-dl") && !vo->running("st-sp"), "removed outputs stop");
+    }
+
+    // Audio and Dante: the channel picking, media sound sent to a Dante device, and a route
+    // bringing a Dante input pair through to an output pair (real devices when the machine has them)
+    {
+        QAudioFormat i16, f32;
+        i16.setSampleRate(48000);
+        i16.setChannelCount(4);
+        i16.setSampleFormat(QAudioFormat::Int16);
+        f32.setSampleRate(48000);
+        f32.setChannelCount(2);
+        f32.setSampleFormat(QAudioFormat::Float);
+        const qint16 in[8] = {100, 200, 16384, -16384, 1, 2, 8192, -8192};   // two frames of 4 channels
+        float out[4] = {9, 9, 9, 9};
+        const float peak = routeSamples(reinterpret_cast<const char *>(in), 2, i16, 2, false, reinterpret_cast<char *>(out), f32, 0, 1.0f);
+        check(std::fabs(out[0] - 0.5f) < 0.001f && std::fabs(out[1] + 0.5f) < 0.001f && std::fabs(out[2] - 0.25f) < 0.001f && std::fabs(peak - 0.5f) < 0.001f,
+              QString("audio routing picks channels 3–4 into 1–2 (%1, %2, %3, %4)").arg(out[0]).arg(out[1]).arg(out[2]).arg(out[3]));
+
+        QAudioDevice danteOut, danteIn, plainOut;
+        for (const auto &dev : AudioDevices::outputs()) {
+            if (AudioDevices::isDante(dev) && danteOut.isNull()) danteOut = dev;
+            if (!AudioDevices::isDante(dev) && plainOut.isNull()) plainOut = dev;
+        }
+        for (const auto &dev : AudioDevices::inputs())
+            if (AudioDevices::isDante(dev) && !dev.description().startsWith("Monitor of") && danteIn.isNull()) danteIn = dev;
+        if (!AudioDevices::isDante(QMediaDevices::defaultAudioOutput()) && !QMediaDevices::defaultAudioOutput().isNull()) plainOut = QMediaDevices::defaultAudioOutput();
+        report << "INFO  sound devices: " << AudioDevices::outputs().size() << " outputs, " << AudioDevices::inputs().size() << " inputs\n";
+        Json &audio = pj::obj(w->S(), "audio");
+        if (!danteOut.isNull()) {
+            audio["mediaDevice"] = ss(AudioDevices::key(danteOut));
+            audio["mediaDeviceName"] = ss(danteOut.description());
+            w->pushSettings();
+            check(w->engine()->audioDevice().description() == danteOut.description(), "media sound goes to the Dante device: " + w->audioRouter()->mediaDeviceName());
+        }
+        if (!danteIn.isNull() && !plainOut.isNull()) {
+            audio["routes"] = Json::array({{{"id", "st-route"}, {"name", "From the desk"}, {"enabled", true}, {"inDevice", ss(AudioDevices::key(danteIn))}, {"inDeviceName", ss(danteIn.description())},
+                                             {"inChannel", 3}, {"mono", false}, {"outDevice", ss(AudioDevices::key(plainOut))}, {"outDeviceName", ss(plainOut.description())}, {"outChannel", 1}, {"gain", 1.0}}});
+            w->pushSettings();
+            wait(1500);
+            AudioRoute *r = w->audioRouter()->route("st-route");
+            const float lvl = r ? r->level() : 0;
+            check(r && r->running() && r->framesPassed() > 24000, QString("a Dante input route passes sound (%1 frames, level %2): %3").arg(r ? r->framesPassed() : 0).arg(lvl, 0, 'f', 2).arg(w->audioRouter()->status("st-route")));
+            if (qEnvironmentVariableIsSet("PILLAR_SELFTEST_TONE")) check(lvl > 0.2f, QString("the tone on Dante channels 3–4 arrives (level %1)").arg(lvl, 0, 'f', 2));
+        } else {
+            audio["routes"] = Json::array({{{"id", "st-route"}, {"name", "From the desk"}, {"enabled", true}, {"inDeviceName", "DVS Receive 1-2 (Dante Virtual Soundcard)"}, {"inChannel", 1}, {"outDeviceName", ""}, {"outChannel", 1}}});
+            w->pushSettings();
+            const QString st = w->audioRouter()->status("st-route");
+            check(!w->audioRouter()->route("st-route")->running() && st.contains("Can't find"), "without Dante Virtual Soundcard, a route says what's missing: " + st);
+        }
+        shootModal(QDir(dir).filePath("25-audio-dante.png"), [&] { w->openAudio(); }, 1200);
+        audio = Json::object();
+        w->pushSettings();
+        check(!w->audioRouter()->route("st-route"), "removed audio routes stop");
+    }
+
+    // Lighting (QLC+): connect to QLC+'s web interface, then macros start and stop a function, press a
+    // virtual console button and set a DMX channel, each read back from QLC+ (or, without QLC+, the
+    // connection says what's wrong)
+    {
+        QlcClient *q = w->qlc();
+        const int qport = qEnvironmentVariableIntValue("PILLAR_SELFTEST_QLC_PORT");
+        w->S()["qlc"] = {{"enabled", true}, {"host", "127.0.0.1"}, {"port", qport > 0 ? qport : 9999}};
+        w->pushSettings();
+        for (int i = 0; i < 40 && !(q->connected() && !q->functions().isEmpty()) && !q->status().startsWith("Nothing"); ++i) wait(100);
+        wait(400);   // the function and widget types arrive one by one
+        auto askNow = [&](const QString &cmd, const QStringList &args) {
+            QStringList got;
+            bool done = false;
+            q->ask(cmd, args, [&](const QStringList &r) { got = r; done = true; });
+            for (int i = 0; i < 30 && !done; ++i) wait(50);
+            return got;
+        };
+        if (q->connected()) {
+            report << "INFO  QLC+: " << q->functions().size() << " functions, " << q->widgets().size() << " widgets\n";
+            check(!q->functions().isEmpty() && !q->widgets().isEmpty(), "QLC+ lists its functions and virtual console widgets");
+            int fid = -1, bid = -1;
+            QString fname, bname;
+            for (const auto &f : q->functions())
+                if (f.type == "Scene" && fid < 0) { fid = f.id; fname = f.name; }
+            for (const auto &wd : q->widgets())
+                if (wd.type == "Button" && bid < 0 && !wd.name.isEmpty()) { bid = wd.id; bname = wd.name; }
+            auto macro = [&](const Json &action) { w->runMacro({{"id", "st-qlc"}, {"name", "Lights"}, {"actions", Json::array({action})}}); wait(300); };
+            macro({{"type", "qlcFunction"}, {"function", fid}, {"functionName", ss(fname)}, {"mode", "start"}});
+            const QString s1 = askNow("getFunctionStatus", {QString::number(fid)}).value(0);
+            macro({{"type", "qlcFunction"}, {"function", fid}, {"functionName", ss(fname)}, {"mode", "toggle"}});
+            const QString s2 = askNow("getFunctionStatus", {QString::number(fid)}).value(0);
+            check(s1 == "Running" && s2 == "Stopped", QString("a macro starts the QLC+ scene “%1”, and toggles it off again (%2, %3)").arg(fname, s1, s2));
+            QStringList r0 = askNow("getWidgetStatus", {QString::number(bid)});
+            const QString b0 = r0.isEmpty() ? QString("?") : r0.last();
+            macro({{"type", "qlcWidget"}, {"widget", bid}, {"widgetName", ss(bname)}, {"widgetType", "Button"}, {"value", "press"}});
+            QStringList r1 = askNow("getWidgetStatus", {QString::number(bid)});
+            const QString b1 = r1.isEmpty() ? QString("?") : r1.last();
+            macro({{"type", "qlcWidget"}, {"widget", bid}, {"widgetName", ss(bname)}, {"widgetType", "Button"}, {"value", "press"}});
+            check(b0 != b1, QString("a macro presses the QLC+ button “%1” (status %2 → %3)").arg(bname, b0, b1));
+            macro({{"type", "qlcChannel"}, {"address", 3}, {"value", 123}});
+            const QStringList ch = askNow("getChannelsValues", {"1", "1", "4"});
+            check(ch.size() >= 9 && ch[6] == "3" && ch[7] == "123", "a macro sets DMX channel 3 to 123: " + ch.mid(0, 12).join('|'));
+            macro({{"type", "qlcChannel"}, {"address", 3}, {"value", 0}});
+            askNow("sdResetChannel", {"2"});
+        } else {
+            report << "INFO  QLC+: " << q->status() << "\n";
+            check(q->status().contains("QLC+"), "without QLC+, the connection says what's wrong: " + q->status());
+        }
+        shootModal(QDir(dir).filePath("26-lighting-qlc.png"), [&] { w->openLighting(); }, 900);
+        // a macro with each kind of QLC+ action, in the macro editor
+        Json &macros = pj::arr(w->st(), "macros");
+        const int fid0 = q->functions().isEmpty() ? 0 : q->functions()[0].id;
+        const QString fn0 = q->functions().isEmpty() ? QString("Warm wash") : q->functions()[0].name;
+        macros.push_back({{"id", "st-qlc-macro"}, {"name", "Sermon lights"}, {"color", "#7a4a00"},
+                          {"actions", Json::array({{{"type", "qlcFunction"}, {"function", fid0}, {"functionName", ss(fn0)}, {"mode", "start"}},
+                                                   {{"type", "qlcWidget"}, {"widget", 1}, {"widgetName", "Black"}, {"widgetType", "Button"}, {"value", "press"}},
+                                                   {{"type", "qlcChannel"}, {"address", 3}, {"value", 200}}})}});
+        shootModal(QDir(dir).filePath("27-macro-qlc.png"), [&] { w->editMacro("st-qlc-macro"); }, 700);
+        for (auto it = macros.begin(); it != macros.end(); ++it)
+            if (pj::str(*it, "id") == "st-qlc-macro") { macros.erase(it); break; }
+        w->renderMacros();
+        w->S()["qlc"] = {{"enabled", false}};
+        w->pushSettings();
+        check(!q->connected() && q->status() == "Off", "turning QLC+ off disconnects");
     }
 
     // language switch rebuilds the window

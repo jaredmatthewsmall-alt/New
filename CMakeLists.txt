@@ -84,7 +84,9 @@ set(PILLAR_SOURCES
     src/output/StageView.h src/output/StageView.cpp
     src/output/VideoSinks.h src/output/NdiSink.cpp src/output/DeckLinkSink.cpp src/output/SpoutSink.cpp
     src/output/VideoOutputs.h src/output/VideoOutputs.cpp
+    src/audio/AudioRouting.h src/audio/AudioRouting.cpp
     src/remote/RemoteServer.h src/remote/RemoteServer.cpp
+    src/remote/QlcClient.h src/remote/QlcClient.cpp
     src/ui/Style.h src/ui/Style.cpp
     src/ui/SlideGrid.h src/ui/SlideGrid.cpp
     src/ui/ControlWindow.h src/ui/ControlWindow.cpp
@@ -100,6 +102,8 @@ set(PILLAR_SOURCES
     src/ui/MediaInspector.cpp
     src/ui/ScreensDialog.cpp
     src/ui/VideoOutputsDialog.cpp
+    src/ui/AudioDialog.cpp
+    src/ui/LightingDialog.cpp
     src/ui/Shortcuts.h src/ui/Shortcuts.cpp
     src/ui/SelfTest.cpp
 )

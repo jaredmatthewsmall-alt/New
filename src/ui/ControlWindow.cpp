@@ -1,5 +1,8 @@
 #include "ControlWindow.h"
 
+#include "audio/AudioRouting.h"
+#include "remote/QlcClient.h"
+
 #include "Dialogs.h"
 #include "Shortcuts.h"
 #include "ThemeBrowser.h"
@@ -215,6 +218,8 @@ ControlWindow::ControlWindow(MediaEngine *engine, ScreenManager *screens, Remote
     if (!media.empty()) folderId_ = pj::str(media[0], "id");
 
     screens_->setControlWindow(this);
+    audioRouter_ = new AudioRouter(engine_, this);
+    qlc_ = new QlcClient(this);
     buildUi();
     buildMenus();
 
@@ -311,6 +316,8 @@ void ControlWindow::saveSoon() { store().saveSoon(); }
 void ControlWindow::pushSettings() {
     screens_->setSettings(S());
     engine_->setBackground(pj::at(S(), "background"));
+    audioRouter_->setSettings(pj::at(S(), "audio"));
+    qlc_->setSettings(pj::at(S(), "qlc"));
     Json ps = previewSettings();
     preview_->setSettings(ps);
     grid_->setSettings(ps);
@@ -428,6 +435,8 @@ QWidget *ControlWindow::buildHeader() {
         a->setChecked(stageOpen_);
         m.addAction(t("Screen configuration…"), this, &ControlWindow::openScreens);
         m.addAction(t("NDI, Spout and Blackmagic outputs…"), this, &ControlWindow::openVideoOutputs);
+        m.addAction(t("Audio and Dante…"), this, &ControlWindow::openAudio);
+        m.addAction(t("Lighting (QLC+)…"), this, &ControlWindow::openLighting);
         m.addAction(t("Stage layouts…"), this, &ControlWindow::openStageLayouts);
         m.addAction(t("Settings…"), this, &ControlWindow::openSettings);
         m.addAction(t("Reset panel sizes"), this, [this] {
@@ -558,6 +567,8 @@ void ControlWindow::buildMenus() {
     file->addSeparator();
     file->addAction(t("Screen Configuration…"), this, &ControlWindow::openScreens);
     file->addAction(t("NDI, Spout and Blackmagic outputs…"), this, &ControlWindow::openVideoOutputs);
+    file->addAction(t("Audio and Dante…"), this, &ControlWindow::openAudio);
+    file->addAction(t("Lighting (QLC+)…"), this, &ControlWindow::openLighting);
     file->addAction(t("Settings…"), QKeySequence("Ctrl+,"), this, &ControlWindow::openSettings);
     langMenu_ = file->addMenu(t("Language"));
     for (auto [code, name] : {std::pair{"en", "English"}, std::pair{"ko", "한국어 (Korean)"}, std::pair{"ja", "日本語 (Japanese)"}}) {
