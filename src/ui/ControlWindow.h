@@ -259,13 +259,14 @@ private:
     void handleBibleQuery(bool enter);
     void keywordSearch(const QString &q, int bookHint);
     void fitSearchRows();
-    void renderBooks(int selected = -1);
+    void paintVerseBtn();
+    void rememberBibleRef(const QString &ref);
     void bibleCardClicked(int index, Qt::KeyboardModifiers mods);
     void paintVerseSel();
     void paintVerseLive();
     void bibleStep(int d);
     void addScriptureToPres();
-    void pickPresTarget(const std::function<void()> &then = {});
+    void pickPresTarget(const std::function<void()> &then = {}, bool withPlaylist = false);
     void rememberPresTarget(const Json &it);
     void paintBibleAdd();
     std::vector<Slide> bibleSlides(int book, int chapter, int start, int end, bool oneSlide);
@@ -331,11 +332,10 @@ private:
     // Bible panel
     QWidget *biblePanel_ = nullptr;
     QLineEdit *bibleSearch_ = nullptr, *bibleWords_ = nullptr;
-    QComboBox *bibleSelect_ = nullptr, *vpsSelect_ = nullptr, *bibleSplit_ = nullptr, *bibleRefPos_ = nullptr;
-    QCheckBox *numToggle_ = nullptr;
-    QLabel *refHint_ = nullptr, *chapTitle_ = nullptr, *bibleTargetName_ = nullptr;
-    QWidget *bookBrowser_ = nullptr;
-    QVBoxLayout *bookLayout_ = nullptr;
+    QComboBox *bibleSelect_ = nullptr, *bibleRefPos_ = nullptr;
+    QToolButton *verseBtn_ = nullptr;
+    QLabel *refHint_ = nullptr, *bibleTargetName_ = nullptr;
+    int bibleSelectPrev_ = 0;
     QStackedWidget *bibleStack_ = nullptr;
     QListWidget *searchResults_ = nullptr;
     SlideGrid *verses_ = nullptr;

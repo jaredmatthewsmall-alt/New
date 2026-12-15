@@ -1,4 +1,4 @@
-// The Bible panel: type a reference or search words, browse books and chapters, show verses,
+// The Bible panel: type a reference or search words, show the verse slides,
 // add passages to the playlist or into a presentation.
 #include "ControlWindow.h"
 
@@ -7,19 +7,16 @@
 #include "core/I18n.h"
 #include "core/Store.h"
 
-#include <QCheckBox>
+#include <QActionGroup>
 #include <QComboBox>
 #include <QFileDialog>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
 #include <QRegularExpression>
-#include <QScrollArea>
 #include <QSlider>
-#include <QSplitter>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QToolButton>
@@ -27,110 +24,104 @@
 
 using I18n::t;
 
+// Laid out like ProPresenter's Bible tab: a reference field with recent references and a word search
+// on top, translation and slide options below, the verse slides filling the panel, and verse
+// stepping at the bottom right.
 QWidget *ControlWindow::buildBiblePanel() {
     auto *w = new QFrame(this);
     w->setObjectName("panel");
     w->setMinimumHeight(160);
     auto *v = new QVBoxLayout(w);
     v->setContentsMargins(8, 6, 8, 4);
-    v->setSpacing(4);
-    // row 1
+    v->setSpacing(5);
+    auto lbl = [&](const QString &s) {
+        auto *l = new QLabel(s, w);
+        l->setProperty("hint", true);
+        return l;
+    };
+
+    // row 1: reference ▾ | search ...... → target  [＋ Add to current presentation][▾]  ✕
     auto *r1 = new QHBoxLayout;
+    r1->setSpacing(6);
+    auto *refBox = new QHBoxLayout;
+    refBox->setSpacing(0);
     bibleSearch_ = new QLineEdit(w);
     bibleSearch_->setPlaceholderText("John 3:16");
     bibleSearch_->setToolTip(t("Type a reference and press Enter to show it"));
-    bibleSearch_->setMinimumWidth(200);
+    bibleSearch_->setMinimumWidth(180);
+    bibleSearch_->setMaximumWidth(320);
+    bibleSearch_->setProperty("joinRight", true);
     bibleSearch_->installEventFilter(this);
+    auto *recent = new QToolButton(w);
+    recent->setText(QString::fromUtf8("▾"));
+    recent->setToolTip(t("Recent references"));
+    recent->setProperty("joinLeft", true);
+    recent->setPopupMode(QToolButton::InstantPopup);
+    recent->setFocusPolicy(Qt::NoFocus);
+    auto *recentMenu = new QMenu(recent);
+    recent->setMenu(recentMenu);
+    refBox->addWidget(bibleSearch_, 1);
+    refBox->addWidget(recent);
     bibleWords_ = new QLineEdit(w);
     bibleWords_->setPlaceholderText(QString::fromUtf8("🔍 ") + t("Search"));
     bibleWords_->setToolTip(t("Search for words"));
+    bibleWords_->setMinimumWidth(140);
+    bibleWords_->setMaximumWidth(320);
+    bibleWords_->setClearButtonEnabled(true);
     bibleWords_->installEventFilter(this);
     bibleTargetName_ = new QLabel(w);
     bibleTargetName_->setProperty("hint", true);
-    btnBibleToPres_ = Style::button(QString::fromUtf8("＋ ") + t("Add to presentation"), QString(), w, true);
-    auto *pick = Style::button(QString::fromUtf8("▾"), t("Choose which presentation"), w, true);
-    auto *addPl = Style::button(QString::fromUtf8("＋ ") + t("Add to playlist"), t("Add the selected passage to the playlist"), w);
+    bibleTargetName_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    bibleTargetName_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    btnBibleToPres_ = Style::button(QString::fromUtf8("＋ ") + t("Add to current presentation"), QString(), w, true);
+    btnBibleToPres_->setProperty("joinRight", true);
+    auto *addMore = Style::button(QString::fromUtf8("▾"), t("Choose the presentation, or add to the playlist"), w, true);
+    addMore->setProperty("joinLeft", true);
     auto *close = Style::iconButton(QString::fromUtf8("✕"), t("Close (Esc)"), w);
-    r1->addWidget(bibleSearch_);
-    r1->addWidget(bibleWords_);
-    r1->addStretch(1);
-    r1->addWidget(bibleTargetName_);
-    r1->addWidget(btnBibleToPres_);
-    r1->addWidget(pick);
-    r1->addWidget(addPl);
+    auto *addBox = new QHBoxLayout;
+    addBox->setSpacing(0);
+    addBox->addWidget(btnBibleToPres_);
+    addBox->addWidget(addMore);
+    r1->addLayout(refBox, 3);
+    r1->addWidget(bibleWords_, 3);
+    r1->addWidget(bibleTargetName_, 2);
+    r1->addLayout(addBox);
     r1->addWidget(close);
     v->addLayout(r1);
-    // row 2
+
+    // row 2: translation ▾   Verse [1 verse ▾]   Reference [As the theme says ▾]
     auto *r2 = new QHBoxLayout;
+    r2->setSpacing(6);
     bibleSelect_ = new QComboBox(w);
     bibleSelect_->setToolTip(t("Translation"));
     bibleSelect_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);   // long names shrink with the panel
-    bibleSelect_->setMinimumContentsLength(8);
+    bibleSelect_->setMinimumContentsLength(14);
     bibleSelect_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    auto *imp = Style::iconButton(QString::fromUtf8("＋"), t("Import another translation (JSON)"), w);
-    vpsSelect_ = new QComboBox(w);
-    vpsSelect_->setToolTip(t("Verses per slide"));
-    vpsSelect_->addItem(t("1 verse / slide"), 1);
-    vpsSelect_->addItem(t("2 verses"), 2);
-    vpsSelect_->addItem(t("3 verses"), 3);
-    vpsSelect_->addItem(t("4 verses"), 4);
-    vpsSelect_->setCurrentIndex(std::clamp(int(pj::num(S(), "versesPerSlide", 1)) - 1, 0, 3));
-    bibleSplit_ = new QComboBox(w);
-    bibleSplit_->setToolTip(t("Spread long verses over more slides, breaking at a full stop or comma"));
-    for (auto [v2, l] : {std::pair{0, "Off"}, std::pair{110, "Short slides"}, std::pair{170, "Medium"}, std::pair{250, "Long"}}) bibleSplit_->addItem(t(l), v2);
-    bibleSplit_->setCurrentIndex(std::max(0, bibleSplit_->findData(int(pj::num(S(), "bibleSplit", 0)))));
+    verseBtn_ = new QToolButton(w);
+    verseBtn_->setProperty("combo", true);
+    verseBtn_->setPopupMode(QToolButton::InstantPopup);
+    verseBtn_->setToolTip(t("Verses per slide, splitting long verses and verse numbers"));
+    auto *verseMenu = new QMenu(verseBtn_);
+    verseBtn_->setMenu(verseMenu);
     bibleRefPos_ = new QComboBox(w);
     bibleRefPos_->setToolTip(t("Where the reference goes"));
     for (auto [k, l] : {std::pair{"theme", "As the theme says"}, std::pair{"bottom", "Bottom of screen"}, std::pair{"top", "Top of screen"},
                         std::pair{"below", "Under the text"}, std::pair{"none", "Hide"}})
         bibleRefPos_->addItem(t(l), QString(k));
     bibleRefPos_->setCurrentIndex(std::max(0, bibleRefPos_->findData(pj::str(S(), "bibleRef", "theme"))));
-    numToggle_ = new QCheckBox(t("Verse #"), w);
-    numToggle_->setChecked(pj::boolean(S(), "verseNumbers"));
-    refHint_ = new QLabel(w);
-    refHint_->setProperty("hint", true);
-    refHint_->setText(I18n::html("refHint"));
-    refHint_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);   // long hints never widen the window
-    refHint_->setMinimumWidth(60);
-    auto lbl = [&](const QString &s) {
-        auto *l = new QLabel(s, w);
-        l->setProperty("hint", true);
-        return l;
-    };
-    r2->addWidget(bibleSelect_);
-    r2->addWidget(imp);
-    r2->addSpacing(8);
+    r2->addWidget(bibleSelect_, 3);
+    r2->addSpacing(10);
     r2->addWidget(lbl(t("Verse")));
-    r2->addWidget(vpsSelect_);
-    r2->addWidget(lbl(t("Split long verses")));
-    r2->addWidget(bibleSplit_);
+    r2->addWidget(verseBtn_);
+    r2->addSpacing(10);
     r2->addWidget(lbl(t("Reference")));
     r2->addWidget(bibleRefPos_);
-    r2->addWidget(numToggle_);
-    r2->addWidget(refHint_, 1);
+    r2->addStretch(2);
     v->addLayout(r2);
-    // body
-    auto *body = new QSplitter(Qt::Horizontal, w);
-    body->setChildrenCollapsible(false);
-    auto *scroll = new QScrollArea(body);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setMinimumWidth(200);
-    bookBrowser_ = new QWidget(scroll);
-    bookLayout_ = new QVBoxLayout(bookBrowser_);
-    bookLayout_->setContentsMargins(2, 2, 6, 2);
-    scroll->setWidget(bookBrowser_);
-    body->addWidget(scroll);
-    auto *right = new QWidget(body);
-    auto *rv = new QVBoxLayout(right);
-    rv->setContentsMargins(0, 0, 0, 0);
-    auto *rh = new QHBoxLayout;
-    chapTitle_ = new QLabel(right);
-    chapTitle_->setStyleSheet("font-weight:700;");
-    rh->addWidget(chapTitle_, 1);
-    rh->addWidget(lbl(t(QString::fromUtf8("Click a slide to show it · Shift-click for a range"))));
-    rv->addLayout(rh);
-    bibleStack_ = new QStackedWidget(right);
+    paintVerseBtn();
+
+    // body: the verse slides (or word-search results) across the whole panel
+    bibleStack_ = new QStackedWidget(w);
     verses_ = new SlideGrid(bibleStack_);
     verses_->setThumbWidth(int(pj::num(S(), "bibleZoom", 220)));
     connect(verses_, &SlideGrid::cardClicked, this, [this](int, int i, Qt::KeyboardModifiers m) { bibleCardClicked(i, m); });
@@ -140,24 +131,27 @@ QWidget *ControlWindow::buildBiblePanel() {
     bibleStack_->addWidget(verses_);
     bibleStack_->addWidget(searchResults_);
     searchResults_->viewport()->installEventFilter(this);   // refit the rows when it resizes
-    rv->addWidget(bibleStack_, 1);
-    body->addWidget(right);
-    body->setStretchFactor(1, 1);
-    body->setSizes({250, 700});
-    v->addWidget(body, 1);
-    // footer
+    v->addWidget(bibleStack_, 1);
+
+    // footer: hint ...... Size [—]   ‹ Verse  Verse ›
     auto *f = new QHBoxLayout;
-    auto *prev = Style::button(t(QString::fromUtf8("‹ Verse")), QString(), w);
-    auto *next = Style::button(t(QString::fromUtf8("Verse ›")), QString(), w);
+    refHint_ = new QLabel(w);
+    refHint_->setProperty("hint", true);
+    refHint_->setText(I18n::html("refHint"));
+    refHint_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);   // long hints never widen the window
+    refHint_->setMinimumWidth(60);
     auto *zoom = new QSlider(Qt::Horizontal, w);
     zoom->setRange(140, 420);
     zoom->setValue(verses_->thumbWidth());
-    zoom->setFixedWidth(130);
-    f->addWidget(prev);
-    f->addWidget(next);
-    f->addStretch(1);
+    zoom->setFixedWidth(110);
+    auto *prev = Style::button(t(QString::fromUtf8("‹ Verse")), t("Previous verse"), w);
+    auto *next = Style::button(t(QString::fromUtf8("Verse ›")), t("Next verse"), w);
+    f->addWidget(refHint_, 1);
     f->addWidget(lbl(t("Size")));
     f->addWidget(zoom);
+    f->addSpacing(10);
+    f->addWidget(prev);
+    f->addWidget(next);
     v->addLayout(f);
 
     // ----- wiring -----
@@ -172,7 +166,35 @@ QWidget *ControlWindow::buildBiblePanel() {
             return;
         }
         handleBibleQuery(true);
-        if (lastParsed_.ok) bibleSearch_->selectAll();
+        if (lastParsed_.ok) {
+            rememberBibleRef(bibleSearch_->text().trimmed());
+            bibleSearch_->selectAll();
+        }
+    });
+    connect(recentMenu, &QMenu::aboutToShow, this, [this, recentMenu] {
+        recentMenu->clear();
+        const Json &h = pj::at(S(), "bibleHistory");
+        if (!h.is_array() || h.empty()) {
+            recentMenu->addAction(t("No recent references"))->setEnabled(false);
+            return;
+        }
+        for (const auto &e : h) {
+            if (!e.is_string()) continue;
+            const QString ref = qs(e.get<std::string>());
+            recentMenu->addAction(Style::amp(ref), this, [this, ref] {
+                bibleSearch_->setText(ref);
+                bibleWords_->clear();
+                handleBibleQuery(true);
+                rememberBibleRef(ref);
+                bibleSearch_->setFocus();
+                bibleSearch_->selectAll();
+            });
+        }
+        recentMenu->addSeparator();
+        recentMenu->addAction(t("Clear recent references"), this, [this] {
+            S()["bibleHistory"] = Json::array();
+            saveSoon();
+        });
     });
     bibleWordsTimer_.setSingleShot(true);
     bibleWordsTimer_.setInterval(160);
@@ -181,10 +203,16 @@ QWidget *ControlWindow::buildBiblePanel() {
         if (q.size() < 2) { bibleStack_->setCurrentIndex(0); return; }
         keywordSearch(q, -1);
     });
-    connect(bibleWords_, &QLineEdit::textEdited, this, [this] { bibleWordsTimer_.start(); });
+    connect(bibleWords_, &QLineEdit::textChanged, this, [this] { bibleWordsTimer_.start(); });
     connect(searchResults_, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) {
         const int b = it->data(Qt::UserRole).toInt(), c = it->data(Qt::UserRole + 1).toInt(), vv = it->data(Qt::UserRole + 2).toInt();
-        if (c == 0) { showChapter(b, 1); renderBooks(b); return; }
+        if (!bible_ || b < 0 || b >= int(bible_->books.size())) return;
+        if (c == 0) {
+            bibleSearch_->setText(bible_->books[b].name + " 1");
+            showChapter(b, 1);
+            return;
+        }
+        bibleSearch_->setText(QString("%1 %2:%3").arg(bible_->books[b].name).arg(c).arg(vv));
         showChapter(b, c, {vv, vv});
         bv_.anchor = vv;
     });
@@ -197,37 +225,79 @@ QWidget *ControlWindow::buildBiblePanel() {
             if (vv >= bvSlides_[i].v1 && vv <= bvSlides_[i].v2) { bibleCardClicked(i, Qt::NoModifier); break; }
     });
     connect(bibleSelect_, &QComboBox::activated, this, [this] {
-        S()["defaultBible"] = ss(bibleSelect_->currentData().toString());
+        const QString id = bibleSelect_->currentData().toString();
+        if (id == "__import__") {
+            {
+                QSignalBlocker b(bibleSelect_);
+                bibleSelect_->setCurrentIndex(bibleSelectPrev_);
+            }
+            const QString f = QFileDialog::getOpenFileName(this, t("Import a Bible"), QString(), "Bible (*.json);;All files (*)");
+            if (f.isEmpty()) return;
+            BibleInfo info;
+            QString err;
+            if (!bibleLib_.importFile(f, info, &err)) { Style::toast(this, t("Could not import") + ": " + err); return; }
+            fillBibleSelect();
+            loadBible(info.id);
+            Style::toast(this, t("Imported") + " " + info.name);
+            return;
+        }
+        S()["defaultBible"] = ss(id);
         saveSoon();
-        loadBible(bibleSelect_->currentData().toString());
+        loadBible(id);
         if (!bibleSearch_->text().isEmpty()) handleBibleQuery(false);
     });
-    connect(imp, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(this, t("Import a Bible"), QString(), "Bible (*.json);;All files (*)");
-        if (f.isEmpty()) return;
-        BibleInfo info;
-        QString err;
-        if (!bibleLib_.importFile(f, info, &err)) { Style::toast(this, t("Could not import") + ": " + err); return; }
-        fillBibleSelect();
-        bibleSelect_->setCurrentIndex(std::max(0, bibleSelect_->findData(info.id)));
-        loadBible(info.id);
-        Style::toast(this, t("Imported") + " " + info.name);
-    });
-    connect(vpsSelect_, &QComboBox::activated, this, [this] {
-        S()["versesPerSlide"] = vpsSelect_->currentData().toInt();
-        saveSoon();
+
+    // the Verse menu: verses per slide, splitting long verses, verse numbers
+    auto refreshVerses = [this] {
+        paintVerseBtn();
         showChapter(bv_.book, bv_.chapter, bv_.sel, bv_.only);
-        if (cur_.kind == "bible") {
-            const bool wasLive = liveKey_ == cur_.key;
-            rebuildCur();
-            if (wasLive) { liveKey_.clear(); liveIdx_ = -1; }
+    };
+    connect(verseMenu, &QMenu::aboutToShow, this, [this, verseMenu, refreshVerses] {
+        verseMenu->clear();
+        auto *per = new QActionGroup(verseMenu);
+        const int vps = std::clamp(int(pj::num(S(), "versesPerSlide", 1)), 1, 4);
+        for (int n = 1; n <= 4; ++n) {
+            QAction *a = verseMenu->addAction(n == 1 ? t("1 verse per slide") : t(QString("%1 verses per slide").arg(n)));
+            a->setCheckable(true);
+            a->setChecked(n == vps);
+            per->addAction(a);
+            connect(a, &QAction::triggered, this, [this, n, refreshVerses] {
+                S()["versesPerSlide"] = n;
+                saveSoon();
+                refreshVerses();
+                if (cur_.kind == "bible") {
+                    const bool wasLive = liveKey_ == cur_.key;
+                    rebuildCur();
+                    if (wasLive) { liveKey_.clear(); liveIdx_ = -1; }
+                }
+            });
         }
-    });
-    connect(bibleSplit_, &QComboBox::activated, this, [this] {
-        S()["bibleSplit"] = bibleSplit_->currentData().toInt();
-        pushSettings();
-        showChapter(bv_.book, bv_.chapter, bv_.sel, bv_.only);
-        if (cur_.kind == "bible") rebuildCur();
+        verseMenu->addSeparator();
+        QMenu *split = verseMenu->addMenu(t("Split long verses"));
+        split->setToolTip(t("Spread long verses over more slides, breaking at a full stop or comma"));
+        auto *sg = new QActionGroup(split);
+        const int cur = int(pj::num(S(), "bibleSplit", 0));
+        for (auto [val, l] : {std::pair{0, "Off"}, std::pair{110, "Short slides"}, std::pair{170, "Medium"}, std::pair{250, "Long"}}) {
+            QAction *a = split->addAction(t(l));
+            a->setCheckable(true);
+            a->setChecked(val == cur);
+            sg->addAction(a);
+            connect(a, &QAction::triggered, this, [this, val, refreshVerses] {
+                S()["bibleSplit"] = val;
+                pushSettings();
+                refreshVerses();
+                if (cur_.kind == "bible") rebuildCur();
+            });
+        }
+        QAction *nums = verseMenu->addAction(t("Show verse numbers"));
+        nums->setCheckable(true);
+        nums->setChecked(pj::boolean(S(), "verseNumbers"));
+        connect(nums, &QAction::toggled, this, [this, refreshVerses](bool on) {
+            S()["verseNumbers"] = on;
+            saveSoon();
+            refreshVerses();
+            if (cur_.kind == "bible") rebuildCur();
+        });
     });
     connect(bibleRefPos_, &QComboBox::activated, this, [this] {
         S()["bibleRef"] = ss(bibleRefPos_->currentData().toString());
@@ -238,19 +308,9 @@ QWidget *ControlWindow::buildBiblePanel() {
             if (liveKey_ == cur_.key) goLive(liveIdx_);
         }
     });
-    connect(numToggle_, &QCheckBox::toggled, this, [this](bool on) {
-        S()["verseNumbers"] = on;
-        saveSoon();
-        showChapter(bv_.book, bv_.chapter, bv_.sel, bv_.only);
-        if (cur_.kind == "bible") rebuildCur();
-    });
     connect(close, &QPushButton::clicked, this, [this] { showBible(false); });
-    connect(addPl, &QPushButton::clicked, this, [this] {
-        openPassage(bv_.book, bv_.chapter, bv_.sel.first, bv_.sel.second, false, bv_.sel.first && bv_.oneSlide);
-        addCurToPlaylist();
-    });
     connect(btnBibleToPres_, &QPushButton::clicked, this, &ControlWindow::addScriptureToPres);
-    connect(pick, &QPushButton::clicked, this, [this] { pickPresTarget(); });
+    connect(addMore, &QPushButton::clicked, this, [this] { pickPresTarget({}, true); });
     connect(prev, &QPushButton::clicked, this, [this] { bibleStep(-1); });
     connect(next, &QPushButton::clicked, this, [this] { bibleStep(1); });
     connect(zoom, &QSlider::valueChanged, this, [this](int z) {
@@ -261,12 +321,37 @@ QWidget *ControlWindow::buildBiblePanel() {
     return w;
 }
 
+void ControlWindow::paintVerseBtn() {
+    if (!verseBtn_) return;
+    const int vps = std::clamp(int(pj::num(S(), "versesPerSlide", 1)), 1, 4);
+    QString s = vps == 1 ? t("1 verse") : t(QString("%1 verses").arg(vps));
+    if (pj::num(S(), "bibleSplit", 0) > 0) s += QString::fromUtf8(" · ") + t("split");
+    if (pj::boolean(S(), "verseNumbers")) s += QString::fromUtf8(" · #");
+    verseBtn_->setText(s);
+}
+
+// Most recent first, no repeats, at most 15
+void ControlWindow::rememberBibleRef(const QString &ref) {
+    if (ref.isEmpty()) return;
+    Json h = Json::array();
+    h.push_back(ss(ref));
+    const Json &old = pj::at(S(), "bibleHistory");
+    if (old.is_array())
+        for (const auto &e : old)
+            if (e.is_string() && qs(e.get<std::string>()).compare(ref, Qt::CaseInsensitive) != 0 && h.size() < 15) h.push_back(e);
+    S()["bibleHistory"] = h;
+    saveSoon();
+}
+
 void ControlWindow::fillBibleSelect() {
     if (!bibleSelect_) return;
     QSignalBlocker b(bibleSelect_);
     bibleSelect_->clear();
-    for (const BibleInfo &bi : bibleLib_.list()) bibleSelect_->addItem(bi.id + QString::fromUtf8(" — ") + bi.name, bi.id);
+    for (const BibleInfo &bi : bibleLib_.list()) bibleSelect_->addItem(bi.name.isEmpty() ? bi.id : bi.name + " (" + bi.id + ")", bi.id);
+    bibleSelect_->insertSeparator(bibleSelect_->count());
+    bibleSelect_->addItem(t(QString::fromUtf8("Import another translation…")), QString("__import__"));
     if (bible_) bibleSelect_->setCurrentIndex(std::max(0, bibleSelect_->findData(bible_->id)));
+    bibleSelectPrev_ = bibleSelect_->currentIndex();
 }
 
 void ControlWindow::loadBible(const QString &id) {
@@ -280,9 +365,9 @@ void ControlWindow::loadBible(const QString &id) {
     if (bibleSelect_) {
         QSignalBlocker bl(bibleSelect_);
         bibleSelect_->setCurrentIndex(std::max(0, bibleSelect_->findData(bible_->id)));
+        bibleSelectPrev_ = bibleSelect_->currentIndex();
     }
     bv_.book = std::clamp(bv_.book, 0, std::max(0, int(bible_->books.size()) - 1));
-    renderBooks();
     showChapter(bv_.book, bv_.chapter);
     if (cur_.kind == "bible") {
         // the open passage follows the translation
@@ -312,75 +397,6 @@ void ControlWindow::openPassage(int book, int chapter, int start, int end, bool 
     if (bv_.book != book || bv_.chapter != chapter) showChapter(book, chapter);
 }
 
-void ControlWindow::renderBooks(int selected) {
-    if (!bookLayout_ || !bible_) return;
-    while (QLayoutItem *i = bookLayout_->takeAt(0)) {
-        if (i->widget()) { i->widget()->hide(); i->widget()->deleteLater(); }
-        if (i->layout()) {
-            while (QLayoutItem *j = i->layout()->takeAt(0)) {
-                if (j->widget()) { j->widget()->hide(); j->widget()->deleteLater(); }
-                delete j;
-            }
-        }
-        delete i;
-    }
-    auto mkBtn = [&](const QString &text, bool active) {
-        auto *b = new QPushButton(text, bookBrowser_);
-        b->setCheckable(true);
-        b->setChecked(active);
-        b->setStyleSheet("QPushButton { padding:3px 2px; font-size:8.5pt; }");
-        return b;
-    };
-    if (selected >= 0 && selected < int(bible_->books.size())) {
-        auto *row = new QHBoxLayout;
-        auto *back = Style::button(QString::fromUtf8("◀ ") + t("Books"), QString(), bookBrowser_);
-        connect(back, &QPushButton::clicked, this, [this] { renderBooks(); });
-        auto *name = new QLabel("<b>" + bible_->books[selected].name.toHtmlEscaped() + "</b>", bookBrowser_);
-        row->addWidget(back);
-        row->addWidget(name, 1);
-        bookLayout_->addLayout(row);
-        auto *g = new QGridLayout;
-        g->setSpacing(3);
-        const int n = bible_->chapterCount(selected);
-        for (int c = 1; c <= n; ++c) {
-            auto *b = mkBtn(QString::number(c), bv_.book == selected && bv_.chapter == c);
-            connect(b, &QPushButton::clicked, this, [this, selected, c] {
-                showChapter(selected, c);
-                openPassage(selected, c, 0, 0, true);
-                renderBooks(selected);
-            });
-            g->addWidget(b, (c - 1) / 6, (c - 1) % 6);
-        }
-        bookLayout_->addLayout(g);
-        bookLayout_->addStretch(1);
-        return;
-    }
-    auto shortName = [](QString n) {
-        if (isCJK(n)) {
-            n.remove(QRegularExpression(QString::fromUtf8("による福音書|人への|への|の手紙|手紙")));
-            return n.left(5);
-        }
-        n.replace("Song of Solomon", "Song");
-        return n.left(n.size() && n[0].isDigit() ? 6 : 5);
-    };
-    for (int part = 0; part < 2; ++part) {
-        auto *lbl = new QLabel(t(part == 0 ? "Old Testament" : "New Testament").toUpper(), bookBrowser_);
-        lbl->setProperty("sublabel", true);
-        bookLayout_->addWidget(lbl);
-        auto *g = new QGridLayout;
-        g->setSpacing(3);
-        int k = 0;
-        for (int i = part == 0 ? 0 : 39; i < (part == 0 ? std::min(39, int(bible_->books.size())) : int(bible_->books.size())); ++i, ++k) {
-            auto *b = mkBtn(shortName(bible_->books[i].name), bv_.book == i);
-            b->setToolTip(bible_->books[i].name);
-            connect(b, &QPushButton::clicked, this, [this, i] { renderBooks(i); });
-            g->addWidget(b, k / 4, k % 4);
-        }
-        bookLayout_->addLayout(g);
-    }
-    bookLayout_->addStretch(1);
-}
-
 void ControlWindow::showChapter(int book, int chapter, std::pair<int, int> sel, std::pair<int, int> only) {
     if (!bible_ || book < 0 || book >= int(bible_->books.size())) return;
     chapter = std::clamp(chapter, 1, std::max(1, bible_->chapterCount(book)));
@@ -389,9 +405,6 @@ void ControlWindow::showChapter(int book, int chapter, std::pair<int, int> sel, 
     bv_.sel = sel;
     bv_.anchor = sel.first;
     bv_.only = only;   // a typed reference shows just those verses
-    const QString bname = bible_->books[book].name;
-    chapTitle_->setText(only.first ? QString("%1 %2:%3%4  ·  %5").arg(bname).arg(chapter).arg(only.first).arg(only.second > only.first ? "-" + QString::number(only.second) : QString()).arg(bible_->id)
-                                   : QString("%1 %2  ·  %3").arg(bname).arg(chapter).arg(bible_->id));
     const int len = bible_->verseCount(book, chapter);
     bvSlides_ = only.first ? bibleSlides(book, chapter, only.first, only.second, false) : bibleSlides(book, chapter, 1, len, false);
     bibleStack_->setCurrentIndex(0);
@@ -615,8 +628,18 @@ void ControlWindow::paintBibleAdd() {
     bibleTargetName_->setText(title.isEmpty() ? QString() : QString::fromUtf8("→ ") + title);
 }
 
-void ControlWindow::pickPresTarget(const std::function<void()> &then) {
+void ControlWindow::pickPresTarget(const std::function<void()> &then, bool withPlaylist) {
     QMenu m(this);
+    if (withPlaylist) {
+        m.addAction(QString::fromUtf8("＋  ") + t("Add to playlist"), this, [this] {
+            if (!bv_.sel.first && !bv_.only.first) { toast("Click a verse first (Shift-click for a range)."); return; }
+            if (bv_.sel.first) openPassage(bv_.book, bv_.chapter, bv_.sel.first, bv_.sel.second, false, bv_.oneSlide);
+            else openPassage(bv_.book, bv_.chapter, bv_.only.first, bv_.only.second);
+            addCurToPlaylist();
+        });
+        m.addSeparator();
+        m.addSection(t("Add to presentation"));
+    }
     std::vector<const Json *> list;
     for (const auto &p : pj::at(st(), "presentations")) list.push_back(&p);
     std::sort(list.begin(), list.end(), [](const Json *a, const Json *b) { return QString::localeAwareCompare(pj::str(*a, "title"), pj::str(*b, "title")) < 0; });

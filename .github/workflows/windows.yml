@@ -38,7 +38,7 @@ jobs:
             throw "Tag ${{ github.ref_name }} doesn't match the version in CMakeLists.txt ($v): update project(Pillar VERSION ...) first"
           }
           if (-not (Select-String -Path resources/pillar.rc -SimpleMatch "`"ProductVersion`", `"$v`"")) {
-            throw "resources/pillar.rc doesn't carry version $v: update its version lines too"
+            throw "resources/pillar.rc doesn't carry version ${v}: update its version lines too"
           }
           "PILLAR_VERSION=$v" >> $env:GITHUB_ENV
 

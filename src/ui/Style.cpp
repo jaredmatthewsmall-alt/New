@@ -57,6 +57,13 @@ QToolButton#showButton[on="true"] { background: #b3302a; border-color: #e0352b; 
 QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QComboBox, QTimeEdit {
   background: #101215; border: 1px solid #30353d; border-radius: 5px; padding: 3px 6px; color: #e8eaee; selection-background-color: #0b3275; }
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QComboBox:focus { border-color: #fdc906; }
+QToolButton[combo="true"] { background: #101215; border: 1px solid #30353d; border-radius: 5px; padding: 3px 20px 3px 8px; color: #e8eaee; }
+QToolButton[combo="true"]:hover { border-color: #3d434d; }
+QToolButton[combo="true"]::menu-indicator { subcontrol-origin: padding; subcontrol-position: center right; right: 6px; }
+QLineEdit[joinRight="true"], QPushButton[joinRight="true"] { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+QToolButton[joinLeft="true"], QPushButton[joinLeft="true"] { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: none; padding-left: 5px; padding-right: 5px; }
+QToolButton[joinLeft="true"] { background: #101215; border-color: #30353d; }
+QToolButton[joinLeft="true"]::menu-indicator { image: none; width: 0; }
 QComboBox QAbstractItemView { background: #1b1e23; border: 1px solid #30353d; selection-background-color: #0b3275; }
 QListWidget, QTreeWidget, QListView { background: #1b1e23; border: none; outline: none; }
 QListWidget::item, QTreeWidget::item { padding: 4px 6px; border-radius: 4px; }

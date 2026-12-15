@@ -620,7 +620,7 @@ void ControlWindow::retranslate() {
     verses_->setSettings(ps);
     fillBibleSelect();
     if (bible_) bibleSelect_->setCurrentIndex(std::max(0, bibleSelect_->findData(bible_->id)));
-    renderBooks();
+    paintVerseBtn();
     showChapter(bv_.book, bv_.chapter, bv_.sel, bv_.only);
     renderLibraries();
     renderPlaylists();
@@ -1500,7 +1500,7 @@ void ControlWindow::slideCtxAction(const QString &a, int i) {
         scriptureAt_ = i + 1;
         showBible(true);
         paintBibleAdd();
-        toast(QString::fromUtf8("Pick verses, then click ＋ Add to presentation"));
+        toast(QString::fromUtf8("Pick verses, then click ＋ Add to current presentation"));
         return;
     }
     if (a == "style") return openThemeEditor();
