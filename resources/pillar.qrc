@@ -1,0 +1,10 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/pillar">
+        <file>icon.png</file>
+        <file>icon.ico</file>
+        <file>mark.svg</file>
+        <file>logo-full.png</file>
+        <file>i18n.json</file>
+    </qresource>
+</RCC>

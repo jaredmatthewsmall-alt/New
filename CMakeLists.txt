@@ -1,0 +1,114 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(Pillar VERSION 1.0.0 DESCRIPTION "Church presentation software with a built-in searchable Bible" LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+
+# The sources hold UTF-8 text (Korean/Japanese strings, symbols): tell MSVC so
+if(MSVC)
+    add_compile_options(/utf-8 /permissive- /Zc:__cplusplus /W3)
+    add_compile_definitions(_USE_MATH_DEFINES NOMINMAX UNICODE _UNICODE)
+endif()
+
+option(PILLAR_BUILD_TESTS "Build the tests" ON)
+option(PILLAR_BUILD_APP "Build the Pillar program" ON)
+
+if(PILLAR_BUILD_APP)
+    find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network Multimedia Svg)
+else()
+    find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui)
+endif()
+
+# ---------- core: data, Bible, slides (no windows) ----------
+add_library(pillar_core STATIC
+    src/core/Common.h src/core/Common.cpp
+    src/core/BibleRef.h src/core/BibleRef.cpp
+    src/core/Bible.h src/core/Bible.cpp
+    src/core/Store.h src/core/Store.cpp
+    src/core/Themes.h src/core/Themes.cpp
+    src/core/StageTimer.h src/core/StageTimer.cpp
+    src/core/I18n.h src/core/I18n.cpp
+    src/core/Slides.h src/core/Slides.cpp
+    resources/pillar.qrc
+)
+target_include_directories(pillar_core PUBLIC src third_party)
+target_link_libraries(pillar_core PUBLIC Qt6::Core Qt6::Gui)
+# While developing, the program finds the Bibles in the source tree
+target_compile_definitions(pillar_core PRIVATE PILLAR_SOURCE_BIBLES="${CMAKE_SOURCE_DIR}/bibles")
+
+# ---------- slide drawing (shared by the program and the sample renderer) ----------
+add_library(pillar_render STATIC
+    src/render/SlideRenderer.h src/render/SlideRenderer.cpp
+    src/render/ImageFx.h src/render/ImageFx.cpp
+)
+target_link_libraries(pillar_render PUBLIC pillar_core Qt6::Gui)
+
+# ---------- the program ----------
+if(PILLAR_BUILD_APP)
+set(PILLAR_SOURCES
+    src/main.cpp
+    src/render/MediaLayer.h src/render/MediaLayer.cpp
+    src/render/SlideView.h src/render/SlideView.cpp
+    src/render/ThumbCache.h src/render/ThumbCache.cpp
+    src/output/ScreenManager.h src/output/ScreenManager.cpp
+    src/output/OutputWindow.h src/output/OutputWindow.cpp
+    src/output/StageView.h src/output/StageView.cpp
+    src/remote/RemoteServer.h src/remote/RemoteServer.cpp
+    src/ui/Style.h src/ui/Style.cpp
+    src/ui/SlideGrid.h src/ui/SlideGrid.cpp
+    src/ui/ControlWindow.h src/ui/ControlWindow.cpp
+    src/ui/ControlWindow_Bible.cpp
+    src/ui/ControlWindow_Library.cpp
+    src/ui/ControlWindow_Live.cpp
+    src/ui/ControlWindow_Stage.cpp
+    src/ui/ControlWindow_Remote.cpp
+    src/ui/Dialogs.h src/ui/Dialogs.cpp
+    src/ui/ThemeEditor.h src/ui/ThemeEditor.cpp
+    src/ui/ThemeBrowser.h src/ui/ThemeBrowser.cpp
+    src/ui/StageLayoutEditor.cpp
+    src/ui/MediaInspector.cpp
+    src/ui/ScreensDialog.cpp
+    src/ui/Shortcuts.h src/ui/Shortcuts.cpp
+    src/ui/SelfTest.cpp
+)
+if(WIN32)
+    list(APPEND PILLAR_SOURCES resources/pillar.rc)
+endif()
+
+qt_add_executable(Pillar WIN32 ${PILLAR_SOURCES})
+target_link_libraries(Pillar PRIVATE pillar_render Qt6::Widgets Qt6::Network Qt6::Multimedia Qt6::Svg)
+if(WIN32)
+    target_link_libraries(Pillar PRIVATE ole32 shell32 uuid)
+endif()
+set_target_properties(Pillar PROPERTIES OUTPUT_NAME "Pillar")
+target_compile_definitions(Pillar PRIVATE PILLAR_VERSION="${PROJECT_VERSION}")
+
+# The Bibles go next to the program
+add_custom_command(TARGET Pillar POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/bibles $<TARGET_FILE_DIR:Pillar>/bibles)
+
+install(TARGETS Pillar RUNTIME DESTINATION .)
+install(DIRECTORY bibles DESTINATION .)
+install(FILES resources/icon.ico DESTINATION .)
+endif()
+
+# ---------- tests ----------
+if(PILLAR_BUILD_TESTS)
+    enable_testing()
+    add_executable(test_reference tests/test_reference.cpp)
+    target_link_libraries(test_reference PRIVATE pillar_core)
+    target_compile_definitions(test_reference PRIVATE PILLAR_SOURCE_BIBLES="${CMAKE_SOURCE_DIR}/bibles")
+    add_test(NAME reference COMMAND test_reference)
+
+    add_executable(test_core tests/test_core.cpp)
+    target_link_libraries(test_core PRIVATE pillar_core)
+    add_test(NAME core COMMAND test_core)
+    set_tests_properties(core PROPERTIES ENVIRONMENT "PILLAR_DATA_DIR=${CMAKE_BINARY_DIR}/test-data")
+
+    # Draws sample slides (every starter theme and text effect) to PNG files for checking by eye
+    add_executable(render_samples tests/render_samples.cpp)
+    target_link_libraries(render_samples PRIVATE pillar_render)
+endif()

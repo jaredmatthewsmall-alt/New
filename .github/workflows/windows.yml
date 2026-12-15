@@ -1,0 +1,39 @@
+name: Windows build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          arch: win64_msvc2022_64
+          modules: qtmultimedia
+          cache: true
+
+      - name: MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install NSIS
+        run: choco install nsis -y --no-progress
+
+      - name: Build, test and package
+        shell: pwsh
+        run: |
+          $env:PATH = "${env:ProgramFiles(x86)}\NSIS;$env:PATH"
+          ./packaging/build-windows.ps1 -QtDir $env:QT_ROOT_DIR
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pillar-windows
+          path: |
+            dist/Pillar-Setup-*.exe
+            dist/Pillar/

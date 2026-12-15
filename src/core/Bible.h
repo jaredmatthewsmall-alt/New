@@ -1,0 +1,72 @@
+// Bible text: loading the built-in and imported translations, and word search.
+#pragma once
+
+#include "Common.h"
+
+#include <QString>
+#include <memory>
+#include <vector>
+
+struct BibleBook {
+    QString name;
+    std::vector<std::vector<QString>> chapters;   // chapters[c-1][v-1]
+};
+
+struct Bible {
+    QString id, name, lang;
+    std::vector<BibleBook> books;
+
+    // Word-search index, built the first time it's needed: one row per verse.
+    struct Row { int book, chapter, verse; QString norm; };
+    const std::vector<Row> &index() const;
+
+    const QString *verse(int book, int chapter, int verse) const;
+    int chapterCount(int book) const;
+    int verseCount(int book, int chapter) const;
+
+private:
+    mutable std::vector<Row> index_;
+};
+
+struct BibleInfo {
+    QString id, name, lang;
+    bool builtin = false;
+};
+
+struct SearchHit { int book, chapter, verse; };
+
+struct SearchResult {
+    std::vector<SearchHit> hits;   // at most `limit`
+    int total = 0;
+    QStringList terms;             // what to highlight
+    bool phrase = false;
+};
+
+class BibleLibrary {
+public:
+    // Built-in translations shipped in the "bibles" folder next to the program
+    static const std::vector<BibleInfo> &builtins();
+    static QString builtinDir();
+    static QString importDir();   // <data>/bibles
+
+    std::vector<BibleInfo> list() const;
+    // Loads (and caches) a translation; nullptr if it can't be found or read.
+    std::shared_ptr<Bible> load(const QString &id, QString *error = nullptr);
+    // Copy a JSON Bible in one of the accepted formats into the data folder. Returns its id.
+    bool importFile(const QString &file, BibleInfo &out, QString *error);
+
+    // Accepts several common Bible JSON layouts and converts them to
+    // { id, name, books: [{ name, chapters: [[verse, ...], ...] }] }
+    static Json normalize(const Json &raw, const QString &fallbackId);
+
+private:
+    std::vector<std::pair<QString, std::shared_ptr<Bible>>> cache_;
+};
+
+// Lower-case, NFKC (full-width -> ASCII), keep letters/digits of every script
+QString searchNorm(const QString &t);
+bool isCJK(const QString &w);
+
+// Word search: all words must appear (CJK terms match anywhere, others at word starts).
+// Quotes ("...", 「...」) search for an exact phrase.
+SearchResult searchBible(const Bible &bible, const QString &query, int limit = 300);

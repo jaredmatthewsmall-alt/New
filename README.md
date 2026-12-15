@@ -1,2 +1,200 @@
-# New
-New test environment 
+# Pillar (C++ / Qt 6)
+
+Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳). You run it from a control window on your laptop, and the slides show full-screen on the projector or TV, with a separate stage display and a phone remote.
+
+This is a **native C++17 / Qt 6 rewrite** of the original Electron (JavaScript) version. Every window is native Qt widgets: the control window, slide renderer, Bible search, playlists, Shape & Text editor, theme browser, media inspector, screen configuration, stage display and stage-layout editor, and the phone-remote server. It reads and writes the same `%APPDATA%\Pillar\library.json`, so an existing library, playlists, themes and imported Bibles carry straight over.
+
+## Installing
+
+- **Installer:** run `Pillar-Setup-1.0.0.exe`. It installs Pillar for your Windows user (no administrator needed) and creates **Desktop** and **Start menu** shortcuts with the Pillar icon. It makes `.pillar` playlists open in Pillar, and adds an uninstaller under Settings ▸ Apps. The installer runs in English, Korean or Japanese.
+- **Portable:** copy the `dist\Pillar` folder anywhere (for example a USB stick) and run `Pillar.exe`. The first time it opens, it offers to add Desktop and Start-menu shortcuts. You can also do this from **File ▸ Create Desktop & Start Menu Shortcuts**. If you move the folder, the shortcuts are updated the next time you open it.
+- Windows SmartScreen may warn that the app is unsigned. Click **More info → Run anyway**.
+- Upgrading from PulpitShow: your songs, playlists, settings and imported Bibles are copied over automatically the first time Pillar opens.
+
+## Building from source
+
+### Windows (MSVC)
+You need:
+- **Visual Studio 2022** with the *Desktop development with C++* workload. It includes CMake and Ninja.
+- **Qt 6.5 or newer** for MSVC 2022 64-bit, with the **Qt Multimedia** module. Qt 6.8 LTS is recommended.
+- Optional: **NSIS 3** to build the installer.
+
+From a *x64 Native Tools Command Prompt for VS 2022*:
+```
+powershell -ExecutionPolicy Bypass -File packaging\build-windows.ps1 -QtDir C:\Qt\6.8.1\msvc2022_64
+```
+The script configures and builds, then runs the tests. Next it installs into `dist\Pillar` and runs `windeployqt` to add the Qt DLLs, plugins and VC++ runtime. Last, it makes `dist\Pillar-Setup-1.0.0.exe` with `packaging\installer.nsi` (skipped if NSIS is not installed).
+
+To build by hand (or open the folder in Visual Studio or Qt Creator, which read `CMakeLists.txt` directly):
+```
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:\Qt\6.8.1\msvc2022_64
+cmake --build build
+ctest --test-dir build
+build\Pillar.exe
+```
+While developing, the program finds the Bibles in the source tree's `bibles` folder. A build also copies them next to `Pillar.exe`.
+
+`.github/workflows/windows.yml` does the same build on GitHub Actions. It uploads the installer and the portable folder as a build artifact.
+
+### Linux / macOS (for development)
+The code is portable Qt. On Ubuntu 24.04:
+```
+sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-multimedia-dev libqt6svg6-dev
+cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
+QT_MEDIA_BACKEND=ffmpeg ./build/Pillar
+```
+If video playback crashes or shows nothing on Linux, set `QT_MEDIA_BACKEND=ffmpeg`. Qt's GStreamer backend needs a full set of GStreamer plugins. Windows always uses Qt's FFmpeg backend. Desktop and Start-menu shortcuts are a Windows-only feature.
+
+### Options and tests
+- CMake options: `-DPILLAR_BUILD_APP=OFF` builds only the core and slide-drawing libraries and the tests (needs only Qt Core and Gui). `-DPILLAR_BUILD_TESTS=OFF` skips the tests.
+- `ctest` runs `test_reference` (the Bible reference parser in English, Korean and Japanese, against the built-in Bibles) and `test_core` (the starter library, song parsing and arrangements, copyright lines, verse splitting, stage timers, translations and themes).
+- `render_samples <folder>` writes sample slides as PNGs, one for each theme, text effect and language.
+- **End-to-end self-test:** set `PILLAR_SELFTEST_DIR` to an empty folder and `PILLAR_DATA_DIR` to a throw-away data folder, then start Pillar. It drives the real UI on its own, saves screenshots and writes `report.txt`, then quits.
+  - It covers songs, playlists, Bible reference and word search, the audience window, Black/Clear, media, the theme browser and editor, timers, macros, the stage display, screens and the media inspector.
+  - It also checks the phone remote's HTTP API: PIN check, state, Bible command and preview picture.
+  ```
+  set PILLAR_DATA_DIR=%TEMP%\pillar-test
+  set PILLAR_SELFTEST_DIR=%TEMP%\pillar-selftest
+  build\Pillar.exe
+  ```
+
+## Using it
+
+The control window is laid out like ProPresenter:
+
+- **Left:** your **Playlists** (one per service, such as `2026-12-13`), the **items** in the selected playlist, and **Media** folders.
+- **Middle:** the slides of the open item as thumbnails. Click one to show it. The **Size** slider changes the thumbnail size.
+- **Bottom drawer:** **Media**, **Bible** and **Songs** tabs. The toolbar buttons open the same tabs.
+- **Right:** the live output, video playback controls, Black / Logo, the **Clear** buttons (All, Slide, Media), and the stage display tools.
+
+1. Plug in the projector or TV and set Windows to **Extend** these displays (Win+P).
+2. Click **▶ Show** in the toolbar (or press F5). The output opens full-screen on the second screen.
+3. **Bible:** type a reference in the Bible drawer, such as `John 3:16`, `jn 3 16`, `1 cor 13:4-7`, `ps 23`, `rom 8:38-9:1` or `jude 24`, and press **Enter** to show it live. Type words to search instead (`faith hope`, or `"still waters"` for an exact phrase). Click a verse to show it, or shift-click to show a range together.
+4. **Songs:** open the Songs drawer, then click a song to see its slides. A blank line in the lyrics starts a new slide, and a line like `[Chorus]` labels the slide.
+5. **Text:** the **Aa Text** button makes text or announcement slides and adds them to the playlist.
+6. **Media:** add images and videos to folders, then click one to show it. Each folder is set to show its media either **full screen** (which clears the slide text, for announcements and countdowns) or as a **background** behind slide text, which loops.
+7. **Playlists:** click **＋ Add to playlist** on anything you open. Drag items to reorder them, and double-click a playlist to rename it. Use ⤓ / ⤒ to save a playlist to a `.pillar` file or open one.
+8. **Right-click a slide** to show it, edit it (**F2** edits the live slide), insert a slide after it, duplicate or delete it, edit the whole song, or open its Shape & Text style. Changes save into the song or text item. Bible slides can be restyled but not reworded.
+9. **Drag image or video files** from File Explorer onto the Media drawer to add them to the open folder, or onto a media folder on the left to add them there. Dropping a `.pillar` file opens that playlist.
+10. **Media Inspector (⚙):** right-click any image or video, or click ⚙ on it or on the live media bar.
+    - **Size:** fit, fill, stretch or actual size; zoom, position, rotation, flip, opacity and the screen colour behind it.
+    - **Color:** brightness, contrast, saturation, hue, blur, black & white, sepia, invert, plus quick presets such as Dim (for text).
+    - **Video & Audio:** mute, volume, speed, start and end points, and when it ends (stay on the last frame, loop, or clear).
+    - Changes apply live without restarting the video. The live media bar also has quick mute and volume controls.
+11. Arrow keys step through slides and carry on into the next playlist item.
+12. **Text Cut Out:** in Shape & Text ▸ Text, choose **Text Cut Out** from the text fill menu. The letters are punched out of the shape's fill, so the background or video shows through them.
+13. **More text fills** (Edit ▸ Text ▸ fill menu): **Text Invert** and **Text Blur** (only the letters invert or blur what's behind), **Background Invert** and **Background Blur** (the box inverts or blurs what's behind, the letters stay clear), with a Blur amount slider; and **Text Fade (opacity)**: the text starts fully solid and fades to the opacity you pick, in the direction you pick.
+13b. **Objects (layers):** the Objects list in Shape & Text holds the slide text plus any extra **Text**, **Shape** and **Image** objects (＋T, ＋▭, ＋🖼).
+    - Click an object in the list or on the canvas to edit it with the same Shape and Text tools.
+    - ▲ ▼ change the stacking order (top of the list is in front), ⧉ duplicates, 🗑 deletes, 👁 hides. Double-click a name to rename it.
+    - Objects follow the style's scope (every slide, this song, or this playlist item). Tick **Only on this slide** to keep one on a single slide.
+14. **Continuous playlist (☰ Continuous, under the slides):** every song and item in the playlist appears in one scrolling list, each under its own title bar. Scroll with the mouse wheel to move between songs; the one you scroll to becomes the open item. The next arrow on a song's last slide carries on into the next item. Click ☰ Continuous again to show one item at a time.
+15. **Library & presentations:** the Library (top left) holds **Songs** plus presentation libraries such as **Sermons** and **Announcements**. Presentations are saved separately from songs and are ready to reuse.
+    - **＋** next to Library: New Presentation (Ctrl+N), New Song, New Library, New Playlist. The **＋** above the playlist items makes a new presentation straight into the playlist.
+    - Click a library to see what's in it. Hover a row and click ＋ to add it to the playlist, or drag it onto a playlist. Drag a presentation onto another library to move it. Double-click a library to rename it.
+    - Write a presentation like a song: a blank line starts a new slide, and any `[Label]` line names a group (for example `[Point 1]`).
+16. **Toolbar (like ProPresenter):** Search (Ctrl+K), Text, Theme, Show, Edit (shape, text and objects for the open item), Reflow (edit all its words), Bible (opens scripture at the top of the slide area, Ctrl+F), and More (media bin, songs, stage display, screens, settings, language).
+17. **Resize the layout:** drag the edges between panels (the left and right columns, the media bin, the Bible panel and the lists on the left). The neighbouring panels resize with them. Pillar remembers the widths of the left and right columns; More ▸ Reset panel sizes puts them back.
+18. **Group colours:** slide captions are coloured by group, like ProPresenter (Verse blue, Chorus red, Bridge purple, Pre-Chorus orange, Intro and Outro green).
+19. **Themes (toolbar ▸ Theme), like ProPresenter:** a theme is a collection of layouts such as Title, Main Point, Scripture, Quote, Lyrics and Lower 3rd. Starter themes: Pillar Navy, Black, White, and a **Lyric Styles** folder (Black Box, White Box, Lines, Cut Out, Navy & Gold).
+    - **Click a layout** to use it on the open song, presentation or Bible passage. **Right-click** to use it on one slide only, make it the default for songs, Bible or presentations, edit, rename, duplicate or delete it.
+    - **Defaults by type:** the bar at the top sets the default theme for Songs, Bible and Presentations separately.
+    - **＋** makes a new theme, or a new layout inside a theme. Double-click a layout to edit it with the full Shape & Text editor, including objects (backgrounds, bars, logos).
+    - Right-click a slide ▸ **Theme for this slide…** to give one slide its own layout, such as a title slide in a sermon.
+    - Which look wins: a layout picked for one slide, then a custom style for the item, then a layout applied to the item, then the default for its type, then the default theme.
+20. **Clear groups:** right-click a slide or a picture/video ▸ **Clear when shown…** to clear slide text, media, messages, the logo, everything, or a clear group when it goes live (a ⊘ marks the slide). Make clear groups (for example Media & Messages) with ✎ under Clear; each group also gets its own button there.
+21. **Media in presentations:** drag a picture or video from the media bin onto a presentation's slides. It's added after the slide you drop it on. A media slide with words on it plays the media behind the words.
+21a. **Drag a background onto a slide:** drag a picture or motion background from the media bin onto any song, presentation or Bible slide. It plays behind the words when that slide goes live (🎞 marks the slide; right-click ▸ Remove background). In a presentation, dropping on a slide's right edge or on empty space adds a new media slide instead.
+21b. **Scripture in presentations:** right-click a presentation slide ▸ **Insert scripture after…**, pick verses in the Bible panel (click a verse, Shift-click for a range) and click **＋ Add to presentation**. You can also open a presentation, then the Bible, and use the same button. Each verse slide keeps its reference.
+21c. **Right-click any slide** (including picture and video slides) to edit, insert, duplicate or **delete** it.
+21d. **Bible panel (toolbar ▸ Bible), ProPresenter style:** it takes over the slide area. Type a reference at the top left (Enter shows it), or search words in the Search box. Below are the translation, **Verse** (verses per slide), **Reference** (where the reference goes, or hide it) and Verse #. The chapter shows as slide thumbnails in the Bible theme: click one to show it, Shift-click for a range. Use **‹ Verse / Verse ›** to step, and **＋ Add to presentation** or **＋ Add to playlist**.
+21f. **Custom stage layouts (Stage tab ▸ Layouts…, or More ▸ Stage layouts…):** design your own stage display like ProPresenter. Add objects (Current/Next Slide Text, Current/Next Slide picture, Slide Notes, Clock, Stage Timer, Stage Message, Slide Title, your own Text), drag to move, drag a corner to resize, arrow keys nudge. Set size, colour, alignment, label, fill and border per object, and a background per layout. Text shrinks to fit its box. Pick a custom layout (★) for any stage screen, in macros or from the phone remote, or click **Use on all stage screens**.
+21g. **Logo button → any slide:** Settings ▸ *Logo button shows* ▸ *A slide*, then pick the slide (e.g. a church logo slide in a presentation). The Logo button (L or F12) shows it, and pressing it again goes back to what was showing.
+21h. **Songs:** *Arrangement* in the song editor sets the order groups are sung (e.g. `V1, C, V2, C, B, C`; short forms V/C/B/PC/T/I/O). *Copyright* and *CCLI Song #* add a copyright line (Settings ▸ Song copyright line: first, last, every slide or none; plus your CCLI License #). **⤓ Import** in the Songs tab (or Library ＋) brings in ChordPro (.cho/.chordpro) or text files; chords are removed and sections kept.
+21i. **Bible:** Enter opens and highlights a reference without showing it; click a verse slide to go live. *Split long verses* spreads long verses over more slides, breaking at a full stop or comma.
+21j. **Slides:** right-click ▸ *Disable slide* so Next/Previous skip it. Type a slide number to jump to it.
+21e. **Preview screen:** click **Audience ▾** under the Live preview to switch it between what the audience sees and what the stage display shows.
+22. **Media bin size:** use the Size slider at the right of the media bin's bar.
+23. **Pillar Remote (phone app):** click **Remote** in the toolbar and tick **Allow phones to control Pillar**. In the PillarRemote app tap **Find** (or type the address shown) and enter the PIN.
+    - The phone can change slides, open playlist items and songs, go to Bible references or search words, play media, run macros and timers, send stage messages, switch stage layouts, turn screens on or off, and use Black, Logo and Clear. It also shows the live picture.
+    - Same Wi-Fi only. When Windows asks about the firewall the first time, allow Pillar on **Private networks**. Five wrong PINs lock that phone out for a minute; **New PIN** disconnects everyone.
+    - Technical: HTTP on port 1789 (changeable) and UDP 1790 for Find; `/api/state`, `/api/events`, `/api/cmd`, `/api/preview.jpg` with an `X-PIN` header.
+24. **Default theme:** the Shape & Text editor, like ProPresenter's.
+   - **Shape:** position, size (with aspect lock), rotation, opacity, corner radius, padding, fill, stroke, shadow, feathering, background blur and visibility. You can also drag and resize the box on the canvas.
+   - **Text:** font (lists your installed fonts), weight, size, bold, italic, underline and strikethrough, capitalization, text colour, gradient or image fill, scaling, horizontal and vertical alignment, line and letter spacing, stroke, shadow, and where the scripture reference goes.
+   - Presets are included: full screen, lower third, top third, left half and centred card. **Copy Style / Paste Style** copies a look between songs.
+   - A style can apply to everything (the default theme), to one song, or to one playlist item.
+
+### Screens (🖥)
+The Screen Configuration window works like ProPresenter's.
+- **Audience** and **Stage** groups each have an on/off switch, the same as the **Show** and **Stage** toolbar buttons. Add as many screens to each as you need with ＋, such as a main projector, an LED wall and a lobby TV.
+- For each screen, set a **name** and an **output**: Automatic, a specific display, or Window for testing. Audience screens also get a **resolution**, and stage screens a **layout**.
+- A map shows your connected displays. Click one to send the selected screen there. **Identify: Screens** shows a big number on every display for 3 seconds.
+
+### Timers, messages and macros (right column)
+- **Stage:** every stage screen with its layout.
+- **Timers:** named timers. Each is a countdown with a duration, a countdown to a time of day, or elapsed time, with an **Allows overrun** option and ⏮ reset / ▶ start. 📺 picks the timer the stage display shows.
+- **Messages:** messages to the stage, with an optional flash.
+- **Macros:** coloured one-click buttons that run a list of actions: change stage layouts (all screens or one), start, stop or reset timers, choose the stage timer, show or hide a message, clear, black, logo, or turn screens on or off. Ready-made macros include Stage Display – Vocals, Band / Video, Current + Next, Teaching Countdown, Wrap Up and End of service.
+
+### Korean and Japanese
+- **Interface language:** choose **File ▸ Language ▸ English / 한국어 / 日本語**. The whole interface switches straight away, including menus, buttons, editors, timers, macros, messages and the stage display labels and clock, and the choice is remembered. Your own content (song lyrics, playlist names, Bible text) is never changed.
+- Built-in Bibles: **KJV**, **개역한글 (1961)** and **口語訳 (1955)**. All three are public domain.
+- References work in either language: `요 3:16`, `요한복음 3장 16절`, `시편 23편`, `ヨハネ3:16`, `ヨハネによる福音書3章16節`, and full-width digits like `３：１６`.
+- Word search works in Korean and Japanese, for example `사랑` or `「主はわたしの牧者」`.
+- Songs and text in any language display with Windows' Korean and Japanese fonts (Malgun Gothic, Yu Gothic, Meiryo). Korean lines break between words.
+### Keyboard
+| Key | Action |
+|---|---|
+| → ↓ Space PgDn | Next verse/slide (moves on to the next chapter, or the next item in the service) |
+| ← ↑ PgUp | Previous |
+| B | Black screen on/off |
+| C | Hide slide text |
+| M | Clear media |
+| L | Logo on/off (set the logo in Settings) |
+| Esc | Clear everything |
+| F5 | Output window on/off |
+| Ctrl+F or / | Jump to the Bible search |
+
+Presentation clickers send PgUp/PgDn, so they work too.
+
+### Settings (⚙)
+Screens are set up in **🖥 Screens**. Resolution choices per audience screen are 720p, 1080p, 1440p, 4K UHD, DCI 4K, 16:10 and 4:3 sizes, or match the display. Settings also has font, weight, colour, maximum text size, alignment, shadow, scripture reference on/off and position, **lower-third mode** for livestream overlays, transition speed, and a background (solid colour, image, or looping video) with a darken slider.
+
+## Adding other translations
+Click **＋** next to the translation picker and choose a JSON file. Two formats are accepted:
+- `[{ "name": "Genesis", "chapters": [["verse 1", "verse 2", ...], ...] }, ...]` (or wrapped as `{ "id", "name", "books": [...] }`)
+- A flat list: `[{ "book_name": "Genesis", "chapter": 1, "verse": 1, "text": "..." }, ...]` (or `{ "verses": [...] }`)
+
+Only import translations you're licensed to use. KJV, WEB, ASV, YLT, 개역한글 and 口語訳 are public domain. 개역개정, 新改訳 and 新共同訳 are copyrighted. NIV, ESV and NKJV are copyrighted.
+
+## Where your data lives
+Songs, playlists, themes and settings are stored in `%APPDATA%\Pillar\library.json` (`~/.local/share/Pillar` on Linux), in the same format as the Electron version. Imported Bibles are stored in `%APPDATA%\Pillar\bibles\`. Set `PILLAR_DATA_DIR` to use a different folder.
+
+## Project layout
+```
+CMakeLists.txt
+src/main.cpp            start-up, single instance (a second launch hands its .pillar file to the first)
+src/core/               no windows: data store + migration, Bible loading/search, reference parser,
+                        slides from songs/text/scripture, themes, stage timers, translations (en/ko/ja)
+src/render/             slide renderer (1920×1080, auto-fit text, text effects, objects), image filters,
+                        media playback layer, live slide view with fades, thumbnail cache
+src/output/             audience windows, stage display + custom layouts, screen/display manager
+src/remote/             phone remote: HTTP + server-sent events on 1789, UDP discovery on 1790
+src/ui/                 control window (split by area: _Library, _Bible, _Live, _Stage, _Remote),
+                        dialogs, Shape & Text editor, theme browser, media inspector, screens,
+                        stage-layout editor, shortcuts, self-test
+bibles/                 KJV.json, KRV.json (개역한글), JA1955.json (口語訳)
+resources/              icon, logo, Windows resource file
+third_party/nlohmann/   JSON library (single header, MIT)
+packaging/              build-windows.ps1, installer.nsi (+ the original Electron installer script for reference)
+tests/                  test_reference, test_core, render_samples
+```
+
+## Differences from the Electron version
+The C++ version has the same features and the same data. Known differences:
+- The Media Inspector's preview is always muted. The sound plays only on the live output.
+- The stage-layout editor has no arrow-key nudge or Delete-key shortcut. Use the inspector fields and the delete button.
+- Only the widths of the left and right columns are remembered between runs. Double-clicking a panel edge does not reset it.
+- Symbols on buttons (🔍 📖 ⏱ …) use the system's emoji font, so they look a little different from the Electron version.
+- The portable build is a folder (`dist\Pillar`) rather than a single self-extracting `.exe`.

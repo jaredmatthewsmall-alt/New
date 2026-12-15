@@ -1,0 +1,228 @@
+// A scripted run through the main features for checking a build without clicking: set
+// PILLAR_SELFTEST_DIR to a folder and Pillar opens a song, goes live, uses the Bible, opens each
+// editor, talks to its own phone-remote API, saves screenshots and a report there, then quits.
+// Use it with a throw-away library (PILLAR_DATA_DIR) because it changes things.
+#include "ControlWindow.h"
+
+#include "ThemeBrowser.h"
+#include "core/Store.h"
+#include "output/OutputWindow.h"
+#include "output/ScreenManager.h"
+#include "remote/RemoteServer.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QEventLoop>
+#include <QFile>
+#include <QLineEdit>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QPainter>
+#include <QTabWidget>
+#include <QTextStream>
+#include <QTimer>
+
+namespace {
+
+void wait(int ms) {
+    QEventLoop loop;
+    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+// Run a function that opens a modal dialog; take a picture of the dialog and close it
+void shootModal(const QString &file, const std::function<void()> &open, int settle = 700) {
+    QTimer::singleShot(settle, qApp, [file] {
+        if (QWidget *m = QApplication::activeModalWidget()) {
+            m->grab().save(file);
+            m->close();
+        }
+    });
+    open();
+}
+
+}  // namespace
+
+void pillarSelfTest(ControlWindow *w, const QString &dir) {
+    QDir().mkpath(dir);
+    QFile reportFile(QDir(dir).filePath("report.txt"));
+    reportFile.open(QIODevice::WriteOnly | QIODevice::Truncate);
+    QTextStream report(&reportFile);
+    int failures = 0;
+    auto check = [&](bool ok, const QString &what) {
+        report << (ok ? "PASS  " : "FAIL  ") << what << "\n";
+        report.flush();
+        if (!ok) ++failures;
+    };
+    auto shot = [&](const QString &name) { w->grab().save(QDir(dir).filePath(name + ".png")); };
+
+    wait(800);
+    shot("01-start");
+
+    // a song, live, next slide
+    const Json &songs = pj::at(w->st(), "songs");
+    check(!songs.empty(), "starter songs are there");
+    if (!songs.empty()) {
+        w->openSong(pj::str(songs[0], "id"));
+        check(w->hasCur() && !w->slides().empty(), "song opens with slides");
+        w->goLive(0);
+        w->nav("next");
+        check(w->liveIdx_ == 1, "next slide goes live");
+        check(pj::str(w->lastPayload(), "text") == w->slides()[1].text, "live text is slide 2");
+        wait(500);
+        shot("02-song-live");
+        w->addCurToPlaylist();
+        check(!pj::at(*w->playlist(), "items").empty(), "song added to the playlist");
+    }
+
+    // the Bible
+    w->showBible(true);
+    w->bibleSearch_->setText("John 3:16-18");
+    w->handleBibleQuery(true);
+    check(w->hasCur() && w->cur_.kind == "bible" && w->curTitle().contains("3:16"), "typed reference opens the passage: " + w->curTitle());
+    w->bibleCardClicked(0, Qt::NoModifier);
+    check(pj::str(w->lastPayload(), "text").contains("God so loved"), "verse 16 goes live");
+    wait(500);
+    shot("03-bible");
+    w->keywordSearch("living water", -1);
+    check(w->searchResults_->count() > 2, "word search finds verses");
+    wait(300);
+    shot("04-bible-search");
+    w->showBible(false);
+
+    // the projector in a window, and the stage preview
+    {
+        Json &aud = w->S()["screens"]["audience"];
+        if (aud.is_array() && !aud.empty()) aud[0]["display"] = "window";
+        Json &stg = w->S()["screens"]["stage"];
+        if (stg.is_array() && !stg.empty()) stg[0]["display"] = "window";
+        w->applyScreens();
+        w->setGroup("audience", true);
+        w->setGroup("stage", true);
+        wait(1200);
+        OutputWindow *out = w->screens()->firstAudience();
+        check(out != nullptr, "audience window opens");
+        if (out) out->grab().save(QDir(dir).filePath("05-projector.png"));
+        w->setPreviewScreen("stage");
+        wait(900);
+        shot("06-stage-preview");
+        w->setPreviewScreen("audience");
+        w->setGroup("stage", false);
+    }
+
+    // black, logo, clear
+    w->toggleBlack();
+    check(w->black_, "black on");
+    w->toggleBlack();
+    w->clearAll();
+    check(pj::str(w->lastPayload(), "text").isEmpty(), "clear all empties the slide");
+
+    // right-hand tabs
+    for (int i = 1; i < 4; ++i) {
+        w->rtabs_->setCurrentIndex(i);
+        wait(200);
+        shot(QString("07-tab-%1").arg(i));
+    }
+    w->rtabs_->setCurrentIndex(0);
+
+    // a picture in the media bin
+    {
+        const QString png = QDir(dir).filePath("sample-media.png");
+        QImage img(640, 360, QImage::Format_RGB32);
+        QLinearGradient g(0, 0, 640, 360);
+        g.setColorAt(0, QColor("#0b3275"));
+        g.setColorAt(1, QColor("#c0661c"));
+        QPainter p(&img);
+        p.fillRect(img.rect(), g);
+        p.end();
+        img.save(png);
+        Json &media = pj::arr(w->st(), "media");
+        if (!media.empty()) {
+            w->addPathsToFolder({png}, &media[0]);
+            const Json &files = pj::at(media[0], "files");
+            check(!files.empty(), "picture added to the media bin");
+            if (!files.empty()) {
+                w->triggerMedia(files[0], media[0]);
+                check(w->liveMedia().is_object(), "picture goes live");
+                wait(600);
+                shot("08-media-live");
+                shootModal(QDir(dir).filePath("09-media-inspector.png"), [&] { w->openMediaInspector(Json{{"live", true}}); });
+            }
+        }
+    }
+
+    // editors and dialogs
+    if (!songs.empty()) w->openSong(pj::str(songs[0], "id"));
+    shootModal(QDir(dir).filePath("10-theme-editor.png"), [&] { w->openThemeEditor("default"); }, 1200);
+    shootModal(QDir(dir).filePath("11-settings.png"), [&] { w->openSettings(); });
+    shootModal(QDir(dir).filePath("12-screens.png"), [&] { w->openScreens(); });
+    shootModal(QDir(dir).filePath("13-stage-layouts.png"), [&] { w->openStageLayouts(); }, 1000);
+    shootModal(QDir(dir).filePath("14-clear-groups.png"), [&] { w->openClearGroups(); });
+    const Json &macros = pj::at(w->st(), "macros");
+    if (!macros.empty()) shootModal(QDir(dir).filePath("15-macro.png"), [&] { w->editMacro(pj::str(macros[3], "id")); });
+    w->toggleThemeBrowser();
+    wait(1200);
+    if (w->themeBrowser_) w->themeBrowser_->grab().save(QDir(dir).filePath("16-theme-browser.png"));
+    check(w->themeBrowser_ && w->themeBrowser_->isVisible(), "theme browser opens");
+    w->toggleThemeBrowser();
+
+    // macros and timers
+    if (macros.size() > 3) {
+        const Json m = macros[3];   // Teaching countdown: speaker layout, restart the sermon timer
+        w->runMacro(m);
+        const Json *tm = pj::findById(pj::at(w->st(), "timers"), "tm4");
+        check(tm && pj::boolean(*tm, "running"), "macro starts the sermon timer");
+        check(pj::str(w->st(), "stageTimerId") == "tm4", "macro puts the timer on stage");
+    }
+
+    // the phone remote, over HTTP like the app does it
+    {
+        Json &r = w->remoteCfg();
+        r["enabled"] = true;
+        r["port"] = 18789;
+        r["pin"] = "4321";
+        w->applyRemote();
+        wait(700);
+        shootModal(QDir(dir).filePath("17-remote.png"), [&] { w->openRemote(); });
+        QNetworkAccessManager net;
+        auto request = [&](const QString &path, const QByteArray &pin, const QByteArray &post = QByteArray()) {
+            QNetworkRequest q(QUrl("http://127.0.0.1:18789" + path));
+            if (!pin.isEmpty()) q.setRawHeader("X-PIN", pin);
+            q.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+            QNetworkReply *rep = post.isNull() ? net.get(q) : net.post(q, post);
+            QEventLoop loop;
+            QObject::connect(rep, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+            QTimer::singleShot(4000, &loop, &QEventLoop::quit);
+            loop.exec();
+            const int code = rep->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QByteArray body = rep->readAll();
+            rep->deleteLater();
+            return std::pair{code, body};
+        };
+        auto [c1, b1] = request("/api/hello", QByteArray());
+        check(c1 == 200 && b1.contains("Pillar"), QString("remote hello answers (%1)").arg(c1));
+        auto [c2, b2] = request("/api/state", "0000");
+        check(c2 == 401 || c2 == 403, QString("wrong PIN is refused (%1)").arg(c2));
+        auto [c3, b3] = request("/api/state", "4321");
+        Json state = Json::parse(b3.toStdString(), nullptr, false);
+        check(c3 == 200 && pj::boolean(state, "ready"), QString("state with the PIN (%1)").arg(c3));
+        auto [c4, b4] = request("/api/cmd", "4321", R"({"cmd":"bibleRef","q":"Psalm 23:1"})");
+        check(c4 == 200 && b4.contains("\"ok\":true"), "remote opens Psalm 23:1: " + QString::fromUtf8(b4.left(120)));
+        check(pj::str(w->lastPayload(), "text").contains("shepherd"), "Psalm 23:1 is live");
+        auto [c5, b5] = request("/api/preview.jpg?w=480", "4321");
+        check(c5 == 200 && b5.startsWith("\xFF\xD8"), QString("remote preview picture (%1 bytes)").arg(b5.size()));
+        QFile jpg(QDir(dir).filePath("18-remote-preview.jpg"));
+        if (jpg.open(QIODevice::WriteOnly)) jpg.write(b5);
+    }
+
+    // language switch rebuilds the window
+    w->setLanguage("ko");
+    wait(800);
+    shot("19-korean");
+    w->setLanguage("en");
+
+    report << (failures ? QString("%1 check(s) failed\n").arg(failures) : QString("all checks passed\n"));
+    report.flush();
+    reportFile.close();
+    QTimer::singleShot(200, qApp, [failures] { QApplication::exit(failures ? 1 : 0); });
+}
