@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.sse.EventSource
 import org.json.JSONObject
 
@@ -72,6 +73,35 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     val showPreview = MutableStateFlow(prefs.getBoolean("showPreview", true))
     fun setVolumeKeys(v: Boolean) { volumeKeys.value = v; prefs.edit().putBoolean("volumeKeys", v).apply() }
     fun setKeepScreenOn(v: Boolean) { keepScreenOn.value = v; prefs.edit().putBoolean("keepScreenOn", v).apply() }
+    /** Slides as pictures (as Pillar draws them) or as a text list */
+    val slidePictures = MutableStateFlow(prefs.getBoolean("slidePictures", true))
+    fun setSlidePictures(v: Boolean) { slidePictures.value = v; prefs.edit().putBoolean("slidePictures", v).apply() }
+
+    // ---- thumbnails (slide and media pictures), kept in memory while connected ----
+    private val thumbCache = object : android.util.LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+    private val thumbGate = kotlinx.coroutines.sync.Semaphore(3)   // don't flood Pillar while scrolling
+
+    fun cachedThumb(key: String): Bitmap? = thumbCache.get(key)
+
+    /** Fetches a picture once; a video's first frame can take a moment, so a miss is retried a few times. */
+    suspend fun thumb(key: String, path: String): Bitmap? {
+        thumbCache.get(key)?.let { return it }
+        for (attempt in 0 until 3) {
+            val c = client ?: return null
+            val b = try { thumbGate.withPermit { c.image(path) } } catch (e: Exception) { null }
+            if (b != null) { thumbCache.put(key, b); return b }
+            delay(1500L * (attempt + 1))
+        }
+        return null
+    }
+
+    fun slideThumbKey(cur: CurItem, i: Int, sl: Slide) = "slide|${cur.key}|$i|${sl.label}|${sl.text}|${sl.media}"
+    fun slideThumbPath(cur: CurItem, i: Int) = "/api/slide.jpg?key=${java.net.URLEncoder.encode(cur.key, "UTF-8")}&i=$i&w=480"
+    fun mediaThumbPath(folder: String, file: String) =
+        "/api/media.jpg?folder=${java.net.URLEncoder.encode(folder, "UTF-8")}&file=${java.net.URLEncoder.encode(file, "UTF-8")}&w=400"
+
     fun setShowPreview(v: Boolean) { showPreview.value = v; prefs.edit().putBoolean("showPreview", v).apply(); if (v) refreshPreviewSoon() else _preview.value = null }
 
     // ---- connection ----
@@ -156,6 +186,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun disconnectInternal() {
+        thumbCache.evictAll()
         wanted = false
         retryJob?.cancel()
         events?.cancel(); events = null
@@ -237,6 +268,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openItem(i: Int, live: Boolean) = send("item", "i" to i, "live" to live, onOk = { tab.value = Tab.Slides })
     fun openSong(id: String, live: Boolean) = send("song", "id" to id, "live" to live, onOk = { tab.value = Tab.Slides })
+    fun openPres(id: String, live: Boolean) = send("pres", "id" to id, "live" to live, onOk = { tab.value = Tab.Slides })
 
     /** A reference goes live straight away; anything else is a word search. */
     fun bibleGo(q: String) {

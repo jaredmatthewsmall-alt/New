@@ -4,7 +4,7 @@ An Android app that controls [Pillar](https://github.com/jaredmatthewsmall-alt/p
 
 ## Install
 
-Copy `releases/PillarRemote-1.1.0.apk` (at the top of this repository) to the phone and open it. Android asks you to allow installing apps from that source (Files, Chrome, Drive…) the first time. Android 7.0 or newer is needed.
+Copy `releases/PillarRemote-1.2.0.apk` (at the top of this repository) to the phone and open it. Android asks you to allow installing apps from that source (Files, Chrome, Drive…) the first time. Android 7.0 or newer is needed.
 
 ## Connect
 
@@ -56,10 +56,14 @@ Plain HTTP on port 1789 (changeable), PIN in an `X-PIN` header:
 | `GET /api/events` | Server-Sent Events: a `state` event on every change |
 | `POST /api/cmd` | `{"cmd": "next"}`, `{"cmd": "slide", "i": 2}`, `{"cmd": "bibleRef", "q": "John 3:16"}`… |
 | `GET /api/preview.jpg?w=640` | picture of the live output |
+| `GET /api/slide.jpg?key=…&i=0&w=480` | picture of a slide of the open item, as Pillar draws it (C++ Pillar) |
+| `GET /api/media.jpg?folder=…&file=…&w=400` | picture of a media file, a video's first frame (C++ Pillar) |
 
 UDP port 1790 answers `PULPITSHOW_DISCOVER` for **Find**. The commands are handled in Pillar's `src/ui/ControlWindow_Remote.cpp` (`runRemote`); the Electron version's are in `desktop/Pillar/src/remote-control.js`.
 
 Each slide in the state has `label`, `text`, `notes` and `media`. Pillar 1.2 also sends `group` (the group the slide is in), `color` (that group's caption colour, `#rrggbb`) and `tag` (a slide label such as "Repeat"). For older versions the app works out the group and uses Pillar's default colours.
+
+When the state has `"thumbs": true`, the Slides tab shows each slide as a picture (tap **☰ Text** for the text list) and the Media tab shows each picture or video. The state's `presentations` list and the `pres` command (`{"cmd":"pres","id":…,"live":false}`) put presentations in the Songs tab.
 
 ## Code
 

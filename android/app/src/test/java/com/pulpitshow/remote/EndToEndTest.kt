@@ -133,9 +133,39 @@ class EndToEndTest {
             rule.onNodeWithText("Group Test").performClick()
             rule.waitUntil(5000) { serverState().optJSONObject("cur")?.optString("title") == "Group Test" }
             waitText("Repeat")
-            rule.onNodeWithText("Chorus again").performClick()
+            rule.onNodeWithText("Repeat").performClick()
             rule.waitUntil(5000) { serverState().optInt("liveIdx") == 2 }
             shot("4b-groups")
+        }
+        // Presentations, slides as pictures and media thumbnails (Pillar 1.2.1): only if the test library has them
+        if (serverState().optBoolean("thumbs") && (serverState().optJSONArray("presentations")?.length() ?: 0) > 0) {
+            val vm2 = androidx.lifecycle.ViewModelProvider(rule.activity)[RemoteViewModel::class.java]
+            fun waitThumbs(prefix: String, n: Int) = rule.waitUntil(15000) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))
+                rule.mainClock.advanceTimeBy(200)
+                val st = vm2.state.value ?: return@waitUntil false
+                if (prefix == "slide") st.cur != null && st.slides.indices.take(n).all { vm2.cachedThumb(vm2.slideThumbKey(st.cur!!, it, st.slides[it])) != null }
+                else st.media.flatMap { f -> f.files.map { "media|${f.id}|${it.id}" } }.take(n).all { vm2.cachedThumb(it) != null }
+            }
+            rule.onNodeWithText("Songs").performClick()
+            rule.onNodeWithText("Presentations", substring = true).performClick()
+            val title = serverState().getJSONArray("presentations").getJSONObject(0).getString("title")
+            waitText(title)
+            rule.onNodeWithText(title).performClick()
+            rule.waitUntil(5000) { serverState().optJSONObject("cur")?.optString("title") == title }
+            waitThumbs("slide", 2)
+            settle()
+            shot("4c-pres-pictures")
+            rule.onNodeWithText("2").performClick()
+            rule.waitUntil(5000) { serverState().optInt("liveIdx") == 1 }
+            rule.onNodeWithText("Media").performScrollTo().performClick()
+            waitThumbs("media", 2)
+            settle()
+            shot("4d-media")
+            val firstFile = serverState().getJSONArray("media").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.first { it.getJSONArray("files").length() > 0 } }
+                .getJSONArray("files").getJSONObject(0).getString("name")
+            rule.onNodeWithText(firstFile).performClick()
+            rule.waitUntil(5000) { serverState().getJSONObject("live").optJSONObject("media")?.optString("name") == firstFile }
         }
 
         // Stage: timers and a message

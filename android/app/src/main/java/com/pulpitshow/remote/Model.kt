@@ -46,6 +46,7 @@ fun withGroups(slides: List<Slide>): List<Slide> {
 data class Playlist(val id: String, val name: String, val count: Int)
 data class PlaylistItem(val id: String, val title: String, val type: String)
 data class Song(val id: String, val title: String, val author: String)
+data class Presentation(val id: String, val title: String, val lib: String)
 data class MediaFile(val id: String, val name: String, val type: String)
 data class MediaFolder(val id: String, val name: String, val mode: String, val files: List<MediaFile>)
 data class BibleInfo(val id: String, val name: String)
@@ -68,6 +69,9 @@ data class RemoteState(
     val items: List<PlaylistItem>,
     val itemIdx: Int,
     val songs: List<Song>,
+    val presentations: List<Presentation> = emptyList(),
+    /** Pillar can send pictures of slides and media files (1.2.1+) */
+    val thumbs: Boolean = false,
     val media: List<MediaFolder>,
     val bibles: List<BibleInfo>,
     val bible: Bible?,
@@ -107,6 +111,8 @@ data class RemoteState(
                 items = o.optJSONArray("items").objects { PlaylistItem(it.str("id"), it.str("title"), it.str("type")) },
                 itemIdx = o.optInt("itemIdx", -1),
                 songs = o.optJSONArray("songs").objects { Song(it.str("id"), it.str("title"), it.str("author")) },
+                presentations = o.optJSONArray("presentations").objects { Presentation(it.str("id"), it.str("title"), it.str("lib")) },
+                thumbs = o.optBoolean("thumbs"),
                 media = o.optJSONArray("media").objects { f ->
                     MediaFolder(f.str("id"), f.str("name"), f.str("mode"), f.optJSONArray("files").objects { MediaFile(it.str("id"), it.str("name"), it.str("type")) })
                 },

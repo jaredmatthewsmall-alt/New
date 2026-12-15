@@ -76,6 +76,15 @@ class RemoteClient(val server: Server) {
         }
     }
 
+    /** A picture from Pillar (slide or media thumbnail); null if there isn't one (yet). */
+    suspend fun image(pathAndQuery: String): Bitmap? = withContext(Dispatchers.IO) {
+        http.newCall(req(pathAndQuery).build()).execute().use {
+            if (it.code != 200) return@use null
+            val bytes = it.body?.bytes() ?: return@use null
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }
+    }
+
     fun events(onState: (JSONObject) -> Unit, onOpen: () -> Unit, onClosed: (Throwable?, Int?) -> Unit): EventSource {
         val listener = object : EventSourceListener() {
             override fun onOpen(eventSource: EventSource, response: Response) = onOpen()

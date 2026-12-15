@@ -1,6 +1,14 @@
 package com.pulpitshow.remote.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.pulpitshow.remote.CurItem
+import com.pulpitshow.remote.Slide
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -119,13 +127,28 @@ private fun ListRow(selected: Boolean = false, live: Boolean = false, onClick: (
 fun SlidesTab(vm: RemoteViewModel, s: RemoteState) {
     val cur = s.cur ?: return Empty("Nothing is open.\nPick something in Playlist, Bible or Songs.")
     val list = rememberLazyListState()
+    val grid = rememberLazyGridState()
     val haptic = LocalHapticFeedback.current
-    LaunchedEffect(s.liveIdx, cur.key) { if (s.liveIdx >= 0) list.animateScrollToItem(maxOf(0, s.liveIdx - 1)) }
+    val picturesPref by vm.slidePictures.collectAsState()
+    val pictures = picturesPref && s.thumbs
+    LaunchedEffect(s.liveIdx, cur.key, pictures) {
+        if (s.liveIdx >= 0) { if (pictures) grid.animateScrollToItem(s.liveIdx) else list.animateScrollToItem(maxOf(0, s.liveIdx - 1)) }
+    }
     Column {
         Header(cur.title, listOfNotNull(cur.sub.ifBlank { null }, "${s.slides.size} slide${if (s.slides.size == 1) "" else "s"}").joinToString("  ·  ")) {
+            if (s.thumbs) TextButton(onClick = { vm.setSlidePictures(!picturesPref) }) { Text(if (pictures) "☰ Text" else "▦ Pictures") }
             if (s.itemIdx < 0) TextButton(onClick = { vm.send("addToPlaylist") }) { Text("＋ Playlist") }
         }
         if (s.slides.isEmpty()) return Empty("This item has no slides.")
+        if (pictures) {
+            LazyVerticalGrid(GridCells.Adaptive(150.dp), state = grid, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(s.slides) { i, sl ->
+                    SlideCard(vm, cur, i, sl, live = i == s.liveIdx) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); vm.goSlide(i) }
+                }
+            }
+            return@Column
+        }
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
             itemsIndexed(s.slides) { i, sl ->
                 val live = i == s.liveIdx
@@ -156,6 +179,41 @@ fun SlidesTab(vm: RemoteViewModel, s: RemoteState) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** A picture from Pillar, 16:9, fetched once and kept while connected; [placeholder] shows until it arrives. */
+@Composable
+fun Thumb(vm: RemoteViewModel, key: String, path: String, modifier: Modifier = Modifier, placeholder: @Composable () -> Unit = {}) {
+    val bmp by produceState(vm.cachedThumb(key), key) { if (value == null) value = vm.thumb(key, path) }
+    Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), contentAlignment = Alignment.Center) {
+        val b = bmp
+        if (b != null) Image(b.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        else placeholder()
+    }
+}
+
+/** One slide as Pillar draws it, with its number, group colour and label underneath. */
+@Composable
+private fun SlideCard(vm: RemoteViewModel, cur: CurItem, i: Int, sl: Slide, live: Boolean, onClick: () -> Unit) {
+    val groupColor = sl.color?.let { Color(it) }
+    Column(
+        Modifier.clip(RoundedCornerShape(8.dp)).background(if (live) Color(0xFF223A72) else Panel)
+            .border(if (live) 3.dp else 1.dp, if (live) Accent else Line, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick).padding(if (live) 3.dp else 1.dp)
+    ) {
+        Thumb(vm, vm.slideThumbKey(cur, i, sl), vm.slideThumbPath(cur, i), Modifier.clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))) {
+            Text(sl.media?.let { "🖼  $it" } ?: sl.text.ifBlank { "(blank)" }, color = Color.White, fontSize = 11.sp, lineHeight = 13.sp,
+                maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp))
+        }
+        Row(Modifier.fillMaxWidth().background(groupColor ?: Color.Transparent).padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("${i + 1}", color = if (groupColor != null) Color.White else if (live) Accent else Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(sl.group ?: sl.label.ifBlank { sl.media ?: "" }, color = if (groupColor != null) Color.White else Muted, fontSize = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 6.dp))
+            if (sl.tag != null) Text(sl.tag, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0x55000000)).padding(horizontal = 4.dp))
         }
     }
 }
@@ -313,17 +371,45 @@ private fun GridButton(label: String, selected: Boolean = false, onClick: () -> 
 @Composable
 fun SongsTab(vm: RemoteViewModel, s: RemoteState) {
     val q by vm.songText.collectAsState()
-    val list = remember(q, s.songs) { s.songs.filter { q.isBlank() || it.title.contains(q, true) || it.author.contains(q, true) } }
+    var presMode by rememberSaveable { mutableStateOf(false) }
+    val showPres = presMode && s.presentations.isNotEmpty()
+    val songs = remember(q, s.songs) { s.songs.filter { q.isBlank() || it.title.contains(q, true) || it.author.contains(q, true) } }
+    val pres = remember(q, s.presentations) { s.presentations.filter { q.isBlank() || it.title.contains(q, true) || it.lib.contains(q, true) } }
     Column {
+        if (s.presentations.isNotEmpty()) Row(Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(false to "♪  Songs", true to "▭  Presentations").forEach { (mode, label) ->
+                val on = showPres == mode
+                OutlinedButton(onClick = { presMode = mode }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = if (on) Accent else Color.Transparent, contentColor = if (on) Blue else Color.White)) {
+                    Text(label, maxLines = 1)
+                }
+            }
+        }
         OutlinedTextField(
-            value = q, onValueChange = { vm.songText.value = it }, singleLine = true, placeholder = { Text("Search songs") },
+            value = q, onValueChange = { vm.songText.value = it }, singleLine = true, placeholder = { Text(if (showPres) "Search presentations" else "Search songs") },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { vm.songText.value = "" }) { Icon(Icons.Default.Clear, "Clear") } },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
         )
-        if (list.isEmpty()) return Empty(if (s.songs.isEmpty()) "No songs yet. Add songs in Pillar." else "No songs match.")
+        if (showPres) {
+            if (pres.isEmpty()) return Empty("No presentations match.")
+            LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                items(pres, key = { it.id }) { p ->
+                    ListRow(selected = s.cur?.key == "pres:${p.id}", onClick = { vm.openPres(p.id, false) }, onLongClick = { vm.openPres(p.id, true) }) {
+                        Text("▭", color = Accent, fontSize = 18.sp, modifier = Modifier.width(30.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (p.lib.isNotBlank()) Text(p.lib, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        GoButton { vm.openPres(p.id, true) }
+                    }
+                }
+            }
+            return@Column
+        }
+        if (songs.isEmpty()) return Empty(if (s.songs.isEmpty()) "No songs yet. Add songs in Pillar." else "No songs match.")
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-            items(list, key = { it.id }) { song ->
+            items(songs, key = { it.id }) { song ->
                 val isOpen = s.cur?.key == "song:${song.id}"
                 ListRow(selected = isOpen, onClick = { vm.openSong(song.id, false) }, onLongClick = { vm.openSong(song.id, true) }) {
                     Text("♪", color = Accent, fontSize = 18.sp, modifier = Modifier.width(30.dp))
@@ -351,10 +437,36 @@ fun MediaTab(vm: RemoteViewModel, s: RemoteState) {
             }
         }
         if (s.media.all { it.files.isEmpty() }) return Empty("No media yet. Add pictures and videos to folders in Pillar.")
+        if (s.thumbs) {
+            LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                s.media.filter { it.files.isNotEmpty() }.forEach { f ->
+                    item(key = "h" + f.id, span = { GridItemSpan(maxLineSpan) }) {
+                        Text("📁  ${f.name}  ·  ${if (f.mode == "background") "background" else "full screen"}", color = Muted, fontSize = 13.sp,
+                            modifier = Modifier.padding(start = 6.dp, top = 10.dp))
+                    }
+                    items(f.files, key = { f.id + "/" + it.id }) { m ->
+                        val live = s.live.mediaName == m.name
+                        Column(
+                            Modifier.clip(RoundedCornerShape(8.dp)).background(if (live) Color(0xFF223A72) else Panel)
+                                .border(if (live) 3.dp else 1.dp, if (live) Accent else Line, RoundedCornerShape(8.dp))
+                                .clickable { vm.send("media", "folder" to f.id, "file" to m.id) }.padding(if (live) 3.dp else 1.dp)
+                        ) {
+                            Thumb(vm, "media|${f.id}|${m.id}", vm.mediaThumbPath(f.id, m.id), Modifier.clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))) {
+                                Text(if (m.type == "video") "🎞" else "🖼", fontSize = 28.sp)
+                            }
+                            Text((if (m.type == "video") "▶ " else "") + m.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = if (live) Accent else Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             s.media.filter { it.files.isNotEmpty() }.forEach { f ->
                 item(key = "h" + f.id) {
-                    Text("🗀  ${f.name}  ·  ${if (f.mode == "background") "background" else "full screen"}", color = Muted, fontSize = 13.sp,
+                    Text("📁  ${f.name}  ·  ${if (f.mode == "background") "background" else "full screen"}", color = Muted, fontSize = 13.sp,
                         modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp))
                 }
                 items(f.files, key = { f.id + "/" + it.id }) { m ->
