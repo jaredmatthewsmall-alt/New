@@ -1,5 +1,8 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
+## What's new in 1.1.2
+- **New Song** now works like New Presentation: it makes an *Untitled song* with one blank slide in the default theme, with nothing to fill in first. Right-click the slide ▸ **Edit slide…** (F2) to type the words; the editor shows the slide in its theme as you type.
+
 ## What's new in 1.1.1
 - **New Presentation** makes an empty presentation straight away, ready for pictures, videos and scripture, instead of asking you to type it out.
 - **New Song** makes a song with one blank slide and opens it in the slide editor, which now shows the slide in its theme as you type.
