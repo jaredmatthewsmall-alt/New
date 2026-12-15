@@ -244,6 +244,13 @@ private:
     void editSlide(int i, bool insert);
     void writeSlides(const std::vector<Slide> &slides);
     std::vector<Slide> slideCopies() const;
+    // Change one slide in its song's/presentation's own text (works with an arrangement too).
+    // `fn` gets every slide, the one to change, and the song's arrangement; false = nothing changed.
+    bool editSourceSlides(int i, const std::function<bool(std::vector<Slide> &, int, QString &)> &fn);
+    void slidesChanged();   // after the open item's slides were rewritten
+    void setSlideGroup(int i, const QString &name);
+    void setGroupColor(const QString &label, const QColor &c);
+    void setSlideTag(int i, const QString &tag);
     struct SlideSource { QString kind; Json *obj = nullptr; const char *field = ""; };
     SlideSource slideSource();
     void mediaDropped(int section, int index, bool insert, const QString &path);

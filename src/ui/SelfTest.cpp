@@ -44,6 +44,9 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QPlainTextEdit>
+#include <QMenu>
+#include <QScreen>
+#include "SlideGrid.h"
 
 namespace {
 
@@ -568,6 +571,79 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             w->renderSlides();
             w->renderSongList();
         }
+    }
+
+    // Groups and slide labels (right-click a slide): Group ▸ changes only that slide's group, Group
+    // colour ▸ recolours that group everywhere, Slide label ▸ adds "Repeat" etc. at the caption's right
+    {
+        auto addSong = [&](const QString &lyrics, const QString &arr) {
+            const QString id = qs(uid());
+            pj::arr(w->st(), "songs").push_back({{"id", ss(id)}, {"title", "Label test"}, {"author", ""}, {"lyrics", ss(lyrics)}, {"arrangement", ss(arr)}});
+            w->openSong(id);
+            wait(150);
+            return id;
+        };
+        auto captions = [&]() {
+            QStringList out;
+            if (!w->grid_->sections().empty())
+                for (const auto &c : w->grid_->sections()[0].cards) out << c.caption + (c.tag.isEmpty() ? QString() : "|" + c.tag);
+            return out.join(", ");
+        };
+        auto songText = [&](const QString &id) { Json *x = w->findSong(id); return x ? pj::str(*x, "lyrics") : QString(); };
+        auto songArr = [&](const QString &id) { Json *x = w->findSong(id); return x ? pj::str(*x, "arrangement") : QString(); };
+        auto chk = [&](bool ok, const QString &what, const QString &got) { check(ok, what + (ok ? QString() : " -> " + got)); };
+        QStringList made;
+        made << addSong("[Verse 1]\nLine one\n\nLine two\n\nLine three\n\n[Chorus]\nLine four", "");
+        chk(captions() == "Verse 1, Verse 1, Verse 1, Chorus", "every slide shows its group", captions());
+        w->setSlideGroup(1, "Bridge");
+        chk(captions() == "Verse 1, Bridge, Verse 1, Chorus", "Group ▸ Bridge changes only that slide", captions());
+        w->setSlideTag(2, "Repeat");
+        chk(captions() == "Verse 1, Bridge, Verse 1|Repeat, Chorus" && songText(made.last()).contains("@label Repeat"),
+              "Slide label ▸ Repeat shows beside the group", captions());
+        w->setGroupColor("Bridge", QColor("#16808a"));
+        wait(300);
+        w->grab().save(QDir(dir).filePath("34b-slide-captions.png"));
+        check(!w->grid_->sections().empty() && w->grid_->sections()[0].cards[1].group == QColor("#16808a"), "Group colour ▸ recolours the group");
+        // the menu, with its Group submenu open
+        QTimer::singleShot(600, qApp, [&] {
+            if (auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+                for (QAction *a : menu->actions())
+                    if (a->menu() && a->text().contains(I18n::t("Group")) && !a->text().contains(I18n::t("Group colour"))) {
+                        menu->setActiveAction(a);
+                        a->menu()->popup(menu->mapToGlobal(menu->actionGeometry(a).topRight()));
+                        break;
+                    }
+                wait(400);
+                if (QScreen *sc = QGuiApplication::primaryScreen()) sc->grabWindow(0).save(QDir(dir).filePath("34-slide-groups-and-labels.png"));
+                if (QWidget *pp = QApplication::activePopupWidget()) pp->close();
+                if (QWidget *pp = QApplication::activePopupWidget()) pp->close();
+            }
+        });
+        w->slideMenu(0, 2, w->grid_->viewport()->mapToGlobal(w->grid_->cardRect(0, 2).center()));
+        wait(300);
+        w->setSlideTag(2, QString());
+        w->setGroupColor("Bridge", QColor());
+        chk(captions() == "Verse 1, Bridge, Verse 1, Chorus" && !songText(made.last()).contains("@label"), "a slide label can be removed", captions());
+        // with an arrangement: the group of a group's first slide changes everywhere it's sung
+        made << addSong("[Verse 1]\nLine one\n\nLine two\n\n[Chorus]\nLine four", "Verse 1, Chorus, Verse 1, Chorus");
+        w->setSlideGroup(0, "Intro");
+        chk(songArr(made.last()) == "Intro, Verse 1, Chorus, Intro, Verse 1, Chorus" && w->slides_.size() == 6 && w->slides_[0].text == "Line one" && w->slides_[3].text == "Line one",
+              "an arranged song keeps playing every slide after a group change", songArr(made.last()));
+        w->setSlideGroup(0, "Verse 1");
+        chk(songArr(made.last()) == "Verse 1, Chorus, Verse 1, Chorus" && songText(made.last()).startsWith("[Verse 1]\nLine one\n\nLine two"),
+              "and back", songArr(made.last()) + " / " + songText(made.last()).left(20));
+        // a slide in the middle of a group: an arrangement can't name both halves, so nothing changes
+        made << addSong("[Verse 1]\nLine one\n\nLine two\n\nLine three\n\n[Chorus]\nLine four", "Verse 1, Chorus, Verse 1");
+        w->setSlideGroup(1, "Bridge");
+        chk(songArr(made.last()) == "Verse 1, Chorus, Verse 1" && !songText(made.last()).contains("Bridge") && w->slides_.size() == 7,
+            "an arranged song's group isn't split where its arrangement can't follow", songArr(made.last()));
+        Json &sl = pj::arr(w->st(), "songs");
+        for (const QString &id : made)
+            for (auto k = sl.begin(); k != sl.end(); ++k) if (pj::str(*k, "id") == id) { sl.erase(k); break; }
+        w->cur_ = ControlWindow::Cur();
+        w->slides_.clear();
+        w->renderSlides();
+        w->renderSongList();
     }
 
     // ProPresenter: a ProPresenter 7 song becomes a song (groups, arrangement, CCLI), and a bundle a

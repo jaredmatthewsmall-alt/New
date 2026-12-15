@@ -16,6 +16,8 @@ struct SlidePart {
 
 struct Slide {
     QString label, text, notes;
+    QString tag;                // slide label (Repeat, Key change, …) shown on the thumbnail beside the group
+    int src = -1;               // index of the slide in its song's/presentation's own text (before the arrangement)
     QString reference;          // scripture reference or copyright line shown with the slide
     bool ownRef = false;        // reference written into the slide (@ref), kept when editing
     QString liveLabel;          // what the live label says (Bible slides)
@@ -39,7 +41,7 @@ Json mediaForPath(const QString &path, bool behindText);
 
 // Song lyrics / presentation text -> slides. A blank line starts a new slide; [Label] names a group;
 // "@media <path>" adds a picture/video; "@ref <text>" a scripture reference; "// note" a stage note;
-// "@blank" is an empty slide.
+// "@blank" is an empty slide; "@label <text>" a slide label (Repeat, Key change, …).
 std::vector<Slide> parse(const QString &text);
 // An empty slide (no words, media, label or notes): what a new song or presentation starts with
 bool isBlank(const Slide &s);
@@ -60,7 +62,8 @@ QStringList splitEvenly(const QString &text, int max);
 QString arrKey(const QString &t);
 // Labels of the groups in a song's lyrics, in order
 QStringList groupLabels(const QString &lyrics);
-// Caption colour of a group label (Verse blue, Chorus red, …); invalid if none
+// Caption colour of a group label: the colour chosen for that name (settings "groupColors"), else
+// Verse blue, Chorus red, …; invalid if none
 QColor groupColor(const QString &label);
 
 // ChordPro or plain text -> { title, author, copyright, ccli, lyrics }

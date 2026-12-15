@@ -1,6 +1,11 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
 ## What's new since 1.1.2
+- **Groups, group colours and slide labels**, as in ProPresenter. Right-click a slide:
+  - **Group ▸** puts it in Verse, Chorus, Bridge, Tag, … or a group you name.
+  - **Group colour ▸** colours that group's captions.
+  - **Slide label ▸** adds *Repeat*, *Key change*, *Softly* or your own note at the right of the slide's caption.
+  - Every slide now shows the group it's in.
 - **Import from ProPresenter** (File menu, Library ＋, or drag the files onto Pillar). Reads ProPresenter 7 `.pro` files, ProPresenter 6/5 `.pro6`/`.pro5` files and `.proBundle` bundles.
   - Brings across groups, slide words, notes, the arrangement, CCLI details, and the pictures and videos on slides.
   - Documents with only words become songs; ones with pictures or videos become presentations.

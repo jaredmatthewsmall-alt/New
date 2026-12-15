@@ -230,10 +230,28 @@ void SlideGrid::paintEvent(QPaintEvent *ev) {
             QString num = QString::number(i + 1);
             int nw = QFontMetrics(numFont).horizontalAdvance(num) + 12;
             p.drawText(cap.adjusted(6, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, num);
+            // the slide label (Repeat, Key change, …) at the right, like ProPresenter's
+            int tagW = 0;
+            if (!c.tag.isEmpty()) {
+                QFont tf = capFont;
+                tf.setBold(true);
+                const QFontMetrics tm(tf);
+                const int maxW = std::max(30, (cap.width() - nw) / 2);
+                const QString tx = tm.elidedText(c.tag, Qt::ElideRight, maxW - 12);
+                tagW = tm.horizontalAdvance(tx) + 12;
+                const QRect tr2(cap.right() - 5 - tagW, cap.top() + 3, tagW, cap.height() - 6);
+                p.setPen(Qt::NoPen);
+                p.setBrush(c.group.isValid() ? QColor(0, 0, 0, 95) : QColor("#3a4049"));
+                p.drawRoundedRect(tr2, 4, 4);
+                p.setFont(tf);
+                p.setPen(QColor("#fdc906"));
+                p.drawText(tr2, Qt::AlignCenter, tx);
+                tagW += 8;
+            }
             p.setFont(capFont);
             p.setPen(Qt::white);
-            p.drawText(cap.adjusted(nw, 0, -6, 0), Qt::AlignVCenter | Qt::AlignLeft,
-                       QFontMetrics(capFont).elidedText(c.caption, Qt::ElideRight, cap.width() - nw - 8));
+            p.drawText(cap.adjusted(nw, 0, -6 - tagW, 0), Qt::AlignVCenter | Qt::AlignLeft,
+                       QFontMetrics(capFont).elidedText(c.caption, Qt::ElideRight, cap.width() - nw - 8 - tagW));
             // badges
             int bx = tr.right() - 4;
             auto badge = [&](const QString &g, const QColor &bgc) {

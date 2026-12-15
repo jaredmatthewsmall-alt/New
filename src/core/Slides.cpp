@@ -55,6 +55,8 @@ std::vector<Slide> parse(const QString &textIn) {
     static const QRegularExpression refLine(R"(^\s*@ref\s+\S)", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression refPrefix(R"(^\s*@ref\s+)", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression blankLine1(R"(^\s*@blank\s*$)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression tagLine(R"(^\s*@label\s+\S)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression tagPrefix(R"(^\s*@label\s+)", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression noteLine(R"(^\s*//)");
     static const QRegularExpression notePrefix(R"(^\s*//\s?)");
 
@@ -79,6 +81,9 @@ std::vector<Slide> parse(const QString &textIn) {
             if (mediaLine.match(lines[i]).hasMatch()) { mpath = lines.takeAt(i).remove(mediaPrefix).trimmed(); break; }
         for (int i = 0; i < lines.size(); ++i)
             if (refLine.match(lines[i]).hasMatch()) { sref = lines.takeAt(i).remove(refPrefix).trimmed(); break; }
+        QString tag;
+        for (int i = 0; i < lines.size(); ++i)
+            if (tagLine.match(lines[i]).hasMatch()) { tag = lines.takeAt(i).remove(tagPrefix).trimmed(); break; }
         QStringList notes, shown;
         bool blank = false;   // "@blank": an empty slide (a new song or presentation starts with one)
         for (QString l : lines) {
@@ -86,10 +91,12 @@ std::vector<Slide> parse(const QString &textIn) {
             else if (noteLine.match(l).hasMatch()) notes << l.remove(notePrefix);
             else shown << l;
         }
-        if (shown.isEmpty() && notes.isEmpty() && mpath.isEmpty() && !blank) { carry = label; continue; }
+        if (shown.isEmpty() && notes.isEmpty() && mpath.isEmpty() && tag.isEmpty() && !blank) { carry = label; continue; }
         carry.clear();
         Slide sl;
+        sl.src = int(slides.size());
         sl.label = label;
+        sl.tag = tag;
         sl.text = shown.join('\n');
         sl.notes = notes.join('\n');
         if (!mpath.isEmpty()) sl.media = mediaForPath(mpath, !sl.text.isEmpty());
@@ -99,13 +106,14 @@ std::vector<Slide> parse(const QString &textIn) {
     return slides;
 }
 
-bool isBlank(const Slide &s) { return s.text.isEmpty() && !s.hasMedia() && s.notes.isEmpty() && s.label.isEmpty() && s.reference.isEmpty(); }
+bool isBlank(const Slide &s) { return s.text.isEmpty() && !s.hasMedia() && s.notes.isEmpty() && s.label.isEmpty() && s.tag.isEmpty() && s.reference.isEmpty(); }
 
 QString toText(const std::vector<Slide> &slides) {
     QStringList out;
     for (const Slide &s : slides) {
         QStringList lines;
         if (!s.label.isEmpty()) lines << "[" + s.label + "]";
+        if (!s.tag.isEmpty()) lines << "@label " + s.tag;
         if (s.hasMedia() && pj::at(s.media, "inSlide") != Json(false)) lines << "@media " + pj::str(s.media, "path");
         if (s.ownRef && !s.reference.isEmpty()) lines << "@ref " + s.reference;
         if (!s.text.isEmpty()) lines << s.text;
@@ -310,6 +318,11 @@ std::vector<Slide> forItem(const Json &it, const BibleLookup &bibles) {
 }
 
 QColor groupColor(const QString &label) {
+    const Json &chosen = pj::at(S(), "groupColors");   // colours picked in Pillar (right-click ▸ Group colour)
+    if (chosen.is_object() && !label.trimmed().isEmpty()) {
+        const QColor c(pj::str(chosen, ss(label.trimmed().toLower()).c_str()));
+        if (c.isValid()) return c;
+    }
     static const std::vector<std::pair<QRegularExpression, QColor>> colors = {
         {QRegularExpression(QString::fromUtf8("pre-?chorus|프리코러스|プレコーラス"), QRegularExpression::CaseInsensitiveOption), QColor("#c0661c")},
         {QRegularExpression(QString::fromUtf8("chorus|후렴|コーラス|サビ"), QRegularExpression::CaseInsensitiveOption), QColor("#b3302a")},

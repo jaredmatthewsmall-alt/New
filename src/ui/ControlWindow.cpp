@@ -23,6 +23,10 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QCheckBox>
+#include <QColorDialog>
+#include <QHash>
+#include <QInputDialog>
+#include <QRegularExpression>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDrag>
@@ -1069,9 +1073,10 @@ GridSection ControlWindow::sectionFor(const Json &it, const std::vector<Slide> &
     sec.count = t(QString("%1 slide%2").arg(slides.size()).arg(slides.size() == 1 ? "" : "s"));
     (void)k;
     QColor gc;
+    QString group;   // like ProPresenter, every slide shows the group it's in
     for (int i = 0; i < int(slides.size()); ++i) {
         const Slide &sl = slides[i];
-        if (!sl.label.isEmpty()) gc = Slides::groupColor(sl.label);
+        if (!sl.label.isEmpty()) { gc = Slides::groupColor(sl.label); group = sl.label; }
         GridCard c;
         Json act = slideAction(it, i);
         if (!sl.hasMedia() || !sl.text.isEmpty()) {
@@ -1080,7 +1085,8 @@ GridSection ControlWindow::sectionFor(const Json &it, const std::vector<Slide> &
         }
         if (sl.hasMedia()) c.media = sl.media;
         else if (pj::at(act, "media").is_object()) c.media = pj::at(act, "media");
-        c.caption = !sl.label.isEmpty() ? sl.label : sl.hasMedia() ? pj::str(sl.media, "name") : QString();
+        c.caption = !group.isEmpty() ? group : sl.hasMedia() ? pj::str(sl.media, "name") : QString();
+        c.tag = sl.tag;
         c.group = gc;
         c.note = !sl.notes.isEmpty();
         c.bgMark = pj::at(act, "media").is_object();
@@ -1401,6 +1407,7 @@ std::vector<Slide> ControlWindow::slideCopies() const {
         c.label = s.label;
         c.text = s.text;
         c.notes = s.notes;
+        c.tag = s.tag;
         c.media = s.media;
         if (s.ownRef) { c.reference = s.reference; c.ownRef = true; }
         out.push_back(c);
@@ -1416,6 +1423,10 @@ void ControlWindow::writeSlides(const std::vector<Slide> &slides) {
         return;
     }
     (*src.obj)[src.field] = ss(Slides::toText(slides));
+    slidesChanged();
+}
+
+void ControlWindow::slidesChanged() {
     saveSoon();
     const bool liveHere = !liveKey_.isEmpty() && cur_.on && liveKey_ == cur_.key;
     const int idx = liveHere ? liveIdx_ : -1;
@@ -1423,6 +1434,114 @@ void ControlWindow::writeSlides(const std::vector<Slide> &slides) {
     renderItems();
     if (drawer_ == "songs") renderSongList();
     if (liveHere && idx >= 0 && idx < int(slides_.size())) goLive(idx);
+}
+
+bool ControlWindow::editSourceSlides(int i, const std::function<bool(std::vector<Slide> &, int, QString &)> &fn) {
+    SlideSource src = slideSource();
+    if (!src.obj || i < 0 || i >= int(slides_.size()) || slides_[i].src < 0) return false;
+    std::vector<Slide> all = Slides::parse(pj::str(*src.obj, src.field));
+    const int at = slides_[i].src;
+    if (at >= int(all.size())) return false;
+    QString arr = src.kind == "song" ? pj::str(*src.obj, "arrangement") : QString();
+    const QString arrBefore = arr;
+    if (!fn(all, at, arr)) return false;
+    (*src.obj)[src.field] = ss(Slides::toText(all));
+    if (arr != arrBefore) (*src.obj)["arrangement"] = ss(arr);
+    slidesChanged();
+    return true;
+}
+
+namespace {
+// The groups of a song's slides: where each starts, and its name ("" for unnamed slides at the top)
+struct GroupAt { int start, end; QString label; };
+std::vector<GroupAt> groupsOf(const std::vector<Slide> &all) {
+    std::vector<GroupAt> g;
+    for (int k = 0; k < int(all.size()); ++k)
+        if (k == 0 || !all[k].label.isEmpty()) {
+            if (!g.empty()) g.back().end = k;
+            g.push_back({k, int(all.size()), all[k].label});
+        }
+    return g;
+}
+// The group an arrangement token plays (as Slides::forSong finds it), or -1
+int tokenGroup(const QString &tok, const std::vector<GroupAt> &g) {
+    for (int k = 0; k < int(g.size()); ++k) if (!g[k].label.isEmpty() && Slides::arrKey(g[k].label) == Slides::arrKey(tok)) return k;
+    for (int k = 0; k < int(g.size()); ++k) if (!g[k].label.isEmpty() && Slides::arrKey(g[k].label).startsWith(Slides::arrKey(tok))) return k;
+    return -1;
+}
+}  // namespace
+
+void ControlWindow::setSlideGroup(int i, const QString &nameIn) {
+    const QString name = QString(nameIn).remove('[').remove(']').trimmed();
+    bool refused = false;
+    editSourceSlides(i, [&](std::vector<Slide> &all, int s, QString &arr) {
+        const std::vector<GroupAt> before = groupsOf(all);
+        int gi = 0;
+        while (gi + 1 < int(before.size()) && before[gi + 1].start <= s) ++gi;
+        const GroupAt cur = before[gi];
+        if (cur.label == name && cur.start == s) return false;
+        // only this slide changes group (as in ProPresenter): the slide after it stays in the old group
+        all[s].label = name;
+        if (s + 1 < cur.end && !cur.label.isEmpty() && all[s + 1].label.isEmpty()) all[s + 1].label = cur.label;
+        if (s == cur.start && cur.label.isEmpty() && s + 1 < cur.end) all[s + 1].label.clear();
+        // a group next to one of the same name joins it
+        auto labelBefore = [&](int k) {
+            for (int j = k - 1; j >= 0; --j) if (!all[j].label.isEmpty() || j == 0) return all[j].label;
+            return QString();
+        };
+        for (int k : {s, s + 1, s + 2})
+            if (k > 0 && k < int(all.size()) && !all[k].label.isEmpty() && all[k].label == labelBefore(k)) all[k].label.clear();
+        if (arr.trimmed().isEmpty()) return true;
+        // The arrangement: each group it played now plays the groups that hold its slides
+        const std::vector<GroupAt> after = groupsOf(all);
+        static const QRegularExpression ws(R"(\s+)");
+        const QStringList toks = arr.contains(',') ? arr.split(',') : arr.split(ws);
+        struct Played { int now, was; QString raw; };
+        std::vector<Played> out;
+        for (QString tok : toks) {
+            tok = tok.trimmed();
+            if (tok.isEmpty()) continue;
+            const int was = tokenGroup(tok, before);
+            if (was < 0) { out.push_back({-1, -1, tok}); continue; }
+            for (int n = 0; n < int(after.size()); ++n) {
+                if (after[n].end <= before[was].start || after[n].start >= before[was].end) continue;
+                // two groups that became one: sung once where they were sung one after the other
+                if (!out.empty() && out.back().now == n && out.back().was != was) continue;
+                out.push_back({n, was, QString()});
+            }
+        }
+        QStringList result;
+        QHash<QString, int> used;
+        for (const Played &p : out) {
+            if (p.now < 0) { result << p.raw; continue; }
+            const QString &l = after[p.now].label;
+            const QString key = Slides::arrKey(l);
+            if (l.isEmpty() || (used.contains(key) && used[key] != p.now)) { refused = true; return false; }   // can't be written as names
+            used.insert(key, p.now);
+            result << l;
+        }
+        arr = result.join(", ");
+        return true;
+    });
+    if (refused) toast("This song has an arrangement. Change the group of the first or last slide of a group, or use Reflow (edit whole song).");
+}
+
+void ControlWindow::setGroupColor(const QString &label, const QColor &c) {
+    Json &colors = pj::obj(S(), "groupColors");
+    const std::string key = ss(label.trimmed().toLower());
+    if (c.isValid()) colors[key] = ss(c.name());
+    else colors.erase(key);
+    saveSoon();
+    renderSlides();
+}
+
+void ControlWindow::setSlideTag(int i, const QString &tagIn) {
+    const QString tag = tagIn.simplified();
+    editSourceSlides(i, [&](std::vector<Slide> &all, int s, QString &) {
+        if (all[s].tag == tag) return false;
+        all[s].tag = tag;
+        return true;
+    });
 }
 
 void ControlWindow::slideMenu(int section, int i, const QPoint &pos) {
@@ -1440,6 +1559,75 @@ void ControlWindow::slideMenu(int section, int i, const QPoint &pos) {
     add("show", QString::fromUtf8("▶"), "Show", "Click");
     if (src.obj) {
         add("edit", QString::fromUtf8("✎"), "Edit slide…", "F2");
+        if (sl.src >= 0) {
+            // Group (Verse, Chorus, …), its colour, and a slide label (Repeat, …), as in ProPresenter
+            QString group;
+            for (int k = i; k >= 0 && group.isEmpty(); --k) group = slides_[k].label;
+            auto sub = [&](const QString &icon, const QString &title) { return m.addMenu(icon + "  " + Style::amp(t(title))); };
+            QMenu *gm = sub(QString::fromUtf8("▤"), "Group");
+            QStringList groups = {"Verse 1", "Verse 2", "Verse 3", "Verse 4", "Pre-Chorus", "Chorus", "Chorus 2", "Bridge", "Tag",
+                                  "Intro", "Outro", "Ending", "Interlude", "Instrumental"};
+            QStringList mine;   // other groups in this song, and ones made before
+            for (const Slide &x : slides_) if (!x.label.isEmpty() && !groups.contains(x.label)) mine << x.label;
+            for (const auto &g : pj::at(S(), "customGroups")) if (g.is_string() && !groups.contains(qs(g))) mine << qs(g);
+            mine.removeDuplicates();
+            auto groupAction = [&](QMenu *menu, const QString &g) {
+                QAction *a = menu->addAction(Style::amp(g));
+                a->setData("grp:" + g);
+                a->setCheckable(true);
+                a->setChecked(g == group);
+                if (g == group) {   // the colour square hides the check mark: the current group is bold
+                    QFont f = a->font();
+                    f.setBold(true);
+                    a->setFont(f);
+                }
+                const QColor c = Slides::groupColor(g);
+                if (c.isValid()) {
+                    QPixmap px(12, 12);
+                    px.fill(c);
+                    a->setIcon(QIcon(px));
+                }
+            };
+            for (const QString &g : groups) groupAction(gm, g);
+            if (!mine.isEmpty()) {
+                gm->addSeparator();
+                for (const QString &g : mine) groupAction(gm, g);
+            }
+            gm->addSeparator();
+            gm->addAction(Style::amp(t("New group…")))->setData("grpnew");
+            if (!group.isEmpty()) gm->addAction(Style::amp(t("No group")))->setData("grpnone");
+            if (!group.isEmpty()) {
+                QMenu *cm = sub(QString::fromUtf8("●"), "Group colour");
+                const std::vector<std::pair<const char *, const char *>> palette = {
+                    {"Red", "#c0392b"}, {"Orange", "#d35400"}, {"Yellow", "#c9a100"}, {"Green", "#27884a"}, {"Teal", "#16808a"},
+                    {"Blue", "#2a5cb4"}, {"Purple", "#7440b0"}, {"Pink", "#b8407a"}, {"Brown", "#7a5230"}, {"Grey", "#5f6670"}};
+                const QColor now = Slides::groupColor(group);
+                for (const auto &[nm, hex] : palette) {
+                    QPixmap px(14, 14);
+                    px.fill(QColor(hex));
+                    QAction *a = cm->addAction(QIcon(px), t(nm));
+                    a->setData(QString("col:") + hex);
+                    a->setCheckable(true);
+                    a->setChecked(now == QColor(hex));
+                }
+                cm->addSeparator();
+                cm->addAction(Style::amp(t("Other colour…")))->setData("colpick");
+                cm->addAction(Style::amp(t("Default colour")))->setData("coldefault");
+            }
+            QMenu *lm = sub(QString::fromUtf8("🏷"), "Slide label");
+            QStringList tags;
+            for (const char *x : {"Repeat", "Repeat ×2", "Key change", "Softly", "Build", "All in", "Instrumental", "Hold", "Last time"}) tags << t(x);
+            for (const auto &g : pj::at(S(), "slideLabels")) if (g.is_string() && !tags.contains(qs(g))) tags << qs(g);
+            for (const QString &x : tags) {
+                QAction *a = lm->addAction(Style::amp(x));
+                a->setData("tag:" + x);
+                a->setCheckable(true);
+                a->setChecked(x == sl.tag);
+            }
+            lm->addSeparator();
+            lm->addAction(Style::amp(t("New label…")))->setData("tagnew");
+            if (!sl.tag.isEmpty()) lm->addAction(Style::amp(t("Remove label")))->setData("tagnone");
+        }
         add("insert", QString::fromUtf8("＋"), "Insert slide after");
         const QString type = pj::str(*it, "type");
         if (type == "pres" || type == "text") add("scripture", QString::fromUtf8("📖"), "Insert scripture after…");
@@ -1467,6 +1655,42 @@ void ControlWindow::slideMenu(int section, int i, const QPoint &pos) {
     grid_->setContextCard(-1, -1);
     if (chosen && chosen->data().isValid()) {
         const QString a = chosen->data().toString();
+        auto remember = [this](const char *list, const QString &v) {
+            Json &l = pj::arr(S(), list);
+            for (auto k = l.begin(); k != l.end(); ++k) if (qs(*k) == v) { l.erase(k); break; }
+            l.insert(l.begin(), ss(v));
+            while (l.size() > 12) l.erase(l.end() - 1);
+            saveSoon();
+        };
+        if (a.startsWith("grp:")) return setSlideGroup(i, a.mid(4));
+        if (a == "grpnone") return setSlideGroup(i, QString());
+        if (a == "grpnew") {
+            bool ok = false;
+            const QString g = QInputDialog::getText(this, t("New group"), t("Group name (for example Verse 5, Vamp, Spontaneous)"), QLineEdit::Normal, QString(), &ok)
+                                  .remove('[').remove(']').simplified();
+            if (!ok || g.isEmpty()) return;
+            remember("customGroups", g);
+            return setSlideGroup(i, g);
+        }
+        if (a.startsWith("col:") || a == "colpick" || a == "coldefault") {
+            QString group;
+            for (int k = std::min(i, int(slides_.size()) - 1); k >= 0 && group.isEmpty(); --k) group = slides_[k].label;
+            if (group.isEmpty()) return;
+            if (a == "coldefault") return setGroupColor(group, QColor());
+            QColor c = a.startsWith("col:") ? QColor(a.mid(4)) : QColorDialog::getColor(Slides::groupColor(group), this, t("Group colour"));
+            if (c.isValid()) setGroupColor(group, c);
+            return;
+        }
+        if (a.startsWith("tag:")) return setSlideTag(i, a.mid(4));
+        if (a == "tagnone") return setSlideTag(i, QString());
+        if (a == "tagnew") {
+            bool ok = false;
+            const QString x = QInputDialog::getText(this, t("Slide label"), t("Label shown on the slide (for example Repeat, Key change, Women only)"), QLineEdit::Normal,
+                                                    slides_[i].tag, &ok).simplified();
+            if (!ok) return;
+            if (!x.isEmpty()) remember("slideLabels", x);
+            return setSlideTag(i, x);
+        }
         if (a == "clear") {
             Json *s = themeSource(*curItem());
             if (!s) return;
@@ -1568,6 +1792,7 @@ void ControlWindow::editSlide(int i, bool insert) {
     v.text = r.text;
     v.notes = r.notes;
     if (!insert && i < int(slides.size())) {
+        v.tag = slides[i].tag;
         v.media = slides[i].media;
         v.reference = slides[i].reference;
         v.ownRef = slides[i].ownRef;

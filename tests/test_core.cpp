@@ -80,6 +80,25 @@ int main(int argc, char **argv) {
     check(th["box"]["fill"]["on"] == true && th["box"]["fill"]["color"] == "#000000" && th["text"]["size"] == 110, "theme merge");
 
 
+
+    {   // slide labels (ProPresenter's): "@label Repeat" is kept with the slide, not shown as words
+        auto ls = Slides::parse("[Chorus]\n@label Repeat\nC line\n\n@label Key change\n@blank");
+        check(ls.size() == 2 && ls[0].tag == "Repeat" && ls[0].text == "C line" && ls[1].tag == "Key change" && ls[1].text.isEmpty(), "slide labels parse");
+        auto back = Slides::parse(Slides::toText(ls));
+        check(back.size() == 2 && back[0].tag == "Repeat" && back[0].label == "Chorus" && back[1].tag == "Key change" && back[0].src == 0 && back[1].src == 1,
+              "slide labels survive saving", Slides::toText(ls));
+        // a colour picked for a group name wins over the built-in one
+        const QColor before = Slides::groupColor("Chorus");
+        pj::obj(S(), "groupColors")["chorus"] = "#00ff00";
+        check(Slides::groupColor("Chorus") == QColor("#00ff00") && Slides::groupColor("Verse 1") == QColor("#2a5cb4"), "chosen group colour");
+        S()["groupColors"].erase("chorus");
+        check(Slides::groupColor("Chorus") == before, "group colour back to the default");
+        // the arrangement keeps each slide's place in the song's own text
+        Json arrSong = {{"lyrics", "[Verse 1]\nv1\n\n[Chorus]\nc"}, {"arrangement", "C, V1, C"}};
+        QStringList srcs;
+        for (const Slide &x : Slides::forSong(arrSong)) srcs << QString::number(x.src);
+        check(srcs.join(",") == "1,0,1", "arranged slides know their place in the lyrics", srcs.join(","));
+    }
     {   // ProPresenter documents (tests/data/propresenter: made for these checks)
         const QString dir = QStringLiteral(PILLAR_TEST_DATA) + "/propresenter";
         QTemporaryDir tmp;

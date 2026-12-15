@@ -14,6 +14,7 @@ struct GridCard {
     Json payload;          // what the slide shows (text, parts, theme, …); null for a media-only slide
     Json media;            // picture/video on the slide or as its background (or null)
     QString caption;
+    QString tag;           // slide label (Repeat, …), at the right of the caption
     QColor group;          // group colour (Verse, Chorus, …) or invalid
     bool note = false, bgMark = false, clearMark = false, disabled = false;
     QString bgTip, clearTip;

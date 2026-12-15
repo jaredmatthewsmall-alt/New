@@ -133,6 +133,11 @@ The control window is laid out like ProPresenter:
 21h. **Songs:** *Arrangement* in the song editor sets the order groups are sung (e.g. `V1, C, V2, C, B, C`; short forms V/C/B/PC/T/I/O). *Copyright* and *CCLI Song #* add a copyright line (Settings ▸ Song copyright line: first, last, every slide or none; plus your CCLI License #). **⤓ Import** in the Songs tab (or Library ＋) brings in ChordPro (.cho/.chordpro) or text files; chords are removed and sections kept. ProPresenter files are imported too (see *Importing from ProPresenter*).
 21i. **Bible:** Enter opens and highlights a reference without showing it; click a verse slide to go live. *Split long verses* spreads long verses over more slides, breaking at a full stop or comma.
 21j. **Slides:** right-click ▸ *Disable slide* so Next/Previous skip it. Type a slide number to jump to it.
+21k. **Groups and slide labels** (right-click a song's or presentation's slide, as in ProPresenter):
+    - **Group ▸** puts that one slide in Verse 1–4, Pre-Chorus, Chorus, Bridge, Tag, Intro, Outro, Ending, Interlude, Instrumental, or a group you name (*New group…*, remembered for next time). *No group* joins it to the group before. In a song with an arrangement, the arrangement follows the change; a slide in the middle of a group can't be moved on its own there (use Reflow).
+    - **Group colour ▸** picks the colour of that group's caption, from a palette or any colour. It applies to the group's name in every song; *Default colour* goes back to Pillar's (Verse blue, Chorus red, …).
+    - **Slide label ▸** adds a note such as *Repeat*, *Repeat ×2*, *Key change*, *Softly* or *Build* (or your own) at the right of the slide's caption, beside its group. It's saved in the song as an `@label Repeat` line and isn't shown on the screens.
+    - Every slide's caption shows the group it's in.
 21e. **Preview screen:** click **Audience ▾** under the Live preview to switch it between what the audience sees and what the stage display shows.
 22. **Media bin size:** use the Size slider at the right of the media bin's bar.
 23. **Pillar Remote (phone app):** click **Remote** in the toolbar and tick **Allow phones to control Pillar**. In the PillarRemote app tap **Find** (or type the address shown) and enter the PIN.
