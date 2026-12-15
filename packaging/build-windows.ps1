@@ -17,6 +17,10 @@ param(
     # and FFmpeg development files (include\ and lib\, the same major versions as Qt's FFmpeg) for video
     [string]$OpenVINODir = "",
     [string]$FFmpegDir = "",
+    # ONNX Runtime for DirectML (NVIDIA, AMD and Intel graphics): a folder with onnxruntime.dll,
+    # onnxruntime_providers_shared.dll and DirectML.dll (from the NuGet packages
+    # Microsoft.ML.OnnxRuntime.DirectML and Microsoft.AI.DirectML), and their licence files (*.txt)
+    [string]$OnnxRuntimeDir = "",
     [switch]$RequireAI
 )
 $ErrorActionPreference = "Stop"
@@ -70,6 +74,49 @@ if ($OpenVINODir) {
     New-Item -ItemType Directory -Force $ovLic | Out-Null
     if ($ovInfo) { Copy-Item -Recurse -Force (Join-Path $ovInfo.FullName "licenses\*") $ovLic }
     Write-Host "OpenVINO: $((Get-ChildItem $dist -Filter 'openvino*.dll').Count) libraries copied"
+}
+
+if ($OnnxRuntimeDir) {
+    foreach ($f in @("onnxruntime.dll", "onnxruntime_providers_shared.dll", "DirectML.dll")) {
+        $src = Join-Path $OnnxRuntimeDir $f
+        if (-not (Test-Path $src)) { throw "$f not found in $OnnxRuntimeDir" }
+        Copy-Item $src $dist
+    }
+    Get-ChildItem $OnnxRuntimeDir -Filter "*.txt" | Copy-Item -Destination "$dist\licenses"
+    Write-Host "ONNX Runtime + DirectML copied"
+}
+
+# Every DLL that Pillar.exe and the libraries next to it need must be there (or part of Windows), and
+# every function Pillar.exe takes from them must be exported: otherwise Windows stops at start-up with
+# "not found". Pillar links FFmpeg's import libraries but runs on Qt's FFmpeg DLLs, so check those too.
+$dumpbin = Get-Command dumpbin -ErrorAction SilentlyContinue
+if ($dumpbin) {
+    $sys = "$env:SystemRoot\System32"
+    $problems = @()
+    foreach ($pe in Get-ChildItem $dist -File | Where-Object { $_.Extension -in ".exe", ".dll" }) {
+        $deps = & dumpbin /nologo /dependents $pe.FullName | Where-Object { $_ -match '^\s+(\S+\.dll)\s*$' } | ForEach-Object { $Matches[1] }
+        foreach ($dep in $deps) {
+            if ($dep -like "api-ms-win-*" -or $dep -like "ext-ms-*") { continue }
+            if (-not (Test-Path (Join-Path $dist $dep)) -and -not (Test-Path (Join-Path $sys $dep))) { $problems += "$($pe.Name) needs $dep, which is missing" }
+        }
+    }
+    $imports = @{}
+    $cur = $null
+    foreach ($line in & dumpbin /nologo /imports "$dist\Pillar.exe") {
+        if ($line -match '^\s{4}(\S+\.dll)\s*$') { $cur = $Matches[1]; $imports[$cur] = @(); continue }
+        if ($cur -and $line -match '^\s+[0-9A-Fa-f]+\s+([A-Za-z_][A-Za-z0-9_@?$]*)\s*$') { $imports[$cur] += $Matches[1] }
+    }
+    foreach ($dll in $imports.Keys | Where-Object { $_ -match '^(av|sw|openvino)' }) {
+        $path = Join-Path $dist $dll
+        if (-not (Test-Path $path)) { continue }
+        $exports = @{}
+        foreach ($line in & dumpbin /nologo /exports $path) {
+            if ($line -match '^\s+\d+\s+[0-9A-Fa-f]+\s+(?:[0-9A-Fa-f]{8}\s+)?(\S+)') { $exports[$Matches[1]] = $true }
+        }
+        foreach ($fn in $imports[$dll]) { if (-not $exports[$fn]) { $problems += "Pillar.exe uses $fn from $dll, which doesn't export it" } }
+    }
+    if ($problems) { $problems | ForEach-Object { Write-Host "  $_" }; throw "Pillar.exe would not start: missing libraries or functions (above)" }
+    Write-Host "Libraries: every DLL and function Pillar.exe needs is there"
 }
 
 # Record the FFmpeg libraries that ship (licences\ffmpeg-build.txt) and make sure they are the LGPL

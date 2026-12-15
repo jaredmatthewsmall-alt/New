@@ -507,7 +507,7 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             QStringList names;
             for (const auto &x : devs) names << x.id + " (" + x.label + ")";
             report << "INFO  upscaling devices: " << names.join(", ") << "\n";
-            check(!devs.isEmpty(), "OpenVINO finds something to run the model on");
+            check(!devs.isEmpty(), "an AI engine finds something to run the model on");
             Upscaler up;
             QString err;
             const QString want = qEnvironmentVariable("PILLAR_SELFTEST_UPSCALE_DEVICE", "AUTO");
@@ -567,6 +567,28 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             check(colStep(896) < around * 1.6 + 1.0, QString("no seam between tiles (step %1 at the joint, %2 around it)").arg(colStep(896), 0, 'f', 2).arg(around, 0, 'f', 2));
             big.save(QDir(dir).filePath("28-upscaled-x4.png"));
             src.save(QDir(dir).filePath("28-upscale-source.png"));
+            // ONNX Runtime gives the same picture: DirectML (on the software adapter when there's no
+            // graphics card, as on a build server), and on the processor with the float model and the
+            // AMD NPU's INT8 model
+            for (const auto &x : Upscale::devices(true)) {
+                const bool dml = x.id.startsWith("DML:");
+                if (!(x.id.startsWith("ORTCPU") || (dml && (x.label.contains("Basic Render") || x.label.contains("Microsoft"))))) continue;
+                Upscaler o;
+                QString oerr;
+                tm.restart();
+                if (!o.open(x.id, &oerr)) {
+                    check(false, "ONNX Runtime on " + x.id + " (" + x.label + ") opens: " + oerr);
+                    continue;
+                }
+                const QImage ob = o.upscale4(src);
+                const qint64 oms = tm.elapsed();
+                const bool npuModel = x.id.endsWith("-NPU");
+                const double diff = ob.size() == big.size() ? meanDiff(ob, big) : 999;
+                check(diff < (npuModel ? 4.0 : 1.0),
+                      QString("ONNX Runtime on %1 (%2) matches OpenVINO's picture (difference %3 of 255, %4 ms%5)")
+                          .arg(dml ? "DirectML " + x.id : x.id, x.label).arg(diff, 0, 'f', 2).arg(oms).arg(npuModel ? ", INT8 NPU model" : ""));
+                if (npuModel) ob.save(QDir(dir).filePath("28-upscaled-x4-npu-model.png"));
+            }
 
             // the media bin: right-click ▸ Upscale with AI, in the background, then used in place of the original
             UpscaleJobs *jobs = w->upscaler();

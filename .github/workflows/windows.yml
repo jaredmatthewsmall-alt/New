@@ -51,6 +51,26 @@ jobs:
           if ($h -ne "9F28727E8B472A04C1D2E520AAA425DCA82721B995139B35710091130EA6E699") { throw "FFmpeg download checksum mismatch: $h" }
           Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\ffmpeg-dev"
           "FFMPEG_DEV=$env:RUNNER_TEMP\ffmpeg-dev\ffmpeg-7.1.1-full_build-shared" >> $env:GITHUB_ENV
+          # ONNX Runtime with DirectML (NVIDIA, AMD and Intel graphics), from NuGet
+          $ort = "$env:RUNNER_TEMP\onnxruntime"
+          New-Item -ItemType Directory -Force $ort | Out-Null
+          foreach ($pkg in @(
+              @{ id = "microsoft.ml.onnxruntime.directml"; v = "1.24.4"; sha = "57E9F11B73437BEF7A309496135D4C1F96B1A8E9DDBA60013FA27BFC1D788681" },
+              @{ id = "microsoft.ai.directml"; v = "1.15.4"; sha = "4E7CB7DDCE8CF837A7A75DC029209B520CA0101470FCDF275C1F49736A3615B9" })) {
+            $f = "$env:RUNNER_TEMP\$($pkg.id).zip"
+            Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/$($pkg.id)/$($pkg.v)/$($pkg.id).$($pkg.v).nupkg" -OutFile $f
+            $h = (Get-FileHash $f -Algorithm SHA256).Hash
+            if ($h -ne $pkg.sha) { throw "$($pkg.id) checksum mismatch: $h" }
+            Expand-Archive $f -DestinationPath "$env:RUNNER_TEMP\$($pkg.id)"
+          }
+          $o = "$env:RUNNER_TEMP\microsoft.ml.onnxruntime.directml"
+          $d = "$env:RUNNER_TEMP\microsoft.ai.directml"
+          Copy-Item "$o\runtimes\win-x64\native\onnxruntime.dll", "$o\runtimes\win-x64\native\onnxruntime_providers_shared.dll", "$d\bin\x64-win\DirectML.dll" $ort
+          Copy-Item "$o\LICENSE" "$ort\ONNX-Runtime-LICENSE.txt"
+          Copy-Item "$o\ThirdPartyNotices.txt" "$ort\ONNX-Runtime-ThirdPartyNotices.txt"
+          Copy-Item "$d\LICENSE.txt" "$ort\DirectML-LICENSE.txt"
+          Copy-Item "$d\ThirdPartyNotices.txt" "$ort\DirectML-ThirdPartyNotices.txt"
+          "ONNXRUNTIME_DIR=$ort" >> $env:GITHUB_ENV
 
       - name: Version
         shell: pwsh
@@ -70,7 +90,7 @@ jobs:
         run: |
           $env:PATH = "${env:ProgramFiles(x86)}\NSIS;$env:PATH"
           ./packaging/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -RequireGpu -RequireDeckLink -Version $env:PILLAR_VERSION `
-            -OpenVINODir $env:OPENVINO_CMAKE -FFmpegDir $env:FFMPEG_DEV -RequireAI
+            -OpenVINODir $env:OPENVINO_CMAKE -FFmpegDir $env:FFMPEG_DEV -OnnxRuntimeDir $env:ONNXRUNTIME_DIR -RequireAI
 
       # The whole program, scripted: songs, Bible, projector window, media, editors, phone remote,
       # and the Direct3D 11 drawing compared with the CPU drawing (the runner has no graphics card,
@@ -80,13 +100,22 @@ jobs:
         run: |
           $env:PILLAR_DATA_DIR = "$env:RUNNER_TEMP\pillar-data"
           $env:PILLAR_SELFTEST_DIR = "$env:GITHUB_WORKSPACE\selftest"
+          # No "DLL not found" box: if a library is missing, Pillar ends at once with an error code instead
+          Add-Type -Namespace W -Name E -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint m);'
+          [void][W.E]::SetErrorMode(0x8003)
           $p = Start-Process -FilePath "dist\Pillar\Pillar.exe" -PassThru
-          if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "self-test did not finish in 10 minutes" }
+          if (-not $p.WaitForExit(600000)) {
+            if (Test-Path selftest\report.txt) { Get-Content selftest\report.txt }
+            Get-ChildItem selftest -ErrorAction SilentlyContinue | Select-Object -Last 3 | ForEach-Object { Write-Host "last file: $($_.Name)" }
+            $p.Kill(); throw "self-test did not finish in 10 minutes"
+          }
+          if (-not (Test-Path selftest\report.txt)) { throw ("Pillar ended without a report (exit code 0x{0:X8})" -f $p.ExitCode) }
           Get-Content selftest\report.txt
           $r = Get-Content selftest\report.txt -Raw
           if ($r -notmatch "all checks passed") { throw "self-test failed" }
           if ($r -notmatch "projector is drawn by the GPU") { throw "the GPU drawing was not used" }
           if ($r -notmatch "upscaling model is ready on") { throw "AI upscaling was not available" }
+          if ($r -notmatch "ONNX Runtime on DirectML") { throw "AI upscaling with DirectML was not tested" }
 
       - name: Publish GitHub Release
         if: (github.ref_type == 'tag' && startsWith(github.ref_name, 'v')) || (github.event_name == 'workflow_dispatch' && inputs.release)

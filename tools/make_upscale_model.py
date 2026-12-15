@@ -12,6 +12,12 @@ OpenVINO's own operations, checked against a NumPy version of the same network, 
   curl -LO https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth
   python tools/make_upscale_model.py realesr-general-x4v3.pth resources/models
 Input: float RGB 0..1, [1, 3, H, W]. Output: [1, 3, 4H, 4W].
+
+With --onnx it also writes the ONNX Runtime models (fixed 256×256 tiles, like Pillar uses):
+  upscale-x4.onnx       float32, for DirectML (NVIDIA, AMD and Intel graphics)
+  upscale-x4-npu.onnx   INT8 (power-of-two scales, "XINT8"), for AMD Ryzen AI NPUs
+  pip install onnx onnxruntime amd-quark torch     (amd-quark and torch only for the NPU model)
+  python tools/make_upscale_model.py realesr-general-x4v3.pth resources/models --onnx
 """
 import io, pickle, sys, zipfile, os
 import numpy as np
@@ -103,6 +109,98 @@ def build(convs, scale=4):
     return ov.Model([out], [x], 'pillar-upscale-x4')
 
 
+TILE = 256
+
+
+def build_onnx(convs, scale=4, tile=TILE):
+    import onnx
+    from onnx import helper, numpy_helper, TensorProto
+    nodes, inits = [], []
+    cur = 'image'
+    for i, (w, b, slope) in enumerate(convs):
+        inits += [numpy_helper.from_array(w, f'w{i}'), numpy_helper.from_array(b, f'b{i}')]
+        nodes.append(helper.make_node('Conv', [cur, f'w{i}', f'b{i}'], [f'c{i}'], pads=[1, 1, 1, 1], kernel_shape=[3, 3]))
+        cur = f'c{i}'
+        if slope is not None:
+            inits.append(numpy_helper.from_array(slope.reshape(-1, 1, 1), f's{i}'))
+            nodes.append(helper.make_node('PRelu', [cur, f's{i}'], [f'p{i}']))
+            cur = f'p{i}'
+    nodes.append(helper.make_node('DepthToSpace', [cur], ['shuffled'], blocksize=scale, mode='CRD'))  # PyTorch's PixelShuffle
+    inits.append(numpy_helper.from_array(np.array([1, 1, scale, scale], np.float32), 'scales'))
+    nodes.append(helper.make_node('Resize', ['image', '', 'scales'], ['near'], mode='nearest',
+                                  coordinate_transformation_mode='asymmetric', nearest_mode='floor'))
+    nodes.append(helper.make_node('Add', ['shuffled', 'near'], ['upscaled']))
+    g = helper.make_graph(nodes, 'pillar-upscale-x4',
+                          [helper.make_tensor_value_info('image', TensorProto.FLOAT, [1, 3, tile, tile])],
+                          [helper.make_tensor_value_info('upscaled', TensorProto.FLOAT, [1, 3, tile * scale, tile * scale])],
+                          inits)
+    m = helper.make_model(g, opset_imports=[helper.make_opsetid('', 17)], producer_name='pillar')
+    m.ir_version = 8
+    onnx.checker.check_model(m)
+    return m
+
+
+def calibration_tiles(n=48, tile=TILE):
+    """Pictures like the ones churches show: smooth gradients, photos' noise and texture, hard edges and text-like strokes."""
+    rng = np.random.default_rng(7)
+    yy, xx = np.mgrid[0:tile, 0:tile].astype(np.float32) / tile
+    out = []
+    for i in range(n):
+        c = rng.random((3, 1, 1), np.float32)
+        img = c * (0.4 + 0.6 * (xx * rng.random() + yy * rng.random()))[None]
+        for _ in range(rng.integers(2, 8)):   # shapes with hard edges
+            x0, y0 = rng.integers(0, tile, 2)
+            x1, y1 = x0 + rng.integers(4, 120), y0 + rng.integers(2, 60)
+            img[:, y0:y1, x0:x1] = rng.random((3, 1, 1))
+        noise = rng.normal(0, rng.random() * 0.06, (1, tile, tile)).astype(np.float32)
+        texture = 0.08 * np.sin(xx * rng.integers(5, 80) + yy * rng.integers(5, 80))[None].astype(np.float32)
+        img = np.clip(img + noise + texture * (i % 2), 0, 1)
+        out.append(img[None].astype(np.float32))
+    return out
+
+
+def save_onnx(convs, dst):
+    import onnx, onnxruntime as ort
+    m = build_onnx(convs)
+    path = os.path.join(dst, 'upscale-x4.onnx')
+    onnx.save(m, path)
+    x = np.random.default_rng(2).random((1, 3, TILE, TILE), np.float32)
+    sess = ort.InferenceSession(path, providers=['CPUExecutionProvider'])
+    got = sess.run(None, {'image': x})[0]
+    import openvino as ov   # the OpenVINO model, already checked against the NumPy network
+    want = ov.Core().compile_model(build(convs), 'CPU', {'INFERENCE_PRECISION_HINT': 'f32'})(x)[0]
+    err = float(np.abs(got - want).max())
+    print(f'ONNX model matches the OpenVINO network: max difference {err:.2e}')
+    assert got.shape == (1, 3, TILE * 4, TILE * 4) and err < 1e-3
+    print('saved', path)
+
+    # The NPU model: INT8 with power-of-two scales (what Ryzen AI's NPUs run), made with AMD Quark
+    from onnxruntime.quantization import CalibrationDataReader
+    from quark.onnx import ModelQuantizer
+    from quark.onnx.quantization.config import Config, get_default_config
+
+    class Reader(CalibrationDataReader):
+        def __init__(self):
+            self.it = iter([{'image': t} for t in calibration_tiles()])
+
+        def get_next(self):
+            return next(self.it, None)
+
+    npu = os.path.join(dst, 'upscale-x4-npu.onnx')
+    ModelQuantizer(Config(global_quant_config=get_default_config('XINT8'))).quantize_model(path, npu, Reader())
+    q = ort.InferenceSession(npu, providers=['CPUExecutionProvider'])
+    test = calibration_tiles(6)
+    worst = 99.0
+    for t in test:
+        a = sess.run(None, {'image': t})[0]
+        b = q.run(None, {'image': t})[0]
+        mse = float(np.mean((np.clip(a, 0, 1) - np.clip(b, 0, 1)) ** 2))
+        worst = min(worst, 10 * np.log10(1 / max(mse, 1e-12)))
+    print(f'INT8 model vs float: worst PSNR {worst:.1f} dB')
+    assert worst > 30
+    print('saved', npu)
+
+
 def main():
     import openvino as ov
     src, dst = sys.argv[1], sys.argv[2]
@@ -118,6 +216,8 @@ def main():
     os.makedirs(dst, exist_ok=True)
     ov.save_model(model, os.path.join(dst, 'upscale-x4.xml'), compress_to_fp16=True)
     print('saved', os.path.join(dst, 'upscale-x4.xml'))
+    if '--onnx' in sys.argv[3:]:
+        save_onnx(convs, dst)
 
 
 if __name__ == '__main__':

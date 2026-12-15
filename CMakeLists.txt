@@ -22,6 +22,7 @@ option(PILLAR_DECKLINK "Blackmagic DeckLink output (the card's driver, Desktop V
 option(PILLAR_REQUIRE_DECKLINK "Stop with an error if DeckLink support can't be built (release builds)" OFF)
 option(PILLAR_SPOUT "Spout output on Windows (shares the picture with other programs through the graphics card)" ON)
 option(PILLAR_AI "AI upscaling of pictures and videos with OpenVINO (NPU, graphics or processor), when OpenVINO is found" ON)
+option(PILLAR_ONNXRUNTIME "AI upscaling with ONNX Runtime too: DirectML (NVIDIA, AMD, Intel graphics) and AMD Ryzen AI NPUs (onnxruntime is loaded at run time)" ON)
 option(PILLAR_REQUIRE_AI "Stop with an error if AI upscaling (OpenVINO, and FFmpeg's libraries for video) can't be built" OFF)
 set(PILLAR_FFMPEG_DIR "" CACHE PATH "FFmpeg development files (include/ and lib/) for video upscaling, on Windows")
 
@@ -88,7 +89,7 @@ set(PILLAR_SOURCES
     src/output/VideoSinks.h src/output/NdiSink.cpp src/output/DeckLinkSink.cpp src/output/SpoutSink.cpp
     src/output/VideoOutputs.h src/output/VideoOutputs.cpp
     src/audio/AudioRouting.h src/audio/AudioRouting.cpp
-    src/ai/Upscaler.h src/ai/Upscaler.cpp src/ai/VideoUpscale.h src/ai/VideoUpscale.cpp src/ai/UpscaleJobs.h src/ai/UpscaleJobs.cpp
+    src/ai/Upscaler.h src/ai/Upscaler.cpp src/ai/UpscaleEngine.h src/ai/OrtUpscale.cpp src/ai/VideoUpscale.h src/ai/VideoUpscale.cpp src/ai/UpscaleJobs.h src/ai/UpscaleJobs.cpp
     src/remote/RemoteServer.h src/remote/RemoteServer.cpp
     src/remote/QlcClient.h src/remote/QlcClient.cpp
     src/ui/Style.h src/ui/Style.cpp
@@ -178,15 +179,21 @@ endif()
 # (the same libraries Qt Multimedia ships)
 set(PILLAR_OPENVINO OFF)
 set(PILLAR_VIDEO_UPSCALE OFF)
+if(NOT PILLAR_AI)
+    set(PILLAR_ONNXRUNTIME OFF)
+endif()
 if(PILLAR_AI)
     find_package(OpenVINO QUIET COMPONENTS Runtime)
     if(OpenVINO_FOUND)
         set(PILLAR_OPENVINO ON)
         message(STATUS "Pillar: AI upscaling on (OpenVINO ${OpenVINO_VERSION})")
     else()
-        message(STATUS "Pillar: AI upscaling off (OpenVINO not found: pip install openvino, then -DOpenVINO_DIR=<site-packages>/openvino/cmake)")
+        message(STATUS "Pillar: AI upscaling with OpenVINO off (not found: pip install openvino, then -DOpenVINO_DIR=<site-packages>/openvino/cmake)")
     endif()
-    if(PILLAR_OPENVINO)
+    if(PILLAR_ONNXRUNTIME)
+        message(STATUS "Pillar: AI upscaling with ONNX Runtime on (DirectML, AMD Ryzen AI; onnxruntime is loaded at run time)")
+    endif()
+    if(PILLAR_OPENVINO OR PILLAR_ONNXRUNTIME)
         if(PILLAR_FFMPEG_DIR)
             set(PILLAR_FF_LIBS)
             foreach(lib avformat avcodec avutil swscale)
@@ -228,6 +235,18 @@ if(PILLAR_OPENVINO)
     # the model (Real-ESRGAN compact, BSD-3-Clause; made by tools/make_upscale_model.py) is built in
     qt_add_resources(Pillar "upscale_model" PREFIX "/pillar/models" BASE resources/models
                      FILES resources/models/upscale-x4.xml resources/models/upscale-x4.bin)
+endif()
+if(PILLAR_ONNXRUNTIME)
+    # The same model for ONNX Runtime: float for DirectML, INT8 (XINT8) for AMD's NPU
+    target_compile_definitions(Pillar PRIVATE PILLAR_ONNXRUNTIME)
+    target_include_directories(Pillar PRIVATE third_party/onnxruntime)
+    if(WIN32)
+        target_link_libraries(Pillar PRIVATE dxgi)
+    else()
+        target_link_libraries(Pillar PRIVATE ${CMAKE_DL_LIBS})
+    endif()
+    qt_add_resources(Pillar "upscale_model_onnx" PREFIX "/pillar/models" BASE resources/models
+                     FILES resources/models/upscale-x4.onnx resources/models/upscale-x4-npu.onnx)
 endif()
 if(PILLAR_VIDEO_UPSCALE)
     target_compile_definitions(Pillar PRIVATE PILLAR_VIDEO_UPSCALE)
@@ -291,6 +310,7 @@ install(FILES ${CMAKE_BINARY_DIR}/THIRD-PARTY-NOTICES.txt
         DESTINATION licenses)
 install(FILES third_party/decklink/LICENSE.txt DESTINATION licenses RENAME DeckLink-SDK-BSL-1.0.txt)
 install(FILES third_party/spout/LICENSE.txt DESTINATION licenses RENAME Spout-SDK-BSD-2-Clause.txt)
+install(FILES third_party/onnxruntime/LICENSE.txt DESTINATION licenses RENAME ONNX-Runtime-MIT.txt)
 install(FILES resources/models/LICENSE-Real-ESRGAN.txt DESTINATION licenses RENAME Real-ESRGAN-BSD-3-Clause.txt)
 endif()
 

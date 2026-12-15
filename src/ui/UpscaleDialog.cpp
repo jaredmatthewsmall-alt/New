@@ -204,6 +204,12 @@ void ControlWindow::upscaleMedia(const QString &path, bool video, const QString 
     devHint->setProperty("hint", true);
     devHint->setWordWrap(true);
     v->addWidget(devHint);
+    if (const QString more = Upscale::hint(); !more.isEmpty()) {   // an AMD NPU without AMD's software
+        auto *npuHint = new QLabel(t(more), &d);
+        npuHint->setProperty("hint", true);
+        npuHint->setWordWrap(true);
+        v->addWidget(npuHint);
+    }
 
     auto *use = new QCheckBox(t("Use the new copy in Pillar when it's done (the original is kept)"), &d);
     use->setChecked(true);
