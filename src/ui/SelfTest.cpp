@@ -6,6 +6,13 @@
 
 #include "audio/AudioRouting.h"
 #include "remote/QlcClient.h"
+#include "ai/UpscaleJobs.h"
+#include "ai/Upscaler.h"
+#include "ai/VideoUpscale.h"
+#include <QElapsedTimer>
+#include <QDialog>
+#include <QFileInfo>
+#include <QPainter>
 #include <QAudioFormat>
 #include <QMediaDevices>
 #include <cmath>
@@ -486,6 +493,157 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         w->S()["qlc"] = {{"enabled", false}};
         w->pushSettings();
         check(!q->connected() && q->status() == "Off", "turning QLC+ off disconnects");
+    }
+
+    // AI upscaling: the model enlarges ×4 faithfully and sharper than plain enlarging, without seams
+    // between its tiles; a picture in the media bin is upscaled in the background and used in place of
+    // the original; a video keeps every frame and its sound; a job can be cancelled
+    {
+        QString why;
+        if (!Upscale::available(&why)) {
+            report << "INFO  upscaling: " << why << "\n";
+        } else {
+            const auto devs = Upscale::devices();
+            QStringList names;
+            for (const auto &x : devs) names << x.id + " (" + x.label + ")";
+            report << "INFO  upscaling devices: " << names.join(", ") << "\n";
+            check(!devs.isEmpty(), "OpenVINO finds something to run the model on");
+            Upscaler up;
+            QString err;
+            const QString want = qEnvironmentVariable("PILLAR_SELFTEST_UPSCALE_DEVICE", "AUTO");
+            QElapsedTimer tm;
+            tm.start();
+            const bool upOk = up.open(want, &err);
+            check(upOk, "the upscaling model is ready on " + up.device() + " in " + QString::number(tm.elapsed()) + " ms " + err);
+            // a test picture two tiles wide: text, edges and a gradient
+            QImage src(300, 170, QImage::Format_RGB888);
+            {
+                QPainter p(&src);
+                QLinearGradient g(0, 0, 300, 0);
+                g.setColorAt(0, QColor(20, 40, 90));
+                g.setColorAt(1, QColor(160, 60, 40));
+                p.fillRect(src.rect(), g);
+                p.setRenderHint(QPainter::Antialiasing);
+                p.setBrush(QColor(250, 210, 60));
+                p.setPen(QPen(Qt::white, 2));
+                p.drawEllipse(QPoint(80, 85), 50, 50);
+                QFont f = p.font();
+                f.setPixelSize(30);
+                f.setBold(true);
+                p.setFont(f);
+                p.drawText(QRect(140, 40, 160, 90), Qt::AlignCenter, "Grace");
+                p.drawLine(0, 160, 300, 150);
+            }
+            tm.restart();
+            const QImage big = up.upscale4(src);
+            const qint64 ms = tm.elapsed();
+            check(big.size() == QSize(1200, 680), QString("×4 upscale is 1200×680 (%1×%2, %3 ms on %4)").arg(big.width()).arg(big.height()).arg(ms).arg(up.device()));
+            const double back = meanDiff(big.scaled(src.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation), src);
+            check(back < 8, QString("the upscaled picture is faithful to the original (difference %1 of 255 when shrunk back)").arg(back, 0, 'f', 2));
+            auto sharpness = [](const QImage &im) {   // mean size of the second derivative: how crisp the edges are
+                const QImage g = im.convertToFormat(QImage::Format_Grayscale8);
+                double sum = 0;
+                for (int y = 1; y < g.height() - 1; ++y)
+                    for (int x = 1; x < g.width() - 1; ++x) {
+                        const uchar *r = g.constScanLine(y);
+                        sum += std::abs(4 * r[x] - r[x - 1] - r[x + 1] - g.constScanLine(y - 1)[x] - g.constScanLine(y + 1)[x]);
+                    }
+                return sum / (double(g.width() - 2) * (g.height() - 2));
+            };
+            const double sAi = sharpness(big), sPlain = sharpness(src.scaled(big.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+            check(sAi > sPlain * 1.15, QString("the AI upscale is sharper than plain enlarging (edge strength %1 vs %2)").arg(sAi, 0, 'f', 2).arg(sPlain, 0, 'f', 2));
+            // the seam between the first two tiles (picture column 224 → 896) is no stronger than the columns around it
+            auto colStep = [&](int x) {
+                double sum = 0;
+                for (int y = 0; y < big.height(); ++y) {
+                    const uchar *r = big.constScanLine(y);
+                    for (int c = 0; c < 3; ++c) sum += std::abs(int(r[x * 3 + c]) - int(r[(x - 1) * 3 + c]));
+                }
+                return sum / big.height();
+            };
+            double around = 0;
+            for (int dx : {-6, -4, -2, 2, 4, 6}) around += colStep(896 + dx);
+            around /= 6;
+            check(colStep(896) < around * 1.6 + 1.0, QString("no seam between tiles (step %1 at the joint, %2 around it)").arg(colStep(896), 0, 'f', 2).arg(around, 0, 'f', 2));
+            big.save(QDir(dir).filePath("28-upscaled-x4.png"));
+            src.save(QDir(dir).filePath("28-upscale-source.png"));
+
+            // the media bin: right-click ▸ Upscale with AI, in the background, then used in place of the original
+            UpscaleJobs *jobs = w->upscaler();
+            const QString pic = QDir(dir).filePath("upscale-test.png");
+            src.save(pic);
+            w->addPathsToFolder({pic}, w->folder());
+            QString fileId;
+            for (const auto &m : pj::at(*w->folder(), "files"))
+                if (pj::str(m, "path") == pic) fileId = pj::str(m, "id");
+            shootModal(QDir(dir).filePath("29-upscale-dialog.png"), [&] { w->upscaleMedia(pic, false, "upscale-test"); }, 700);
+            auto runJob = [&](UpscaleJob job, int timeoutMs) {
+                const QString id = jobs->add(job);
+                w->upscaleUse_[id] = true;
+                QElapsedTimer t2;
+                t2.start();
+                while (jobs->job(id).status < UpscaleState::Done && t2.elapsed() < timeoutMs) wait(100);
+                wait(200);
+                return jobs->job(id);
+            };
+            UpscaleJob pj1;
+            pj1.source = pic;
+            pj1.output = QDir(dir).filePath("upscale-test (720p).png");
+            pj1.target = QSize(600, 340);
+            pj1.name = "upscale-test";
+            pj1.device = want;
+            const UpscaleState s1 = runJob(pj1, 60000);
+            const Json *mf = w->findMediaFile(fileId);
+            check(s1.status == UpscaleState::Done && QImage(s1.result).size() == QSize(600, 340) && mf && pj::str(*mf, "path") == s1.result && pj::str(*mf, "originalPath") == pic,
+                  "a picture in the media bin is upscaled ×2 and used in its place (" + s1.device + ", " + QString::number(s1.elapsedMs) + " ms) " + s1.detail);
+
+            QString vwhy;
+            if (VideoUpscale::available(&vwhy)) {
+                const QString clip = QDir(dir).filePath("upscale-clip.mp4");
+                QString cerr;
+                const bool made = VideoUpscale::makeTestClip(clip, QSize(160, 90), 24, 12, true, &cerr);
+                const VideoUpscale::Info ci = VideoUpscale::probe(clip, true);
+                check(made && ci.ok && ci.frames == 24, QString("a test clip is made (%1 frames, %2 + %3) %4").arg(ci.frames).arg(ci.videoCodec, ci.audioCodec, cerr));
+                UpscaleJob vj;
+                vj.video = true;
+                vj.source = clip;
+                vj.output = QDir(dir).filePath("upscale-clip (2x).mp4");
+                vj.target = QSize(320, 180);
+                vj.name = "upscale-clip";
+                vj.device = want;
+                const UpscaleState s2 = runJob(vj, 240000);
+                const VideoUpscale::Info oi = VideoUpscale::probe(s2.result, true);
+                check(s2.status == UpscaleState::Done && oi.ok && oi.size == QSize(320, 180) && oi.frames == 24 && oi.audio,
+                      QString("a video is upscaled ×2 with every frame and its sound (%1×%2, %3 frames, %4, sound %5, encoder %6, %7 ms) %8")
+                          .arg(oi.size.width()).arg(oi.size.height()).arg(oi.frames).arg(oi.videoCodec, oi.audio ? oi.audioCodec : QString("missing"), s2.encoder)
+                          .arg(s2.elapsedMs).arg(s2.status == UpscaleState::Done ? QString() : s2.detail));
+                report << "INFO  video upscale: " << QFileInfo(s2.result).fileName() << ", " << oi.seconds << " s, encoder " << s2.encoder << "\n";
+                // cancelling stops the job and leaves no half-made file
+                vj.output = QDir(dir).filePath("upscale-clip (cancel).mp4");
+                vj.target = QSize(640, 360);
+                const QString cid = jobs->add(vj);
+                QElapsedTimer t3;
+                t3.start();
+                while (jobs->job(cid).progress <= 0 && jobs->job(cid).status < UpscaleState::Done && t3.elapsed() < 60000) wait(50);
+                jobs->cancel(cid);
+                while (jobs->job(cid).status < UpscaleState::Done && t3.elapsed() < 90000) wait(50);
+                check(jobs->job(cid).status == UpscaleState::Cancelled && !QFileInfo::exists(vj.output) && !QFileInfo::exists(QDir(dir).filePath("upscale-clip (cancel).mkv")),
+                      "cancelling a video upscale stops it and removes the unfinished file");
+            } else {
+                report << "INFO  video upscaling: " << vwhy << "\n";
+            }
+            w->showUpscaleJobs();
+            wait(400);
+            if (w->upscaleWin_) {
+                w->upscaleWin_->grab().save(QDir(dir).filePath("30-upscale-jobs.png"));
+                w->upscaleWin_->close();
+            }
+            // back to the original, and the media bin as it was
+            Json &files = pj::arr(*w->folder(), "files");
+            for (auto it = files.begin(); it != files.end(); ++it)
+                if (pj::str(*it, "id") == fileId) { files.erase(it); break; }
+            w->renderMedia();
+        }
     }
 
     // language switch rebuilds the window

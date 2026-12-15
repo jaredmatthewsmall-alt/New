@@ -20,6 +20,7 @@ You need:
 - **Visual Studio 2022** with the *Desktop development with C++* workload. It includes CMake and Ninja.
 - **Qt 6.7 or newer** for MSVC 2022 64-bit, with the **Qt Multimedia** and **Qt Shader Tools** modules. Qt 6.8 LTS is recommended. (Qt Quick comes with every Qt install.) Without Shader Tools, or with Qt 6.4–6.6, Pillar still builds but draws everything on the CPU.
 - Optional: **NSIS 3** to build the installer.
+- Optional, for AI upscaling: **OpenVINO** (`pip install openvino`, which includes the C++ runtime and CMake files) and, for video upscaling, FFmpeg 7.1 development files (headers and import libraries; the "shared" build from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) works). Only the headers and import libraries are used: Pillar runs on Qt's own FFmpeg DLLs. Add `-OpenVINODir <site-packages>\openvino\cmake -FFmpegDir <folder with include and lib>` to the build script, and `-RequireAI` to stop if it can't be included.
 
 From a *x64 Native Tools Command Prompt for VS 2022*:
 ```
@@ -54,6 +55,7 @@ For the GPU drawing on Linux, use Qt 6.7 or newer from the Qt installer (or cond
   - `-DPILLAR_GPU=OFF` leaves out the GPU drawing.
   - `-DPILLAR_REQUIRE_GPU=ON` stops the build if the GPU drawing can't be included.
   - `-DPILLAR_DECKLINK=OFF` leaves out the Blackmagic output. On Windows it needs MIDL from the Windows SDK, which is on the PATH in a Visual Studio developer prompt. `-DPILLAR_REQUIRE_DECKLINK=ON` stops the build if it can't be included. The NDI output is always built, because it only needs headers. `-DPILLAR_SPOUT=OFF` leaves out the Spout output (Windows only).
+  - `-DPILLAR_AI=OFF` leaves out AI upscaling. It is built when OpenVINO is found (`-DOpenVINO_DIR=<site-packages>/openvino/cmake`). Video upscaling also needs FFmpeg's libavformat, libavcodec, libavutil and libswscale: through pkg-config on Linux, or `-DPILLAR_FFMPEG_DIR=<folder>` (with `include/` and `lib/`) on Windows. `-DPILLAR_REQUIRE_AI=ON` stops the build if either is missing.
 - `ctest` runs `test_reference` (the Bible reference parser in English, Korean and Japanese, against the built-in Bibles) and `test_core` (the starter library, song parsing and arrangements, copyright lines, verse splitting, stage timers, translations and themes).
 - `render_samples <folder>` writes sample slides as PNGs, one for each theme, text effect and language.
 - **End-to-end self-test:** set `PILLAR_SELFTEST_DIR` to an empty folder and `PILLAR_DATA_DIR` to a throw-away data folder, then start Pillar. It drives the real UI on its own, saves screenshots and writes `report.txt`, then quits.
@@ -62,6 +64,7 @@ For the GPU drawing on Linux, use Qt 6.7 or newer from the Qt installer (or cond
   - It checks the NDI, Spout and Blackmagic outputs. On Windows a Spout receiver reads the output back and compares it with what was sent.
   - It checks audio routing (channel picking, media sound sent to a Dante device, and an input route passing sound) and the QLC+ connection (a macro starts and stops a function, presses a button and sets a DMX channel, each read back from QLC+). Without sound devices or QLC+, it checks that each says what's missing. To test with QLC+, run `qlcplus --web --operate` first; `PILLAR_SELFTEST_QLC_PORT` picks another port.
   - It checks the NDI and Blackmagic outputs in more detail. Without the NDI Runtime or a card, it checks that each output says what's missing. On Linux the build makes stand-ins for both (`build/fakes`), so the outputs can be tested in full: run with `PILLAR_NDI_LIB=build/fakes/libndi.so LD_LIBRARY_PATH=build/fakes`. The self-test then checks frame size and rate, that the NDI picture matches the projector, and that the transparent output keeps the words but not the background. Set `FAKE_NDI_REPORT` / `FAKE_DECKLINK_REPORT` to a file to see what the stand-ins received: frames, format, keyer, and any frame played out of order.
+  - It checks AI upscaling: the model runs (on `PILLAR_SELFTEST_UPSCALE_DEVICE`, default automatic), the result is four times larger, true to the original and sharper than plain enlarging, without seams between tiles. It upscales a picture from the media bin and a short video (frame count and sound kept) through the right-click flow, and checks that cancelling removes the half-made file.
   - With GPU drawing on, it checks that the projector is drawn by the GPU. It also compares the GPU's picture with the CPU renderer's picture of the same moment: a picture, colour filters with zoom/move/rotate/flip, blur, and slide text over media. It saves each pair as `20-gpu-vs-cpu-*.png`. Set `PILLAR_SELFTEST_VIDEO` to a short video with a still picture to compare video frames too.
   ```
   set PILLAR_DATA_DIR=%TEMP%\pillar-test
@@ -189,7 +192,7 @@ Only import translations you're licensed to use. KJV, WEB, ASV, YLT, 개역한�
 3. The Windows workflow builds and tests the program and runs the Direct3D self-test. If all of that passes, it publishes a GitHub Release with `Pillar-Setup-x.y.z.exe` and `Pillar-Portable-x.y.z.zip`. If the tag and the two version numbers don't match, or a release with that version already exists, it stops before publishing.
 
 ## Licences
-Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified DLLs that can be replaced. The NDI output is built with the NDI SDK's headers (MIT) and the Blackmagic output with the DeckLink SDK's interface files (Boost licence), both in `third_party`; neither company's libraries are shipped. The Spout output is built from the Spout SDK's sources (BSD-2-Clause). The build puts the notices (`THIRD-PARTY-NOTICES.txt`) and the full licence texts in a `licenses` folder next to `Pillar.exe`, and Help ▸ About Pillar ▸ Licences opens it. The Windows build script also records the exact FFmpeg DLLs it shipped, and the licence they report, in `licenses\ffmpeg-build.txt`. It refuses to package an FFmpeg that isn't an LGPL build.
+Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified DLLs that can be replaced. The NDI output is built with the NDI SDK's headers (MIT) and the Blackmagic output with the DeckLink SDK's interface files (Boost licence), both in `third_party`; neither company's libraries are shipped. The Spout output is built from the Spout SDK's sources (BSD-2-Clause). AI upscaling ships Intel's OpenVINO runtime (Apache-2.0) and the Real-ESRGAN model (BSD-3-Clause). The build puts the notices (`THIRD-PARTY-NOTICES.txt`) and the full licence texts in a `licenses` folder next to `Pillar.exe`, and Help ▸ About Pillar ▸ Licences opens it. The Windows build script also records the exact FFmpeg DLLs it shipped, and the licence they report, in `licenses\ffmpeg-build.txt`. It refuses to package an FFmpeg that isn't an LGPL build.
 
 ## NDI, Spout and Blackmagic outputs (OBS, vMix, Resolume, ATEM, …)
 **File ▸ NDI, Spout and Blackmagic outputs…** (also under More, and in Screen Configuration) sends what's live on the main projector to other video gear. Each output draws its own picture off screen at its own size, so it doesn't depend on a projector being connected. Add as many as you need.
@@ -239,6 +242,18 @@ The live views are drawn by the graphics card. These are the projector and stage
 - **Turning it off:** Settings ▸ *Hardware acceleration* shows what is in use (for example "Direct3D 11 · NVIDIA GeForce RTX 3060"). A change applies the next time Pillar starts. `PILLAR_GPU=0` (or `1`) overrides the setting for one run. `QSG_RHI_BACKEND=d3d12`, `vulkan` or `opengl` picks another graphics API. If the graphics device can't be used, or fails while running, the affected views go back to CPU drawing on their own.
 - **Video decoding device:** Qt's `QT_FFMPEG_DECODING_HW_DEVICE_TYPES` environment variable (for example `d3d11va` or `cuda`) chooses or limits the hardware decoders.
 
+## AI upscaling (pictures and videos)
+Right-click a picture or video in the media bin, or a media item in a playlist, and choose **✨ Upscale with AI…** to make a larger, sharper copy, for example of an old 720p announcement slide or a low-resolution photo shown on a 4K projector.
+
+- **New size:** *Fit the projector* (enlarges up to your main projector's size), **2×** or **4×**. The dialog shows the size it will make and where it saves it.
+- **Run on:** the **NPU** (Intel Core Ultra's AI engine), the **graphics** or the **processor**; *Automatic* picks the best available. The NPU leaves the graphics free for the projectors. The choice is remembered.
+- The copy is saved next to the original as `name (4K).jpg`, `name (1080p).mp4` and so on, or in the data folder's `Upscaled media` if that folder can't be written to. The original is never changed. With **Use the new copy…** ticked, Pillar switches the media bin and playlists over to the copy when it's done. Right-click it later for **Use the original** / **Use the upscaled copy**.
+- Upscaling runs in the background, one job at a time, at low priority; the **Upscaling** window shows progress and time left and can cancel. The first run on a device prepares the model (up to a minute); after that it's cached in the data folder (`ai-cache`).
+- **Videos** are upscaled frame by frame, so they take much longer than pictures: on a processor, minutes for a short clip at 1080p, and far more at 4K. The sound is copied as is. The new video is H.264 in MP4 (MKV if the sound can't go in MP4), made with the computer's hardware encoder (Intel Quick Sync, Windows Media Foundation, NVIDIA or AMD) when there is one.
+- **The model** is Real-ESRGAN's *realesr-general-x4v3* (BSD-3-Clause), built for real photos and video. It runs through Intel's **OpenVINO** runtime, which ships with Pillar. It works best on photos, video and graphics; it can make text look painted if it's very small. `tools/make_upscale_model.py` converts the published model to OpenVINO's format (no PyTorch needed) and checks it against a reference.
+- **Requirements:** any 64-bit Windows PC works (on the processor). The NPU needs an Intel Core Ultra processor and Intel's NPU driver; the graphics need an Intel GPU with a recent driver (OpenVINO's graphics plugin is Intel-only, so NVIDIA and AMD cards use the processor).
+- Not handled yet: a video's rotation flag (phone videos filmed upright) and HDR videos are upscaled as stored.
+
 ## Where your data lives
 Songs, playlists, themes and settings are stored in `%APPDATA%\Pillar\library.json` (`~/.local/share/Pillar` on Linux), in the same format as the Electron version. Imported Bibles are stored in `%APPDATA%\Pillar\bibles\`. Set `PILLAR_DATA_DIR` to use a different folder.
 
@@ -254,6 +269,8 @@ src/render/gpu/         hardware-accelerated live views: Qt Quick scene (Scene.q
                         blur shaders, the C++ side that feeds it (GpuScene), the on/off switch (Gpu)
 src/output/             audience windows, stage display + custom layouts, screen/display manager,
                         NDI, Spout and Blackmagic DeckLink outputs
+src/ai/                 AI upscaling: OpenVINO model runner with tiling (Upscaler), video decode/upscale/
+                        encode with FFmpeg (VideoUpscale), background job queue (UpscaleJobs)
 src/audio/              sound routing: media sound device, input routes (Dante Virtual Soundcard)
 src/remote/             phone remote: HTTP + server-sent events on 1789, UDP discovery on 1790;
                         QLC+ client (WebSocket to QLC+'s web interface)
@@ -261,7 +278,9 @@ src/ui/                 control window (split by area: _Library, _Bible, _Live, 
                         dialogs, Shape & Text editor, theme browser, media inspector, screens,
                         stage-layout editor, shortcuts, self-test
 bibles/                 KJV.json, KRV.json (개역한글), JA1955.json (口語訳)
-resources/              icon, logo, Windows resource file
+resources/              icon, logo, Windows resource file, translations (i18n.json)
+resources/models/       AI upscaling model (Real-ESRGAN realesr-general-x4v3, OpenVINO IR, FP16) + licence
+tools/                  make_upscale_model.py (converts the upscaling model)
 third_party/nlohmann/   JSON library (single header, MIT)
 third_party/ndi/        NDI SDK headers (MIT); the NDI Runtime is loaded at run time
 third_party/decklink/   Blackmagic DeckLink SDK 12.0 interface files (Boost licence)

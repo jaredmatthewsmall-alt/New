@@ -21,6 +21,9 @@ option(PILLAR_REQUIRE_GPU "Stop with an error if the GPU drawing can't be built 
 option(PILLAR_DECKLINK "Blackmagic DeckLink output (the card's driver, Desktop Video, is needed at run time)" ON)
 option(PILLAR_REQUIRE_DECKLINK "Stop with an error if DeckLink support can't be built (release builds)" OFF)
 option(PILLAR_SPOUT "Spout output on Windows (shares the picture with other programs through the graphics card)" ON)
+option(PILLAR_AI "AI upscaling of pictures and videos with OpenVINO (NPU, graphics or processor), when OpenVINO is found" ON)
+option(PILLAR_REQUIRE_AI "Stop with an error if AI upscaling (OpenVINO, and FFmpeg's libraries for video) can't be built" OFF)
+set(PILLAR_FFMPEG_DIR "" CACHE PATH "FFmpeg development files (include/ and lib/) for video upscaling, on Windows")
 
 if(PILLAR_BUILD_APP)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network Multimedia Svg)
@@ -85,6 +88,7 @@ set(PILLAR_SOURCES
     src/output/VideoSinks.h src/output/NdiSink.cpp src/output/DeckLinkSink.cpp src/output/SpoutSink.cpp
     src/output/VideoOutputs.h src/output/VideoOutputs.cpp
     src/audio/AudioRouting.h src/audio/AudioRouting.cpp
+    src/ai/Upscaler.h src/ai/Upscaler.cpp src/ai/VideoUpscale.h src/ai/VideoUpscale.cpp src/ai/UpscaleJobs.h src/ai/UpscaleJobs.cpp
     src/remote/RemoteServer.h src/remote/RemoteServer.cpp
     src/remote/QlcClient.h src/remote/QlcClient.cpp
     src/ui/Style.h src/ui/Style.cpp
@@ -104,6 +108,7 @@ set(PILLAR_SOURCES
     src/ui/VideoOutputsDialog.cpp
     src/ui/AudioDialog.cpp
     src/ui/LightingDialog.cpp
+    src/ui/UpscaleDialog.cpp
     src/ui/Shortcuts.h src/ui/Shortcuts.cpp
     src/ui/SelfTest.cpp
 )
@@ -168,7 +173,66 @@ if(PILLAR_SPOUT)
     message(STATUS "Pillar: Spout output on")
 endif()
 
+# AI upscaling: OpenVINO runs the model (pip install openvino gives the C++ files too:
+# -DOpenVINO_DIR=<site-packages>/openvino/cmake); FFmpeg's libraries read and write the videos
+# (the same libraries Qt Multimedia ships)
+set(PILLAR_OPENVINO OFF)
+set(PILLAR_VIDEO_UPSCALE OFF)
+if(PILLAR_AI)
+    find_package(OpenVINO QUIET COMPONENTS Runtime)
+    if(OpenVINO_FOUND)
+        set(PILLAR_OPENVINO ON)
+        message(STATUS "Pillar: AI upscaling on (OpenVINO ${OpenVINO_VERSION})")
+    else()
+        message(STATUS "Pillar: AI upscaling off (OpenVINO not found: pip install openvino, then -DOpenVINO_DIR=<site-packages>/openvino/cmake)")
+    endif()
+    if(PILLAR_OPENVINO)
+        if(PILLAR_FFMPEG_DIR)
+            set(PILLAR_FF_LIBS)
+            foreach(lib avformat avcodec avutil swscale)
+                find_library(PILLAR_FF_${lib} NAMES ${lib} PATHS ${PILLAR_FFMPEG_DIR}/lib NO_DEFAULT_PATH)
+                list(APPEND PILLAR_FF_LIBS ${PILLAR_FF_${lib}})
+            endforeach()
+            if(EXISTS ${PILLAR_FFMPEG_DIR}/include/libavformat/avformat.h AND PILLAR_FF_avformat AND PILLAR_FF_swscale)
+                add_library(pillar_ffmpeg INTERFACE)
+                target_include_directories(pillar_ffmpeg INTERFACE ${PILLAR_FFMPEG_DIR}/include)
+                target_link_libraries(pillar_ffmpeg INTERFACE ${PILLAR_FF_LIBS})
+                set(PILLAR_VIDEO_UPSCALE ON)
+            endif()
+        else()
+            find_package(PkgConfig QUIET)
+            if(PkgConfig_FOUND)
+                pkg_check_modules(PILLAR_FF IMPORTED_TARGET libavformat libavcodec libavutil libswscale)
+                if(PILLAR_FF_FOUND)
+                    add_library(pillar_ffmpeg INTERFACE)
+                    target_link_libraries(pillar_ffmpeg INTERFACE PkgConfig::PILLAR_FF)
+                    set(PILLAR_VIDEO_UPSCALE ON)
+                endif()
+            endif()
+        endif()
+        if(PILLAR_VIDEO_UPSCALE)
+            message(STATUS "Pillar: video upscaling on (FFmpeg libraries)")
+        else()
+            message(STATUS "Pillar: video upscaling off (FFmpeg development files not found: set PILLAR_FFMPEG_DIR, or install them for pkg-config)")
+        endif()
+    endif()
+endif()
+if(PILLAR_REQUIRE_AI AND NOT (PILLAR_OPENVINO AND PILLAR_VIDEO_UPSCALE))
+    message(FATAL_ERROR "PILLAR_REQUIRE_AI is on but AI upscaling can't be built (see above)")
+endif()
+
 qt_add_executable(Pillar WIN32 ${PILLAR_SOURCES})
+if(PILLAR_OPENVINO)
+    target_compile_definitions(Pillar PRIVATE PILLAR_OPENVINO)
+    target_link_libraries(Pillar PRIVATE openvino::runtime)
+    # the model (Real-ESRGAN compact, BSD-3-Clause; made by tools/make_upscale_model.py) is built in
+    qt_add_resources(Pillar "upscale_model" PREFIX "/pillar/models" BASE resources/models
+                     FILES resources/models/upscale-x4.xml resources/models/upscale-x4.bin)
+endif()
+if(PILLAR_VIDEO_UPSCALE)
+    target_compile_definitions(Pillar PRIVATE PILLAR_VIDEO_UPSCALE)
+    target_link_libraries(Pillar PRIVATE pillar_ffmpeg)
+endif()
 if(PILLAR_SPOUT)
     target_compile_definitions(Pillar PRIVATE PILLAR_SPOUT)
     target_link_libraries(Pillar PRIVATE spoutdx)
@@ -227,6 +291,7 @@ install(FILES ${CMAKE_BINARY_DIR}/THIRD-PARTY-NOTICES.txt
         DESTINATION licenses)
 install(FILES third_party/decklink/LICENSE.txt DESTINATION licenses RENAME DeckLink-SDK-BSL-1.0.txt)
 install(FILES third_party/spout/LICENSE.txt DESTINATION licenses RENAME Spout-SDK-BSD-2-Clause.txt)
+install(FILES resources/models/LICENSE-Real-ESRGAN.txt DESTINATION licenses RENAME Real-ESRGAN-BSD-3-Clause.txt)
 endif()
 
 # ---------- tests ----------

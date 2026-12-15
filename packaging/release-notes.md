@@ -10,6 +10,6 @@ The program isn't code-signed yet. Windows SmartScreen may say it "protected you
 Windows 10 (1809 or later) or Windows 11, 64-bit, and any Direct3D 11 graphics. 8 GB of memory and recent integrated or dedicated graphics are recommended for video backgrounds and several screens.
 
 ## Licences
-Pillar is released under the MIT licence. It ships Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified, replaceable DLLs. The notices and full licence texts are in the `licenses` folder next to `Pillar.exe` (Help ▸ About Pillar ▸ Licences).
+Pillar is released under the MIT licence. It ships Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified, replaceable DLLs, and Intel's OpenVINO runtime (Apache-2.0) with the Real-ESRGAN upscaling model (BSD-3-Clause) for AI upscaling. The notices and full licence texts are in the `licenses` folder next to `Pillar.exe` (Help ▸ About Pillar ▸ Licences).
 
 This build was made and tested automatically by GitHub Actions: build, unit tests, and an end-to-end self-test of the packaged program on Direct3D 11.

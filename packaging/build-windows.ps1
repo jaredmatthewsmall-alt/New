@@ -12,7 +12,12 @@ param(
     [string]$Version = "1.0.0",
     [string]$Config = "Release",
     [switch]$RequireGpu,
-    [switch]$RequireDeckLink
+    [switch]$RequireDeckLink,
+    # AI upscaling: OpenVINO's CMake folder (<site-packages>\openvino\cmake after "pip install openvino")
+    # and FFmpeg development files (include\ and lib\, the same major versions as Qt's FFmpeg) for video
+    [string]$OpenVINODir = "",
+    [string]$FFmpegDir = "",
+    [switch]$RequireAI
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -27,7 +32,11 @@ $dist  = Join-Path $root "dist\Pillar"
 $gpuFlag = if ($RequireGpu) { "-DPILLAR_REQUIRE_GPU=ON" } else { "-DPILLAR_REQUIRE_GPU=OFF" }
 # Blackmagic DeckLink support needs MIDL (part of the Windows SDK, on the PATH in a VS developer prompt)
 $dlFlag = if ($RequireDeckLink) { "-DPILLAR_REQUIRE_DECKLINK=ON" } else { "-DPILLAR_REQUIRE_DECKLINK=OFF" }
-cmake -S . -B $build -G Ninja "-DCMAKE_BUILD_TYPE=$Config" "-DCMAKE_PREFIX_PATH=$QtDir" -DPILLAR_BUILD_TESTS=ON $gpuFlag $dlFlag
+$aiFlags = @()
+if ($OpenVINODir) { $aiFlags += "-DOpenVINO_DIR=$OpenVINODir" }
+if ($FFmpegDir) { $aiFlags += "-DPILLAR_FFMPEG_DIR=$FFmpegDir" }
+$aiFlags += $(if ($RequireAI) { "-DPILLAR_REQUIRE_AI=ON" } else { "-DPILLAR_REQUIRE_AI=OFF" })
+cmake -S . -B $build -G Ninja "-DCMAKE_BUILD_TYPE=$Config" "-DCMAKE_PREFIX_PATH=$QtDir" -DPILLAR_BUILD_TESTS=ON $gpuFlag $dlFlag @aiFlags
 if ($LASTEXITCODE) { throw "cmake configure failed" }
 cmake --build $build --config $Config
 if ($LASTEXITCODE) { throw "build failed" }
@@ -42,6 +51,26 @@ if ($LASTEXITCODE) { throw "install failed" }
 # scene imports (Qt Quick, Qt Multimedia) and the VC++ runtime
 windeployqt --release --no-translations --compiler-runtime --qmldir "$root\src\render\gpu" "$dist\Pillar.exe"
 if ($LASTEXITCODE) { throw "windeployqt failed" }
+
+# OpenVINO runtime for AI upscaling: the core, the IR reader, the NPU / graphics / processor plugins,
+# automatic device choice and oneTBB. The other model readers (ONNX, TensorFlow, ...) aren't needed.
+if ($OpenVINODir) {
+    $ovLibs = Join-Path (Split-Path -Parent $OpenVINODir) "libs"
+    $ovFiles = @("openvino.dll", "openvino_ir_frontend.dll", "openvino_intel_cpu_plugin.dll",
+                 "openvino_intel_gpu_plugin.dll", "openvino_intel_npu_plugin.dll", "openvino_auto_plugin.dll",
+                 "openvino_auto_batch_plugin.dll", "cache.json")
+    foreach ($f in $ovFiles) {
+        $src = Join-Path $ovLibs $f
+        if (Test-Path $src) { Copy-Item $src $dist } elseif ($f -eq "openvino.dll") { throw "OpenVINO runtime not found in $ovLibs" }
+    }
+    Get-ChildItem $ovLibs -Filter "tbb*.dll" | Where-Object { $_.Name -notmatch "_debug" } | Copy-Item -Destination $dist
+    Get-ChildItem $ovLibs -Filter "hwloc*.dll" -ErrorAction SilentlyContinue | Copy-Item -Destination $dist
+    $ovInfo = Get-ChildItem (Split-Path -Parent (Split-Path -Parent $OpenVINODir)) -Directory -Filter "openvino-*.dist-info" | Select-Object -First 1
+    $ovLic = Join-Path $dist "licenses\OpenVINO"
+    New-Item -ItemType Directory -Force $ovLic | Out-Null
+    if ($ovInfo) { Copy-Item -Recurse -Force (Join-Path $ovInfo.FullName "licenses\*") $ovLic }
+    Write-Host "OpenVINO: $((Get-ChildItem $dist -Filter 'openvino*.dll').Count) libraries copied"
+}
 
 # Record the FFmpeg libraries that ship (licences\ffmpeg-build.txt) and make sure they are the LGPL
 # build: a GPL or "nonfree" FFmpeg must not go into a Pillar release.

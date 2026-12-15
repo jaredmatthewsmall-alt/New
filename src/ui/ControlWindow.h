@@ -8,6 +8,7 @@
 #include "core/Common.h"
 #include "core/Slides.h"
 
+#include <QHash>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QPointer>
@@ -34,6 +35,9 @@ class MediaEngine;
 class ScreenManager;
 class AudioRouter;
 class QlcClient;
+class UpscaleJobs;
+class QMenu;
+class QDialog;
 class RemoteServer;
 class SlideView;
 class ThemeBrowser;
@@ -170,6 +174,10 @@ public:
     void openVideoOutputs();
     void openAudio();
     void openLighting();
+    // AI upscaling of a picture or video (right-click in the media bin or a playlist)
+    void upscaleMedia(const QString &path, bool video, const QString &name);
+    void showUpscaleJobs();
+    UpscaleJobs *upscaler();
     void openStageLayouts();
     void openSettings();
     void openRemote();
@@ -258,6 +266,8 @@ private:
     void openLibSearch();
     void popNewMenu(QWidget *anchor, const QString &where);
     void mediaContextMenu(const QString &fileId, const QPoint &pos);
+    void addUpscaleActions(QMenu &menu, const QString &fileId);
+    void upscaleFinished(const QString &id);
     void openFile(const QString &path);
     QImage mediaThumb(const Json &file, const Json &folder, QSize size);
     void addFolderFileToPlaylist(const QString &fileId);
@@ -288,6 +298,9 @@ private:
     RemoteServer *remote_;
     AudioRouter *audioRouter_ = nullptr;
     QlcClient *qlc_ = nullptr;
+    UpscaleJobs *upscaleJobs_ = nullptr;
+    QPointer<QDialog> upscaleWin_;
+    QHash<QString, bool> upscaleUse_;
 
     // ----- state -----
     QString plId_, folderId_, view_ = "playlist", drawer_ = "media";

@@ -309,6 +309,15 @@ QWidget *ControlWindow::buildLeft() {
         if (view_ == "playlist") {
             m.addAction(QString::fromUtf8("▶  ") + t("Show"), this, [this, row] { openItem(row); goLive(0); });
             m.addAction(QString::fromUtf8("✎  ") + t("Edit…"), this, [this, row] { openItem(row); editCurrent(); });
+            if (const Json *pl = playlist()) {
+                const Json &its = pj::at(*pl, "items");
+                if (row >= 0 && size_t(row) < its.size() && pj::str(its[size_t(row)], "type") == "media") {
+                    const Json it = its[size_t(row)];
+                    m.addAction(QString::fromUtf8("✨  ") + t("Upscale with AI…"), this, [this, it] {
+                        upscaleMedia(pj::str(it, "path"), pj::str(it, "mediaType") == "video", pj::str(it, "title"));
+                    });
+                }
+            }
             m.addSeparator();
             m.addAction(QString::fromUtf8("✕  ") + t("Remove from playlist"), this, [removeItem, row] { removeItem(row); });
         } else {
@@ -1146,6 +1155,8 @@ void ControlWindow::mediaContextMenu(const QString &fileId, const QPoint &pos) {
             saveSoon();
         });
     });
+    menu.addSeparator();
+    addUpscaleActions(menu, fileId);
     menu.addSeparator();
     menu.addAction(QString::fromUtf8("✕  ") + t("Remove from folder"), this, [this, fileId] {
         Json *f2 = nullptr;

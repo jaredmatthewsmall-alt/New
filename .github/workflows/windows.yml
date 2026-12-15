@@ -35,6 +35,23 @@ jobs:
       - name: Install NSIS
         run: choco install nsis -y --no-progress
 
+      # AI upscaling: OpenVINO (runtime, headers and CMake files come in the pip package) and FFmpeg's
+      # headers and import libraries for video. Only Qt's own LGPL FFmpeg DLLs ship; this download is
+      # used for compiling and linking (same major versions as Qt 6.8's FFmpeg 7.1).
+      - name: AI upscaling dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check openvino==2026.5.1
+          if ($LASTEXITCODE) { throw "pip install openvino failed" }
+          $ov = python -c "import openvino,os;print(os.path.join(os.path.dirname(openvino.__file__),'cmake'))"
+          "OPENVINO_CMAKE=$ov" >> $env:GITHUB_ENV
+          $zip = "$env:RUNNER_TEMP\ffmpeg-dev.zip"
+          Invoke-WebRequest -Uri "https://github.com/GyanD/codexffmpeg/releases/download/7.1.1/ffmpeg-7.1.1-full_build-shared.zip" -OutFile $zip
+          $h = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($h -ne "9F28727E8B472A04C1D2E520AAA425DCA82721B995139B35710091130EA6E699") { throw "FFmpeg download checksum mismatch: $h" }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\ffmpeg-dev"
+          "FFMPEG_DEV=$env:RUNNER_TEMP\ffmpeg-dev\ffmpeg-7.1.1-full_build-shared" >> $env:GITHUB_ENV
+
       - name: Version
         shell: pwsh
         run: |
@@ -52,7 +69,8 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "${env:ProgramFiles(x86)}\NSIS;$env:PATH"
-          ./packaging/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -RequireGpu -RequireDeckLink -Version $env:PILLAR_VERSION
+          ./packaging/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -RequireGpu -RequireDeckLink -Version $env:PILLAR_VERSION `
+            -OpenVINODir $env:OPENVINO_CMAKE -FFmpegDir $env:FFMPEG_DEV -RequireAI
 
       # The whole program, scripted: songs, Bible, projector window, media, editors, phone remote,
       # and the Direct3D 11 drawing compared with the CPU drawing (the runner has no graphics card,
@@ -63,11 +81,12 @@ jobs:
           $env:PILLAR_DATA_DIR = "$env:RUNNER_TEMP\pillar-data"
           $env:PILLAR_SELFTEST_DIR = "$env:GITHUB_WORKSPACE\selftest"
           $p = Start-Process -FilePath "dist\Pillar\Pillar.exe" -PassThru
-          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw "self-test did not finish in 5 minutes" }
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "self-test did not finish in 10 minutes" }
           Get-Content selftest\report.txt
           $r = Get-Content selftest\report.txt -Raw
           if ($r -notmatch "all checks passed") { throw "self-test failed" }
           if ($r -notmatch "projector is drawn by the GPU") { throw "the GPU drawing was not used" }
+          if ($r -notmatch "upscaling model is ready on") { throw "AI upscaling was not available" }
 
       - name: Publish GitHub Release
         if: (github.ref_type == 'tag' && startsWith(github.ref_name, 'v')) || (github.event_name == 'workflow_dispatch' && inputs.release)
