@@ -1,0 +1,58 @@
+Pillar @PROJECT_VERSION@ — third-party notices
+==============================================
+
+Pillar itself is released under the MIT licence (Pillar-LICENSE.txt in this folder).
+It is built with, and ships, the following software from other people.
+
+
+1. Qt @Qt6_VERSION@  —  GNU Lesser General Public License v3 (LGPL-3.0-only)
+---------------------------------------------------------------------------
+Copyright (C) The Qt Company Ltd. and other contributors.
+
+Pillar uses these Qt modules, unmodified, as separate DLLs (Qt6*.dll and the
+plugins and QML folders next to Pillar.exe): Qt Core, Gui, Widgets, Network,
+Multimedia, Svg, Qml, Quick and Quick Widgets, plus their plugins.
+
+You may replace these DLLs with your own build of the same Qt version, and
+Pillar will use it. The full source code of this Qt version is available from
+the Qt Project:
+    https://download.qt.io/archive/qt/@Qt6_VERSION_MAJOR@.@Qt6_VERSION_MINOR@/@Qt6_VERSION@/single/
+
+The LGPL-3.0 is in LGPL-3.0.txt; it builds on the GPL-3.0, which is in
+GPL-3.0.txt. Qt contains code from other projects (for example FreeType,
+HarfBuzz, libpng, libjpeg, zlib and PCRE2) under their own permissive licences;
+their notices are listed in Qt's documentation for this version:
+    https://doc.qt.io/qt-@Qt6_VERSION_MAJOR@/licenses-used-in-qt.html
+
+
+2. FFmpeg  —  GNU Lesser General Public License v2.1 or later (LGPL-2.1+)
+------------------------------------------------------------------------
+Copyright (C) the FFmpeg developers.
+
+Video and audio are decoded by FFmpeg through Qt Multimedia. Pillar ships the
+FFmpeg libraries that come with Qt (avcodec, avformat, avutil, swresample,
+swscale), unmodified, as separate DLLs that can be replaced. They are built
+in FFmpeg's LGPL configuration; ffmpeg-build.txt in this folder lists the
+exact files and the licence string the libraries report about themselves.
+FFmpeg's source code: https://ffmpeg.org/download.html (releases at
+https://ffmpeg.org/releases/). The LGPL-2.1 is in LGPL-2.1.txt.
+
+
+3. JSON for Modern C++ (nlohmann/json) 3.11.3  —  MIT
+-----------------------------------------------------
+Copyright (c) 2013-2023 Niels Lohmann. Licence in nlohmann-json-MIT.txt.
+Built into Pillar.exe.
+
+
+4. Bible texts
+--------------
+King James Version (1611/1769), 개역한글 (Korean Revised Version, 1961) and
+口語訳 (Japanese Colloquial Bible, 1955) are in the public domain. (In the
+United Kingdom the King James Version is under Crown patent; printing rights
+there are held by the Crown's patentees.)
+
+
+5. Microsoft Visual C++ runtime
+-------------------------------
+The Visual C++ runtime DLLs are redistributed under the terms of the
+Microsoft Visual Studio licence.

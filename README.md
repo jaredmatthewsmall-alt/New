@@ -6,8 +6,10 @@ This is a **native C++17 / Qt 6 rewrite** of the original Electron (JavaScript) 
 
 ## Installing
 
+Download the installer or the portable zip from the repository's **Releases** page.
+
 - **Installer:** run `Pillar-Setup-1.0.0.exe`. It installs Pillar for your Windows user (no administrator needed) and creates **Desktop** and **Start menu** shortcuts with the Pillar icon. It makes `.pillar` playlists open in Pillar, and adds an uninstaller under Settings ▸ Apps. The installer runs in English, Korean or Japanese.
-- **Portable:** copy the `dist\Pillar` folder anywhere (for example a USB stick) and run `Pillar.exe`. The first time it opens, it offers to add Desktop and Start-menu shortcuts. You can also do this from **File ▸ Create Desktop & Start Menu Shortcuts**. If you move the folder, the shortcuts are updated the next time you open it.
+- **Portable:** unzip `Pillar-Portable-1.0.0.zip` anywhere (for example a USB stick) and run `Pillar.exe`. The first time it opens, it offers to add Desktop and Start-menu shortcuts. You can also do this from **File ▸ Create Desktop & Start Menu Shortcuts**. If you move the folder, the shortcuts are updated the next time you open it.
 - Windows SmartScreen may warn that the app is unsigned. Click **More info → Run anyway**.
 - Upgrading from PulpitShow: your songs, playlists, settings and imported Bibles are copied over automatically the first time Pillar opens.
 
@@ -173,6 +175,14 @@ Click **＋** next to the translation picker and choose a JSON file. Two formats
 
 Only import translations you're licensed to use. KJV, WEB, ASV, YLT, 개역한글 and 口語訳 are public domain. 개역개정, 新改訳 and 新共同訳 are copyrighted. NIV, ESV and NKJV are copyrighted.
 
+### Making a release
+1. Set the new version in `CMakeLists.txt` (`project(Pillar VERSION x.y.z …)`) and in the version lines of `resources/pillar.rc`.
+2. Commit, then push a tag named after it: `git tag vx.y.z && git push origin vx.y.z`.
+3. The Windows workflow builds and tests the program and runs the Direct3D self-test. If all of that passes, it publishes a GitHub Release with `Pillar-Setup-x.y.z.exe` and `Pillar-Portable-x.y.z.zip`. If the tag and the two version numbers don't match, it stops before publishing.
+
+## Licences
+Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified DLLs that can be replaced. The build puts the notices (`THIRD-PARTY-NOTICES.txt`) and the full licence texts in a `licenses` folder next to `Pillar.exe`, and Help ▸ About Pillar ▸ Licences opens it. The Windows build script also records the exact FFmpeg DLLs it shipped, and the licence they report, in `licenses\ffmpeg-build.txt`. It refuses to package an FFmpeg that isn't an LGPL build.
+
 ## Hardware acceleration
 The live views are drawn by the graphics card. These are the projector and stage windows, the Live preview and the Media Inspector preview. On Windows this uses **Direct3D 11** through Qt Quick, Qt's own GPU scene graph. It plays the role WPFDXInterop plays for WPF programs. On other systems Qt picks Vulkan, Metal or OpenGL.
 - **Video:** decoded by Qt Multimedia's FFmpeg backend, with hardware decoding (D3D11VA/DXVA on Windows) when the graphics driver offers it. Each decoded frame goes to every live view as is, and the GPU converts it to RGB. Before, the CPU converted every frame to a picture and composited it again for each view. That copy is now made only when something asks for a still picture: the phone remote's preview, twice a second.
@@ -203,7 +213,9 @@ src/ui/                 control window (split by area: _Library, _Bible, _Live, 
 bibles/                 KJV.json, KRV.json (개역한글), JA1955.json (口語訳)
 resources/              icon, logo, Windows resource file
 third_party/nlohmann/   JSON library (single header, MIT)
-packaging/              build-windows.ps1, installer.nsi (+ the original Electron installer script for reference)
+packaging/              build-windows.ps1, installer.nsi (+ the original Electron installer script for reference),
+                        release-notes.md, licenses/ (third-party notices and licence texts)
+LICENSE                 MIT licence for Pillar
 tests/                  test_reference, test_core, render_samples
 ```
 
@@ -213,4 +225,4 @@ The C++ version has the same features and the same data. Known differences:
 - The stage-layout editor has no arrow-key nudge or Delete-key shortcut. Use the inspector fields and the delete button.
 - Only the widths of the left and right columns are remembered between runs. Double-clicking a panel edge does not reset it.
 - Symbols on buttons (🔍 📖 ⏱ …) use the system's emoji font, so they look a little different from the Electron version.
-- The portable build is a folder (`dist\Pillar`) rather than a single self-extracting `.exe`.
+- The portable build is a zip of the program folder rather than a single self-extracting `.exe`.

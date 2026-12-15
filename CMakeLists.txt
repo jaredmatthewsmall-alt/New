@@ -136,6 +136,13 @@ add_custom_command(TARGET Pillar POST_BUILD
 install(TARGETS Pillar RUNTIME DESTINATION .)
 install(DIRECTORY bibles DESTINATION .)
 install(FILES resources/icon.ico DESTINATION .)
+# Licences: Pillar's own, and the notices and licence texts for what ships with it (Qt, FFmpeg, …)
+configure_file(packaging/licenses/THIRD-PARTY-NOTICES.txt.in ${CMAKE_BINARY_DIR}/THIRD-PARTY-NOTICES.txt @ONLY)
+install(FILES LICENSE DESTINATION licenses RENAME Pillar-LICENSE.txt)
+install(FILES ${CMAKE_BINARY_DIR}/THIRD-PARTY-NOTICES.txt
+              packaging/licenses/LGPL-3.0.txt packaging/licenses/GPL-3.0.txt
+              packaging/licenses/LGPL-2.1.txt packaging/licenses/nlohmann-json-MIT.txt
+        DESTINATION licenses)
 endif()
 
 # ---------- tests ----------

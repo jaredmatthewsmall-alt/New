@@ -34,6 +34,9 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QSlider>
+#include <QDesktopServices>
+#include <QUrl>
+#include <QDir>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QSvgRenderer>
@@ -577,8 +580,17 @@ void ControlWindow::buildMenus() {
         box.setWindowTitle("Pillar");
         box.setIconPixmap(QPixmap(":/pillar/icon.png").scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
         box.setText("<b>Pillar " + QCoreApplication::applicationVersion() + "</b>");
-        box.setInformativeText(t("Worship presentation for churches: songs, Bible passages, media, stage display and phone remote."));
+        box.setInformativeText(t("Worship presentation for churches: songs, Bible passages, media, stage display and phone remote.") + "\n\n" +
+                               t("Pillar is free software under the MIT licence. It uses Qt (LGPL-3.0) and FFmpeg (LGPL-2.1)."));
+        QPushButton *lic = box.addButton(t("Licences"), QMessageBox::ActionRole);
+        box.addButton(QMessageBox::Ok);
         box.exec();
+        if (box.clickedButton() == lic) {
+            // Installed copies keep them in "licenses" next to Pillar.exe
+            const QString dir = QDir(QCoreApplication::applicationDirPath()).filePath("licenses");
+            if (QDir(dir).exists()) QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
+            else QDesktopServices::openUrl(QUrl("https://github.com/jaredmatthewsmall-alt/New/tree/v" + QCoreApplication::applicationVersion() + "/packaging/licenses"));
+        }
     });
 }
 

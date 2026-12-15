@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Pushing a tag such as v1.0.0 also publishes a GitHub Release with the installer and portable zip
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -25,11 +29,24 @@ jobs:
       - name: Install NSIS
         run: choco install nsis -y --no-progress
 
+      - name: Version
+        shell: pwsh
+        run: |
+          $m = Select-String -Path CMakeLists.txt -Pattern 'project\(Pillar VERSION ([0-9.]+)'
+          $v = $m.Matches[0].Groups[1].Value
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$v") {
+            throw "Tag ${{ github.ref_name }} doesn't match the version in CMakeLists.txt ($v): update project(Pillar VERSION ...) first"
+          }
+          if (-not (Select-String -Path resources/pillar.rc -SimpleMatch "`"ProductVersion`", `"$v`"")) {
+            throw "resources/pillar.rc doesn't carry version $v: update its version lines too"
+          }
+          "PILLAR_VERSION=$v" >> $env:GITHUB_ENV
+
       - name: Build, test and package
         shell: pwsh
         run: |
           $env:PATH = "${env:ProgramFiles(x86)}\NSIS;$env:PATH"
-          ./packaging/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -RequireGpu
+          ./packaging/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -RequireGpu -Version $env:PILLAR_VERSION
 
       # The whole program, scripted: songs, Bible, projector window, media, editors, phone remote,
       # and the Direct3D 11 drawing compared with the CPU drawing (the runner has no graphics card,
@@ -46,6 +63,16 @@ jobs:
           if ($r -notmatch "all checks passed") { throw "self-test failed" }
           if ($r -notmatch "projector is drawn by the GPU") { throw "the GPU drawing was not used" }
 
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" `
+            "dist/Pillar-Setup-$env:PILLAR_VERSION.exe" "dist/Pillar-Portable-$env:PILLAR_VERSION.zip" `
+            --title "Pillar $env:PILLAR_VERSION" --notes-file packaging/release-notes.md --verify-tag
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -57,4 +84,4 @@ jobs:
           name: Pillar-windows
           path: |
             dist/Pillar-Setup-*.exe
-            dist/Pillar/
+            dist/Pillar-Portable-*.zip
