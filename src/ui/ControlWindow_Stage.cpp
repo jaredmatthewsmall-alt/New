@@ -8,6 +8,7 @@
 #include "output/ScreenManager.h"
 #include "output/StageView.h"
 #include "remote/QlcClient.h"
+#include "remote/CompanionClient.h"
 
 #include <QCheckBox>
 #include <QColorDialog>
@@ -81,7 +82,8 @@ const std::vector<std::pair<QString, QString>> &macroActions() {
         {"messageHide", "Hide stage message"}, {"clearAll", "Clear all"}, {"clearSlide", "Clear slide text"}, {"clearMedia", "Clear media"},
         {"black", "Black screen on/off"}, {"logo", "Logo on/off"}, {"audienceOn", "Audience screens on"}, {"audienceOff", "Audience screens off"},
         {"stageOn", "Stage screens on"}, {"stageOff", "Stage screens off"},
-        {"qlcFunction", "Lights (QLC+): function"}, {"qlcWidget", "Lights (QLC+): virtual console"}, {"qlcChannel", "Lights (QLC+): DMX channel"}};
+        {"qlcFunction", "Lights (QLC+): function"}, {"qlcWidget", "Lights (QLC+): virtual console"}, {"qlcChannel", "Lights (QLC+): DMX channel"},
+        {"companionPress", "Companion: button"}, {"companionVariable", "Companion: set custom variable"}};
     return a;
 }
 QString actionName(const QString &k) {
@@ -522,6 +524,14 @@ static QString describeAction(ControlWindow *cw, const Json &a) {
         const QString what = v == "press" ? t("press") : v == "PLAY" ? t("play") : v == "STOP" ? t("stop") : v == "NEXT" ? t("next cue") : v == "PREV" ? t("previous cue") : v;
         return "QLC+ " + QString::fromUtf8("“") + pj::str(a, "widgetName") + QString::fromUtf8("” ") + what;
     }
+    if (type == "companionPress") {
+        const QString op = pj::str(a, "op", "press");
+        const QString what = op == "down" ? t("hold down") : op == "up" ? t("let go") : op == "rotate-left" ? t("turn left") : op == "rotate-right" ? t("turn right")
+                           : op == "step" ? t("go to step") + " " + QString::number(int(pj::num(a, "step", 1))) : t("press");
+        return "Companion " + QString("%1/%2/%3 ").arg(int(pj::num(a, "page", 1))).arg(int(pj::num(a, "row", 0))).arg(int(pj::num(a, "column", 0))) + what;
+    }
+    if (type == "companionVariable")
+        return "Companion $(custom:" + pj::str(a, "name") + QString::fromUtf8(") = “") + pj::str(a, "value") + QString::fromUtf8("”");
     if (type == "qlcChannel") return "QLC+ DMX " + QString::number(int(pj::num(a, "address", 1))) + QString::fromUtf8(" → ") + QString::number(int(pj::num(a, "value", 255)));
     return actionName(type);
 }
@@ -563,6 +573,19 @@ void ControlWindow::renderMacros() {
     macroLayout_->addStretch(1);
 }
 
+QString ControlWindow::fillCompanionText(const QString &text) {
+    if (!text.contains('{')) return text;
+    const bool live = cur_.on && !liveKey_.isEmpty() && liveKey_ == cur_.key && liveIdx_ >= 0 && liveIdx_ < int(slides_.size());
+    QString group;
+    if (live) for (int k = liveIdx_; k >= 0 && group.isEmpty(); --k) group = slides_[k].label;
+    QString out = text;
+    out.replace("{title}", cur_.on ? cur_.title : QString());
+    out.replace("{group}", group);
+    out.replace("{slide}", live ? QString::number(liveIdx_ + 1) : QString());
+    out.replace("{text}", live ? slides_[liveIdx_].text : QString());
+    return out;
+}
+
 void ControlWindow::runMacro(const Json &m) {
     bool qlcMissed = false;
     for (const auto &a : pj::at(m, "actions")) {
@@ -593,6 +616,9 @@ void ControlWindow::runMacro(const Json &m) {
         else if (type == "audienceOff") setGroup("audience", false);
         else if (type == "stageOn") setGroup("stage", true);
         else if (type == "stageOff") setGroup("stage", false);
+        else if (type == "companionPress")
+            companion_->button(int(pj::num(a, "page", 1)), int(pj::num(a, "row", 0)), int(pj::num(a, "column", 0)), pj::str(a, "op", "press"), int(pj::num(a, "step", 1)));
+        else if (type == "companionVariable") companion_->setVariable(pj::str(a, "name"), fillCompanionText(pj::str(a, "value")));
         else if (type.startsWith("qlc")) {
             if (!qlc_->connected()) { qlcMissed = true; continue; }
             if (type == "qlcFunction") qlc_->function(int(pj::num(a, "function", -1)), pj::str(a, "mode", "start"));
@@ -624,7 +650,7 @@ void ControlWindow::editMacro(const QString &id) {
 
     QDialog dlg(this);
     dlg.setWindowTitle(t("Macro"));
-    dlg.resize(620, 420);
+    dlg.resize(780, 420);
     auto *v = new QVBoxLayout(&dlg);
     auto *top = new QHBoxLayout;
     auto *name = new QLineEdit(pj::str(draft, "name"), &dlg);
@@ -671,6 +697,14 @@ void ControlWindow::editMacro(const QString &id) {
                 }
                 if (nt == "qlcFunction" && !a.contains("mode")) a["mode"] = "start";
                 if (nt == "qlcWidget" && (!a.contains("value") || !a["value"].is_string())) a["value"] = "press";
+                if (nt == "companionPress") {
+                    for (const char *k : {"page", "row", "column"}) if (!a.contains(k)) a[k] = std::string(k) == "page" ? 1 : 0;
+                    if (!a.contains("op")) a["op"] = "press";
+                }
+                if (nt == "companionVariable") {
+                    if (!a.contains("name")) a["name"] = "pillar_cue";
+                    if (!a.contains("value")) a["value"] = "{title}";
+                }
                 if (nt == "qlcChannel") {
                     if (!a.contains("address")) a["address"] = 1;
                     if (!a.contains("value") || !a["value"].is_number()) a["value"] = 255;
@@ -687,6 +721,7 @@ void ControlWindow::editMacro(const QString &id) {
                 c->setCurrentIndex(std::max(0, c->findData(pj::str(acts[i], key))));
                 connect(c, &QComboBox::activated, box, [&draft, i, c, key] { draft["actions"][i][key] = ss(c->currentData().toString()); });
                 row->addWidget(c, 1);
+                return c;
             };
             std::vector<std::pair<QString, QString>> timers;
             for (const auto &tm : pj::at(st(), "timers")) timers.push_back({pj::str(tm, "id"), pj::str(tm, "name")});
@@ -759,6 +794,36 @@ void ControlWindow::editMacro(const QString &id) {
                     }
                 }
                 if (!qlc_->connected()) c->setToolTip(t("QLC+ isn't connected, so its list is empty: open Lighting (QLC+) to set it up"));
+            } else if (ty == "companionPress") {
+                // page/row/column as Companion shows them: 1/0/0 is page 1's top-left button
+                auto spin = [&](const char *key, int lo, int hi, int def, const QString &prefix) {
+                    auto *sp = new QSpinBox(box);
+                    sp->setRange(lo, hi);
+                    sp->setPrefix(prefix + " ");
+                    sp->setValue(int(pj::num(acts[i], key, def)));
+                    sp->setMaximumWidth(std::string(key) == "page" ? 84 : 76);
+                    connect(sp, qOverload<int>(&QSpinBox::valueChanged), box, [&draft, i, key](int val) { draft["actions"][i][key] = val; });
+                    row->addWidget(sp);
+                    return sp;
+                };
+                spin("page", 1, 99, 1, t("Page"))->setToolTip(t("Companion shows a button's place as page/row/column, for example 1/0/0 for page 1's top-left button"));
+                spin("row", 0, 99, 0, t("Row"));
+                spin("column", 0, 99, 0, t("Col."))->setToolTip(t("Column"));
+                QComboBox *opc = combo({{"press", t("Press")}, {"down", t("Hold down")}, {"up", t("Let go")}, {"rotate-left", t("Turn left")},
+                                        {"rotate-right", t("Turn right")}, {"step", t("Go to step")}}, "op");
+                connect(opc, &QComboBox::activated, box, [&dlg, &draw] { QTimer::singleShot(0, &dlg, draw); });
+                if (pj::str(acts[i], "op") == "step") spin("step", -99, 99, 1, t("Step"));
+            } else if (ty == "companionVariable") {
+                auto *n = new QLineEdit(pj::str(acts[i], "name"), box);
+                n->setPlaceholderText(t("Variable name"));
+                n->setToolTip(t("The name of a custom variable in Companion (Variables ▸ Custom Variables), without custom:"));
+                connect(n, &QLineEdit::textChanged, box, [&draft, i](const QString &s) { draft["actions"][i]["name"] = ss(s.trimmed()); });
+                auto *val = new QLineEdit(pj::str(acts[i], "value"), box);
+                val->setPlaceholderText(t("Value"));
+                val->setToolTip(t("Text to set. {title} is what's open, {group} the live slide's group, {slide} its number, {text} its words."));
+                connect(val, &QLineEdit::textChanged, box, [&draft, i](const QString &s) { draft["actions"][i]["value"] = ss(s); });
+                row->addWidget(n, 1);
+                row->addWidget(val, 2);
             } else if (ty == "qlcChannel") {
                 auto *addr = new QSpinBox(box);
                 addr->setRange(1, 512 * 64);

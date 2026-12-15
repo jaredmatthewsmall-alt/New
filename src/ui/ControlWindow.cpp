@@ -2,6 +2,7 @@
 
 #include "audio/AudioRouting.h"
 #include "remote/QlcClient.h"
+#include "remote/CompanionClient.h"
 
 #include "Dialogs.h"
 #include "Shortcuts.h"
@@ -226,6 +227,13 @@ ControlWindow::ControlWindow(MediaEngine *engine, ScreenManager *screens, Remote
     screens_->setControlWindow(this);
     audioRouter_ = new AudioRouter(engine_, this);
     qlc_ = new QlcClient(this);
+    companion_ = new CompanionClient(this);
+    connect(companion_, &CompanionClient::failed, this, [this](const QString &why) {
+        const qint64 now = nowMs();   // one toast for a burst of failures (a macro with several Companion actions)
+        if (now - companionToastAt_ < 3000) return;
+        companionToastAt_ = now;
+        toast(why);
+    });
     buildUi();
     buildMenus();
 
@@ -324,6 +332,7 @@ void ControlWindow::pushSettings() {
     engine_->setBackground(pj::at(S(), "background"));
     audioRouter_->setSettings(pj::at(S(), "audio"));
     qlc_->setSettings(pj::at(S(), "qlc"));
+    companion_->setSettings(pj::at(S(), "companion"));
     Json ps = previewSettings();
     preview_->setSettings(ps);
     grid_->setSettings(ps);
@@ -443,6 +452,7 @@ QWidget *ControlWindow::buildHeader() {
         m.addAction(t("NDI, Spout and Blackmagic outputs…"), this, &ControlWindow::openVideoOutputs);
         m.addAction(t("Audio and Dante…"), this, &ControlWindow::openAudio);
         m.addAction(t("Lighting (QLC+)…"), this, &ControlWindow::openLighting);
+        m.addAction(t("Companion and Stream Deck…"), this, &ControlWindow::openCompanion);
         m.addAction(t("Stage layouts…"), this, &ControlWindow::openStageLayouts);
         m.addAction(t("Settings…"), this, &ControlWindow::openSettings);
         m.addAction(t("Reset panel sizes"), this, [this] {
@@ -576,6 +586,7 @@ void ControlWindow::buildMenus() {
     file->addAction(t("NDI, Spout and Blackmagic outputs…"), this, &ControlWindow::openVideoOutputs);
     file->addAction(t("Audio and Dante…"), this, &ControlWindow::openAudio);
     file->addAction(t("Lighting (QLC+)…"), this, &ControlWindow::openLighting);
+    file->addAction(t("Companion and Stream Deck…"), this, &ControlWindow::openCompanion);
     file->addAction(t("Settings…"), QKeySequence("Ctrl+,"), this, &ControlWindow::openSettings);
     langMenu_ = file->addMenu(t("Language"));
     for (auto [code, name] : {std::pair{"en", "English"}, std::pair{"ko", "한국어 (Korean)"}, std::pair{"ja", "日本語 (Japanese)"}}) {
@@ -867,6 +878,12 @@ void ControlWindow::goLive(int i) {
     if (logoOn_) { logoOn_ = false; setOn(btnLogo_, false); }
     Json act = slideAction(*it, i);
     runClear(pj::str(act, "clear"), "slide");
+    // the slide's macro (lights, Companion, timers, …) runs each time the slide is shown
+    if (!noSlideMacro_ && !pj::str(act, "macro").isEmpty())
+        if (const Json *m = pj::findById(pj::at(st(), "macros"), ss(pj::str(act, "macro")))) {
+            const Json copy = *m;
+            QTimer::singleShot(0, this, [this, copy] { runMacro(copy); });
+        }
     // A picture or video that's already on screen keeps going (as in ProPresenter): coming back to its
     // slide doesn't start it again, unless it has finished or was cleared
     auto playing = [this](const Json &m) { return media_.is_object() && engine_->stillShowing(pj::str(m, "path")); };
@@ -1100,6 +1117,7 @@ GridSection ControlWindow::sectionFor(const Json &it, const std::vector<Slide> &
         c.note = !sl.notes.isEmpty();
         c.bgMark = pj::at(act, "media").is_object();
         c.clearMark = !pj::str(act, "clear").isEmpty();
+        c.macroMark = !pj::str(act, "macro").isEmpty() && pj::findById(pj::at(st(), "macros"), ss(pj::str(act, "macro")));
         c.disabled = pj::boolean(act, "disabled");
         c.v1 = sl.v1;
         c.v2 = sl.v2;
@@ -1345,7 +1363,11 @@ Json ControlWindow::slideAction(const Json &it, int i) {
 void ControlWindow::refreshAfterTheme() {
     saveSoon();
     rebuildCur();
-    if (!liveKey_.isEmpty() && cur_.on && liveKey_ == cur_.key) goLive(liveIdx_);
+    if (!liveKey_.isEmpty() && cur_.on && liveKey_ == cur_.key) {
+        noSlideMacro_ = true;
+        goLive(liveIdx_);
+        noSlideMacro_ = false;
+    }
 }
 
 void ControlWindow::useLayout(const QString &ref, int slide) {
@@ -1653,6 +1675,19 @@ void ControlWindow::slideMenu(int section, int i, const QPoint &pos) {
     }
     if (themeSource(*it)) {
         add("clear", QString::fromUtf8("⊘"), "Clear when shown…");
+        {
+            const QString curMacro = pj::str(slideAction(*it, i), "macro");
+            QMenu *mm = m.addMenu(QString::fromUtf8("⚡  ") + Style::amp(t("Run macro when shown")));
+            for (const auto &mac : pj::at(st(), "macros")) {
+                QAction *x = mm->addAction(Style::amp(pj::str(mac, "name")));
+                x->setData("macro:" + pj::str(mac, "id"));
+                x->setCheckable(true);
+                x->setChecked(pj::str(mac, "id") == curMacro);
+            }
+            if (!pj::at(st(), "macros").empty()) mm->addSeparator();
+            mm->addAction(QString::fromUtf8("＋  ") + Style::amp(t("New macro…")))->setData("macronew");
+            if (!curMacro.isEmpty()) mm->addAction(Style::amp(t("No macro")))->setData("macronone");
+        }
         add("disable", QString::fromUtf8("⦸"), pj::boolean(slideAction(*it, i), "disabled") ? "Enable slide" : "Disable slide");
     }
     if (pj::at(slideAction(*it, i), "media").is_object()) add("rmbg", QString::fromUtf8("🎞"), "Remove background");
@@ -1688,6 +1723,15 @@ void ControlWindow::slideMenu(int section, int i, const QPoint &pos) {
             if (a == "coldefault") return setGroupColor(group, QColor());
             QColor c = a.startsWith("col:") ? QColor(a.mid(4)) : QColorDialog::getColor(Slides::groupColor(group), this, t("Group colour"));
             if (c.isValid()) setGroupColor(group, c);
+            return;
+        }
+        if (a.startsWith("macro:")) return setSlideMacro(i, a.mid(6));
+        if (a == "macronone") return setSlideMacro(i, QString());
+        if (a == "macronew") {
+            const QString before = QString::fromStdString(pj::at(st(), "macros").dump());
+            editMacro(QString());
+            const Json &M = pj::at(st(), "macros");
+            if (QString::fromStdString(M.dump()) != before && !M.empty()) setSlideMacro(i, pj::str(M.back(), "id"));
             return;
         }
         if (a.startsWith("tag:")) return setSlideTag(i, a.mid(4));
@@ -1832,7 +1876,11 @@ void ControlWindow::mediaDropped(int section, int index, bool insert, const QStr
         acts[key] = cur;
         saveSoon();
         renderSlides();
-        if (liveKey_ == cur_.key && liveIdx_ == index) goLive(index);
+        if (liveKey_ == cur_.key && liveIdx_ == index) {
+            noSlideMacro_ = true;
+            goLive(index);
+            noSlideMacro_ = false;
+        }
         Style::toast(this, t(QString("Background set for slide %1").arg(index + 1)));
         return;
     }
@@ -1845,6 +1893,24 @@ void ControlWindow::mediaDropped(int section, int index, bool insert, const QStr
     slides.insert(slides.begin() + std::min(at, int(slides.size())), s);
     writeSlides(slides);
     Style::toast(this, t(QString("Added slide %1").arg(at + 1)));
+}
+
+void ControlWindow::setSlideMacro(int i, const QString &macroId) {
+    Json *it = curItem();
+    Json *src = it ? themeSource(*it) : nullptr;
+    if (!src) return;
+    Json &acts = pj::obj(*src, "slideActions");
+    const std::string key = std::to_string(i);
+    Json cur = acts.contains(key) ? acts[key] : Json::object();
+    if (macroId.isEmpty()) cur.erase("macro");
+    else cur["macro"] = ss(macroId);
+    if (cur.empty()) acts.erase(key);
+    else acts[key] = cur;
+    saveSoon();
+    renderSlides();
+    if (!macroId.isEmpty())
+        if (const Json *m = pj::findById(pj::at(st(), "macros"), ss(macroId)))
+            Style::toast(this, t(QString::fromUtf8("Slide %1 runs “%2” when shown")).arg(i + 1).arg(pj::str(*m, "name")));
 }
 
 void ControlWindow::removeSlideBackground(int i) {

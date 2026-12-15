@@ -6,6 +6,10 @@
 
 #include "audio/AudioRouting.h"
 #include "remote/QlcClient.h"
+#include "remote/CompanionClient.h"
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QUrl>
 #include "ai/UpscaleJobs.h"
 #include "ai/Upscaler.h"
 #include "ai/VideoUpscale.h"
@@ -712,6 +716,159 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         w->slides_.clear();
         w->renderSlides();
         w->renderSongList();
+    }
+
+    // Companion: a stand-in for Companion's HTTP API (answering as Companion's own code does: 200 "ok",
+    // 204 for an empty button, 404 for an unknown custom variable, 403 with the API turned off) checks
+    // that macros press buttons and set variables, that a slide's macro runs when the slide is shown,
+    // and the remote commands and state the Pillar module for Companion uses
+    {
+        auto chk = [&](bool ok, const QString &what, const QString &got) { check(ok, what + (ok ? QString() : " -> " + got)); };
+        QStringList hits;
+        bool apiOff = false;
+        QTcpServer fake;
+        fake.listen(QHostAddress::LocalHost, 0);
+        QObject::connect(&fake, &QTcpServer::newConnection, &fake, [&] {
+            while (QTcpSocket *sock = fake.nextPendingConnection()) {
+                auto buf = std::make_shared<QByteArray>();
+                QObject::connect(sock, &QTcpSocket::readyRead, sock, [&, sock, buf] {
+                    *buf += sock->readAll();
+                    for (;;) {
+                        const int end = buf->indexOf("\r\n\r\n");
+                        if (end < 0) return;
+                        const QList<QByteArray> lines = buf->left(end).split('\n');
+                        int len = 0;
+                        for (const QByteArray &l : lines)
+                            if (l.toLower().startsWith("content-length:")) len = l.mid(15).trimmed().toInt();
+                        if (buf->size() < end + 4 + len) return;
+                        const QList<QByteArray> first = lines.value(0).trimmed().split(' ');
+                        buf->remove(0, end + 4 + len);
+                        const QString method = QString::fromLatin1(first.value(0)), target = QString::fromLatin1(first.value(1));
+                        const QString path = target.section('?', 0, 0);
+                        int code = 200;
+                        QByteArray body = "ok";
+                        if (path == "/") body = "<!doctype html><title>Bitfocus Companion</title>";
+                        else if (apiOff) { code = 403; body.clear(); }
+                        else if (path.startsWith("/api/location/")) { if (path.section('/', 4, 4).toInt() >= 5) { code = 204; body.clear(); } }
+                        else if (path.startsWith("/api/custom-variable/")) { if (path.section('/', 3, 3) != "pillar_cue") { code = 404; body = "Not found"; } }
+                        else { code = 404; body.clear(); }
+                        if (path != "/") hits << method + " " + QUrl::fromPercentEncoding(target.toUtf8());
+                        const char *reason = code == 200 ? "OK" : code == 204 ? "No Content" : code == 403 ? "Forbidden" : "Not Found";
+                        sock->write("HTTP/1.1 " + QByteArray::number(code) + " " + reason + "\r\nContent-Type: text/html\r\nContent-Length: " +
+                                    QByteArray::number(code == 204 ? 0 : body.size()) + "\r\n\r\n" + (code == 204 ? QByteArray() : body));
+                    }
+                });
+                QObject::connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
+            }
+        });
+        w->S()["companion"] = {{"host", "127.0.0.1"}, {"port", fake.serverPort()}};
+        w->pushSettings();
+        CompanionClient *cc = w->companion();
+        auto testNow = [&] {
+            bool done = false, ok = false;
+            QString msg;
+            cc->test([&](bool o, const QString &m) { ok = o; msg = m; done = true; });
+            for (int i = 0; i < 60 && !done; ++i) wait(50);
+            return std::make_pair(ok, msg);
+        };
+        auto [ok1, msg1] = testNow();
+        chk(ok1, "Companion ▸ Test connection finds Companion", msg1);
+        apiOff = true;
+        auto [ok2, msg2] = testNow();
+        chk(!ok2 && msg2.contains("HTTP Remote Control"), "with Companion's HTTP API off, the test says where to turn it on", msg2);
+        apiOff = false;
+        auto waitHits = [&](int n) { for (int i = 0; i < 60 && hits.size() < n; ++i) wait(50); };
+
+        // a song with a slide that runs a macro when shown
+        const QString sid = qs(uid());
+        pj::arr(w->st(), "songs").push_back({{"id", ss(sid)}, {"title", "Cue test"}, {"author", ""}, {"lyrics", "[Verse 1]\nLine one\n\nLine two\n\n[Chorus]\nLine three"}, {"arrangement", ""}});
+        w->openSong(sid);
+        wait(150);
+        Json &macros = pj::arr(w->st(), "macros");
+        macros.push_back({{"id", "st-comp"}, {"name", "Camera 2"}, {"color", "#5b2a86"},
+                          {"actions", Json::array({{{"type", "companionPress"}, {"page", 1}, {"row", 0}, {"column", 2}, {"op", "press"}},
+                                                   {{"type", "companionPress"}, {"page", 2}, {"row", 1}, {"column", 3}, {"op", "step"}, {"step", 3}},
+                                                   {{"type", "companionVariable"}, {"name", "pillar_cue"}, {"value", "{title} – {group} {slide} A+B&C"}}})}});
+        w->goLive(2);
+        hits.clear();
+        w->runMacro(macros.back());
+        waitHits(3);
+        hits.sort();
+        chk(hits.size() == 3 && hits[0] == "POST /api/custom-variable/pillar_cue/value?value=Cue test – Chorus 3 A+B&C" && hits[1] == "POST /api/location/1/0/2/press" &&
+                hits[2] == "POST /api/location/2/1/3/step?step=3",
+            "a macro presses Companion buttons and sets a custom variable to what's live", hits.join(" | "));
+        QStringList failures;
+        auto conn = QObject::connect(cc, &CompanionClient::failed, w, [&](const QString &m) { failures << m; });
+        hits.clear();
+        w->runMacro({{"id", "x"}, {"name", "x"},
+                     {"actions", Json::array({Json{{"type", "companionPress"}, {"page", 1}, {"row", 7}, {"column", 0}}, Json{{"type", "companionVariable"}, {"name", "nope"}, {"value", "1"}}})}});
+        waitHits(2);
+        for (int i = 0; i < 40 && failures.size() < 2; ++i) wait(50);
+        failures.sort();
+        chk(failures.size() == 2 && failures[0].contains("no button at 1/7/0") && failures[1].contains("no custom variable “nope”"),
+            "a button that isn't there, and an unknown variable, are reported", failures.join(" | "));
+        QObject::disconnect(conn);
+
+        w->setSlideMacro(1, "st-comp");
+        chk(!w->grid_->sections().empty() && w->grid_->sections()[0].cards[1].macroMark && !w->grid_->sections()[0].cards[0].macroMark,
+            "Run macro when shown marks the slide with ⚡", QString());
+        hits.clear();
+        w->goLive(0);
+        wait(300);
+        const int before = int(hits.size());
+        w->goLive(1);
+        waitHits(3);
+        const int shown = int(hits.size());
+        w->refreshAfterTheme();   // redrawing the live slide doesn't run its macro again
+        wait(400);
+        const int redrawn = int(hits.size());
+        w->goLive(1);
+        waitHits(6);
+        chk(before == 0 && shown == 3 && redrawn == 3 && hits.size() == 6, "a slide's macro runs each time the slide is shown, not when it's only redrawn",
+            QString("%1 %2 %3 %4").arg(before).arg(shown).arg(redrawn).arg(hits.size()));
+        w->grab().save(QDir(dir).filePath("35-slide-macro.png"));
+
+        // the remote API, as the Pillar module for Companion uses it
+        auto cmd = [&](const Json &c) { return w->remoteCommand(c); };
+        cmd({{"cmd", "black"}, {"on", true}});
+        cmd({{"cmd", "black"}, {"on", true}});
+        const bool blackOn = w->black_;
+        cmd({{"cmd", "black"}, {"on", false}});
+        chk(blackOn && !w->black_, "black on/off from Companion sets it, rather than toggling", QString());
+        Json r = cmd({{"cmd", "group"}, {"name", "chorus"}});
+        chk(pj::boolean(r, "ok") && w->liveIdx_ == 2, "Go to group shows the chorus", QString::fromStdString(r.dump()));
+        cmd({{"cmd", "first"}});
+        const int firstIdx = w->liveIdx_;
+        cmd({{"cmd", "last"}});
+        chk(firstIdx == 0 && w->liveIdx_ == 2, "first and last slide", QString("%1 %2").arg(firstIdx).arg(w->liveIdx_));
+        r = cmd({{"cmd", "group"}, {"name", "Bridge"}});
+        chk(!pj::boolean(r, "ok") && pj::str(r, "error").contains("Bridge"), "a group that isn't there is answered", QString::fromStdString(r.dump()));
+        const Json state = w->remoteState();
+        const Json &sl = pj::at(state, "slides");
+        chk(sl.size() == 3 && pj::str(sl[1], "group") == "Verse 1" && pj::str(sl[2], "group") == "Chorus" && pj::str(sl[2], "color") == "#b3302a" &&
+                pj::at(pj::at(state, "live"), "logo").is_boolean() && !pj::str(state, "version").isEmpty(),
+            "the remote state has each slide's group and colour, the logo and Pillar's version", QString::fromStdString(sl.dump()).left(300));
+
+        {   // the installer puts the module package in companion\ next to Pillar.exe
+            QDir cdir(QDir(QCoreApplication::applicationDirPath()).filePath("companion"));
+            const QStringList tgz = cdir.entryList({"*.tgz"}, QDir::Files);
+            if (tgz.isEmpty()) report << "INFO  no Companion module package next to Pillar (a development build)\n";
+            else check(QFileInfo(cdir.filePath(tgz[0])).size() > 10000, "the Companion module package is next to Pillar: " + tgz[0]);
+        }
+        shootModal(QDir(dir).filePath("36-companion.png"), [&] { w->openCompanion(); }, 700);
+        shootModal(QDir(dir).filePath("37-macro-companion.png"), [&] { w->editMacro("st-comp"); }, 700);
+        for (auto it = macros.begin(); it != macros.end(); ++it)
+            if (pj::str(*it, "id") == "st-comp") { macros.erase(it); break; }
+        Json &songs = pj::arr(w->st(), "songs");
+        for (auto k = songs.begin(); k != songs.end(); ++k) if (pj::str(*k, "id") == sid) { songs.erase(k); break; }
+        w->clearAll();
+        w->cur_ = ControlWindow::Cur();
+        w->slides_.clear();
+        w->renderSlides();
+        w->renderSongList();
+        w->renderMacros();
+        w->S().erase("companion");
+        w->pushSettings();
     }
 
     // ProPresenter: a ProPresenter 7 song becomes a song (groups, arrangement, CCLI), and a bundle a

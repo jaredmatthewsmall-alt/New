@@ -134,6 +134,7 @@ The control window is laid out like ProPresenter:
 21i. **Bible:** Enter opens and highlights a reference without showing it; click a verse slide to go live. *Split long verses* spreads long verses over more slides, breaking at a full stop or comma.
 21j. **Slides:** right-click ▸ *Disable slide* so Next/Previous skip it. Type a slide number to jump to it.
 21j2. **Motion backgrounds:** a video on a slide (or dropped onto it as its background) keeps playing when you go to another slide and come back to it; it starts again only after it has finished or been cleared.
+21j3. **Slide macros:** right-click a slide ▸ **⚡ Run macro when shown** runs a macro each time that slide is shown (lights, Companion buttons, timers, stage layouts). See *Companion and Stream Deck*.
 21k. **Groups and slide labels** (right-click a song's or presentation's slide, as in ProPresenter):
     - **Group ▸** puts that one slide in Verse 1–4, Pre-Chorus, Chorus, Bridge, Tag, Intro, Outro, Ending, Interlude, Instrumental, or a group you name (*New group…*, remembered for next time). *No group* joins it to the group before. In a song with an arrangement, the arrangement follows the change; a slide in the middle of a group can't be moved on its own there (use Reflow).
     - **Group colour ▸** picks the colour of that group's caption, from a palette or any colour. It applies to the group's name in every song; *Default colour* goes back to Pillar's (Verse blue, Chorus red, …).
@@ -195,12 +196,12 @@ Click **＋** next to the translation picker and choose a JSON file. Two formats
 Only import translations you're licensed to use. KJV, WEB, ASV, YLT, 개역한글 and 口語訳 are public domain. 개역개정, 新改訳 and 新共同訳 are copyrighted. NIV, ESV and NKJV are copyrighted.
 
 ### Making a release
-1. Set the new version in `CMakeLists.txt` (`project(Pillar VERSION x.y.z …)`) and in the version lines of `resources/pillar.rc`.
+1. Set the new version in `CMakeLists.txt` (`project(Pillar VERSION x.y.z …)`), in the version lines of `resources/pillar.rc`, and in `companion-module/package.json`.
 2. Commit, then either push a tag named after it (`git tag vx.y.z && git push origin vx.y.z`), or on GitHub open **Actions ▸ Windows build ▸ Run workflow**, pick the branch, tick **Publish a GitHub Release** and click **Run workflow**.
-3. The Windows workflow builds and tests the program and runs the Direct3D self-test. If all of that passes, it publishes a GitHub Release with `Pillar-Setup-x.y.z.exe` and `Pillar-Portable-x.y.z.zip`. If the tag and the two version numbers don't match, or a release with that version already exists, it stops before publishing.
+3. The Windows workflow builds and tests the program and runs the Direct3D self-test. If all of that passes, it publishes a GitHub Release with `Pillar-Setup-x.y.z.exe`, `Pillar-Portable-x.y.z.zip` and the Companion module `companion-module-pillar-x.y.z.tgz`. If the tag and the two version numbers don't match, or a release with that version already exists, it stops before publishing.
 
 ## Licences
-Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified DLLs that can be replaced. The NDI output is built with the NDI SDK's headers (MIT) and the Blackmagic output with the DeckLink SDK's interface files (Boost licence), both in `third_party`; neither company's libraries are shipped. The Spout output is built from the Spout SDK's sources (BSD-2-Clause). AI upscaling ships Intel's OpenVINO runtime (Apache-2.0), Microsoft's ONNX Runtime (MIT) and DirectML (redistributable under Microsoft's licence), and the Real-ESRGAN model (BSD-3-Clause). The ProPresenter importer uses the field numbers from the community description of ProPresenter 7's format (greyshirtguy/ProPresenter7-Proto, MIT). The build puts the notices (`THIRD-PARTY-NOTICES.txt`) and the full licence texts in a `licenses` folder next to `Pillar.exe`, and Help ▸ About Pillar ▸ Licences opens it. The Windows build script also records the exact FFmpeg DLLs it shipped, and the licence they report, in `licenses\ffmpeg-build.txt`. It refuses to package an FFmpeg that isn't an LGPL build.
+Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified DLLs that can be replaced. The NDI output is built with the NDI SDK's headers (MIT) and the Blackmagic output with the DeckLink SDK's interface files (Boost licence), both in `third_party`; neither company's libraries are shipped. The Spout output is built from the Spout SDK's sources (BSD-2-Clause). AI upscaling ships Intel's OpenVINO runtime (Apache-2.0), Microsoft's ONNX Runtime (MIT) and DirectML (redistributable under Microsoft's licence), and the Real-ESRGAN model (BSD-3-Clause). The Pillar module for Companion is MIT too; its package includes Bitfocus's `@companion-module/base` library (MIT). The ProPresenter importer uses the field numbers from the community description of ProPresenter 7's format (greyshirtguy/ProPresenter7-Proto, MIT). The build puts the notices (`THIRD-PARTY-NOTICES.txt`) and the full licence texts in a `licenses` folder next to `Pillar.exe`, and Help ▸ About Pillar ▸ Licences opens it. The Windows build script also records the exact FFmpeg DLLs it shipped, and the licence they report, in `licenses\ffmpeg-build.txt`. It refuses to package an FFmpeg that isn't an LGPL build.
 
 ## NDI, Spout and Blackmagic outputs (OBS, vMix, Resolume, ATEM, …)
 **File ▸ NDI, Spout and Blackmagic outputs…** (also under More, and in Screen Configuration) sends what's live on the main projector to other video gear. Each output draws its own picture off screen at its own size, so it doesn't depend on a projector being connected. Add as many as you need.
@@ -240,6 +241,43 @@ Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0
   - **Lights (QLC+): virtual console** — press a button, hold it down or let it go; set a slider (0–255); move a cue list to the next or previous cue, play or stop.
   - **Lights (QLC+): DMX channel** — set a channel by its absolute address (universe 2 starts at 513) to a value.
 - So one macro can switch the stage display to *Teaching*, start the sermon timer and bring up the sermon lights.
+
+## Companion and Stream Deck
+**File ▸ Companion and Stream Deck…** connects Pillar and [Bitfocus Companion](https://bitfocus.io/companion), which turns a Stream Deck, a tablet or an X-keys into buttons. It works both ways.
+
+**Stream Deck buttons for Pillar.** The Pillar module for Companion talks to Pillar Remote, the same way as the phone app.
+1. Turn on Pillar Remote: the dialog's **Turn on Pillar Remote** button, or **Remote ▸ Allow phones to control Pillar**.
+2. In Companion, open **Modules ▸ Import module package** and choose `companion-module-pillar-x.y.z.tgz`. The installer puts it in the `companion` folder next to `Pillar.exe` (**Show module file** opens it), and each release also has it as a separate download.
+3. In Companion, add a **Pillar** connection with the address, port (1789) and PIN the dialog shows. Use `127.0.0.1` when Companion runs on the same computer.
+4. Drag buttons from Companion's **Presets** onto the Stream Deck.
+
+What the module offers:
+- **Actions:**
+  - Slides: next, previous, first and last slide, go to slide *n*, go to a group (*Chorus*, or its 2nd time).
+  - Clearing: Clear all, Clear media, Clear slide words, Black and Logo (each as a toggle, on or off).
+  - Playlists and songs: open playlist item *n*, next and previous item, choose a playlist, open a song.
+  - Macros: run one by name, or by its place in the Macros panel.
+  - Timers: start, stop, reset, or show on stage.
+  - Stage: show or hide a stage message, set a stage layout, turn audience or stage screens on or off.
+  - Video play/pause or restart, and show a Bible passage.
+- **Feedbacks:**
+  - Black, Logo, Clear text and media live.
+  - A slide, group or playlist item is live.
+  - A timer is running, over time or on stage.
+  - Stage message on, screens on, connected.
+  - **Slide group colour**, **Group colour** and **Macro colour** colour a button as Pillar does, and turn it red while it's live.
+- **Variables:** what's open, the live and next slide's words and group, the slide number and count, the playlist item, timers (name and time), macro names, and `slide_1_text` to `slide_32_text`.
+- **Presets:** Next/Previous, Clear and Black buttons, 32 slide buttons with the words on them coloured by group, the usual song groups, 12 playlist items, 12 macros, 4 timers, stage and screen buttons, and info buttons (live slide, next slide, title, stage timer, connection).
+
+The module is in `companion-module/` (JavaScript). `npm test` runs its tests, and `npx companion-module-build` makes the package. It needs Companion 3 or later.
+
+**Pillar presses Companion's buttons.** Macros get two more actions:
+- **Companion: button** presses, holds, lets go of or turns a button by its page/row/column (as Companion shows it: `1/0/0` is page 1's top-left button), or moves it to a step.
+- **Companion: set custom variable** sets one of Companion's custom variables. `{title}`, `{group}`, `{slide}` and `{text}` in the value become what's live.
+
+A macro can also run on its own whenever a slide is shown: right-click the slide ▸ **⚡ Run macro when shown**. The slide gets a ⚡ mark. So going to the sermon slide can switch cameras, move a PTZ camera, unmute the pastor's microphone and change the lights, through Companion and QLC+.
+
+In the dialog, enter the Companion computer's address and port (8000 unless you changed it), then click **Test connection**. Companion's **Settings ▸ Protocols ▸ HTTP Remote Control** must be on (it is unless someone turned it off). **Press** tries a button, and **＋ Macro** makes a macro that presses it.
 
 ## Hardware acceleration
 The live views are drawn by the graphics card. These are the projector and stage windows, the Live preview and the Media Inspector preview. On Windows this uses **Direct3D 11** through Qt Quick, Qt's own GPU scene graph. It plays the role WPFDXInterop plays for WPF programs. On other systems Qt picks Vulkan, Metal or OpenGL.
@@ -306,10 +344,11 @@ src/ai/                 AI upscaling: tiled model runner (Upscaler) on OpenVINO 
                         encode with FFmpeg (VideoUpscale), background job queue (UpscaleJobs)
 src/audio/              sound routing: media sound device, input routes (Dante Virtual Soundcard)
 src/remote/             phone remote: HTTP + server-sent events on 1789, UDP discovery on 1790;
-                        QLC+ client (WebSocket to QLC+'s web interface)
+                        QLC+ client (WebSocket to QLC+'s web interface); Companion client (HTTP)
 src/ui/                 control window (split by area: _Library, _Bible, _Live, _Stage, _Remote),
                         dialogs, Shape & Text editor, theme browser, media inspector, screens,
                         stage-layout editor, shortcuts, self-test
+companion-module/       the Pillar module for Bitfocus Companion (JavaScript, with its tests)
 bibles/                 KJV.json, KRV.json (개역한글), JA1955.json (口語訳)
 resources/              icon, logo, Windows resource file, translations (i18n.json)
 resources/models/       AI upscaling model (Real-ESRGAN realesr-general-x4v3): OpenVINO IR (FP16), ONNX (float;

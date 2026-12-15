@@ -21,7 +21,9 @@ param(
     # onnxruntime_providers_shared.dll and DirectML.dll (from the NuGet packages
     # Microsoft.ML.OnnxRuntime.DirectML and Microsoft.AI.DirectML), and their licence files (*.txt)
     [string]$OnnxRuntimeDir = "",
-    [switch]$RequireAI
+    [switch]$RequireAI,
+    # The Pillar module for Bitfocus Companion needs Node.js (npm); stop if it can't be built
+    [switch]$RequireCompanion
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -84,6 +86,32 @@ if ($OnnxRuntimeDir) {
     }
     Get-ChildItem $OnnxRuntimeDir -Filter "*.txt" | Copy-Item -Destination "$dist\licenses"
     Write-Host "ONNX Runtime + DirectML copied"
+}
+
+# The Pillar module for Bitfocus Companion (Stream Deck buttons for Pillar): tested, packaged and put in
+# companion\ next to Pillar.exe, where File ▸ Companion and Stream Deck shows it
+$npm = Get-Command npm -ErrorAction SilentlyContinue
+if ($npm) {
+    $modVersion = (Get-Content "$root\companion-module\package.json" -Raw | ConvertFrom-Json).version
+    if ($modVersion -ne $Version) { throw "companion-module\package.json has version $modVersion, Pillar $($Version): update it too" }
+    Push-Location "$root\companion-module"
+    try {
+        npm ci --no-audit --no-fund
+        if ($LASTEXITCODE) { throw "npm ci failed (companion-module)" }
+        npm test
+        if ($LASTEXITCODE) { throw "Companion module tests failed" }
+        npx companion-module-build
+        if ($LASTEXITCODE) { throw "Companion module build failed" }
+    } finally { Pop-Location }
+    New-Item -ItemType Directory -Force "$dist\companion" | Out-Null
+    $tgz = "$dist\companion\companion-module-pillar-$Version.tgz"
+    Move-Item -Force "$root\companion-module\pillar-$Version.tgz" $tgz
+    Copy-Item $tgz (Join-Path $root "dist\companion-module-pillar-$Version.tgz")
+    Write-Host "Companion module: dist\companion-module-pillar-$Version.tgz"
+} elseif ($RequireCompanion) {
+    throw "npm (Node.js 22) not found: the Companion module can't be built"
+} else {
+    Write-Host "npm not found: skipped the Companion module"
 }
 
 # Every DLL that Pillar.exe and the libraries next to it need must be there (or part of Windows), and

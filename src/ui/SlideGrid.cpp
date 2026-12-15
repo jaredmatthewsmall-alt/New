@@ -270,6 +270,7 @@ void SlideGrid::paintEvent(QPaintEvent *ev) {
             if (c.note) badge(QString::fromUtf8("✎"), QColor(253, 201, 6, 200));
             if (c.bgMark) badge(QString::fromUtf8("🎞"), QColor(11, 50, 117, 220));
             if (c.clearMark) badge(QString::fromUtf8("⊘"), QColor(120, 40, 40, 220));
+            if (c.macroMark) badge(QString::fromUtf8("⚡"), QColor(122, 74, 0, 230));
             // outline
             QColor border = live ? Style::live : ctx ? Style::yellow : sel ? QColor("#4f86e8") : QColor("#30353d");
             p.setBrush(Qt::NoBrush);

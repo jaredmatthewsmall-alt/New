@@ -94,6 +94,7 @@ set(PILLAR_SOURCES
     src/ai/Upscaler.h src/ai/Upscaler.cpp src/ai/UpscaleEngine.h src/ai/OrtUpscale.cpp src/ai/VideoUpscale.h src/ai/VideoUpscale.cpp src/ai/UpscaleJobs.h src/ai/UpscaleJobs.cpp
     src/remote/RemoteServer.h src/remote/RemoteServer.cpp
     src/remote/QlcClient.h src/remote/QlcClient.cpp
+    src/remote/CompanionClient.h src/remote/CompanionClient.cpp
     src/ui/Style.h src/ui/Style.cpp
     src/ui/SlideGrid.h src/ui/SlideGrid.cpp
     src/ui/ControlWindow.h src/ui/ControlWindow.cpp
@@ -110,7 +111,7 @@ set(PILLAR_SOURCES
     src/ui/ScreensDialog.cpp
     src/ui/VideoOutputsDialog.cpp
     src/ui/AudioDialog.cpp
-    src/ui/LightingDialog.cpp
+    src/ui/LightingDialog.cpp src/ui/CompanionDialog.cpp
     src/ui/UpscaleDialog.cpp
     src/ui/Shortcuts.h src/ui/Shortcuts.cpp
     src/ui/SelfTest.cpp

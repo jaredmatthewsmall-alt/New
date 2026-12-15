@@ -16,7 +16,7 @@ struct GridCard {
     QString caption;
     QString tag;           // slide label (Repeat, …), at the right of the caption
     QColor group;          // group colour (Verse, Chorus, …) or invalid
-    bool note = false, bgMark = false, clearMark = false, disabled = false;
+    bool note = false, bgMark = false, clearMark = false, macroMark = false, disabled = false;
     QString bgTip, clearTip;
     int v1 = 0, v2 = 0;    // Bible verses on the card
     // cached picture

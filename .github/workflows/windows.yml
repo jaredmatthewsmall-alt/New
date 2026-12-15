@@ -72,6 +72,10 @@ jobs:
           Copy-Item "$d\ThirdPartyNotices.txt" "$ort\DirectML-ThirdPartyNotices.txt"
           "ONNXRUNTIME_DIR=$ort" >> $env:GITHUB_ENV
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Version
         shell: pwsh
         run: |
@@ -90,7 +94,7 @@ jobs:
         run: |
           $env:PATH = "${env:ProgramFiles(x86)}\NSIS;$env:PATH"
           ./packaging/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -RequireGpu -RequireDeckLink -Version $env:PILLAR_VERSION `
-            -OpenVINODir $env:OPENVINO_CMAKE -FFmpegDir $env:FFMPEG_DEV -OnnxRuntimeDir $env:ONNXRUNTIME_DIR -RequireAI
+            -OpenVINODir $env:OPENVINO_CMAKE -FFmpegDir $env:FFMPEG_DEV -OnnxRuntimeDir $env:ONNXRUNTIME_DIR -RequireAI -RequireCompanion
 
       # The whole program, scripted: songs, Bible, projector window, media, editors, phone remote,
       # and the Direct3D 11 drawing compared with the CPU drawing (the runner has no graphics card,
@@ -116,6 +120,7 @@ jobs:
           if ($r -notmatch "projector is drawn by the GPU") { throw "the GPU drawing was not used" }
           if ($r -notmatch "upscaling model is ready on") { throw "AI upscaling was not available" }
           if ($r -notmatch "ONNX Runtime on DirectML") { throw "AI upscaling with DirectML was not tested" }
+          if ($r -notmatch "Companion module package is next to Pillar") { throw "the Companion module was not packaged" }
 
       - name: Publish GitHub Release
         if: (github.ref_type == 'tag' && startsWith(github.ref_name, 'v')) || (github.event_name == 'workflow_dispatch' && inputs.release)
@@ -128,7 +133,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw "Release $tag already exists: raise the version in CMakeLists.txt and resources/pillar.rc first" }
           $global:LASTEXITCODE = 0
           gh release create $tag `
-            "dist/Pillar-Setup-$env:PILLAR_VERSION.exe" "dist/Pillar-Portable-$env:PILLAR_VERSION.zip" `
+            "dist/Pillar-Setup-$env:PILLAR_VERSION.exe" "dist/Pillar-Portable-$env:PILLAR_VERSION.zip" "dist/companion-module-pillar-$env:PILLAR_VERSION.tgz" `
             --target "${{ github.sha }}" --title "Pillar $env:PILLAR_VERSION" --notes-file packaging/release-notes.md
 
       - uses: actions/upload-artifact@v4
@@ -143,3 +148,4 @@ jobs:
           path: |
             dist/Pillar-Setup-*.exe
             dist/Pillar-Portable-*.zip
+            dist/companion-module-pillar-*.tgz

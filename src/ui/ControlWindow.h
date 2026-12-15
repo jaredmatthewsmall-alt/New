@@ -35,6 +35,7 @@ class MediaEngine;
 class ScreenManager;
 class AudioRouter;
 class QlcClient;
+class CompanionClient;
 class UpscaleJobs;
 class QMenu;
 class QDialog;
@@ -78,6 +79,7 @@ public:
     ScreenManager *screens() const { return screens_; }
     AudioRouter *audioRouter() const { return audioRouter_; }
     QlcClient *qlc() const { return qlc_; }
+    CompanionClient *companion() const { return companion_; }
     RemoteServer *remote() const { return remote_; }
     // Settings with the output size, for previews and thumbnails
     Json previewSettings() const;
@@ -170,6 +172,8 @@ public:
     void timerStop(Json &t);
     void timerReset(Json &t);
     void runMacro(const Json &m);
+    void setSlideMacro(int i, const QString &macroId);
+    QString fillCompanionText(const QString &text);   // {title} {group} {slide} {text} → what is live
     void editMacro(const QString &id);
     void renderStageScreens();
     void renderTimers();
@@ -178,6 +182,7 @@ public:
     void openVideoOutputs();
     void openAudio();
     void openLighting();
+    void openCompanion();
     // AI upscaling of a picture or video (right-click in the media bin or a playlist)
     void upscaleMedia(const QString &path, bool video, const QString &name);
     void showUpscaleJobs();
@@ -309,6 +314,9 @@ private:
     RemoteServer *remote_;
     AudioRouter *audioRouter_ = nullptr;
     QlcClient *qlc_ = nullptr;
+    CompanionClient *companion_ = nullptr;
+    qint64 companionToastAt_ = 0;
+    bool noSlideMacro_ = false;   // going live again only to redraw (theme change): don't run its macro again
     UpscaleJobs *upscaleJobs_ = nullptr;
     QPointer<QDialog> upscaleWin_;
     QHash<QString, bool> upscaleUse_;

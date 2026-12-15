@@ -3,12 +3,14 @@
 #include "ControlWindow.h"
 
 #include "core/BibleRef.h"
+#include "core/Slides.h"
 #include "core/I18n.h"
 #include "core/StageTimer.h"
 #include "remote/RemoteServer.h"
 #include "render/MediaLayer.h"
 #include "render/SlideView.h"
 
+#include <QCoreApplication>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QStyle>
@@ -85,16 +87,26 @@ Json ControlWindow::remoteState() {
     for (const auto &[k, l] : allLayouts()) layouts[ss(k)] = ss(l);
 
     Json live = {{"key", ss(liveKey_)}, {"label", ss(!pj::str(lastPayload_, "label").isEmpty() ? pj::str(lastPayload_, "label") : media_.is_object() ? pj::str(media_, "name") : QString())},
-                 {"black", black_}, {"hidden", hidden_}, {"media", nullptr}};
+                 {"black", black_}, {"hidden", hidden_}, {"media", nullptr},
+                 {"logo", logoOn_ || (media_.is_object() && pj::boolean(media_, "logo"))}};
     if (media_.is_object())
         live["media"] = {{"name", ss(pj::str(media_, "name"))}, {"logo", pj::boolean(media_, "logo")}, {"type", ss(pj::str(media_, "type"))}};
 
     Json cur = nullptr, slides = Json::array();
     if (cur_.on) {
         cur = {{"key", ss(cur_.key)}, {"kind", ss(cur_.kind == "pres" ? "text" : cur_.kind)}, {"title", ss(cur_.title)}, {"sub", ss(cur_.sub)}};
-        for (const Slide &sl : slides_)
+        // group: the group each slide is in (label is only on a group's first slide); color: that group's colour
+        Json *it = curItem();
+        QString group;
+        for (size_t k = 0; k < slides_.size(); ++k) {
+            const Slide &sl = slides_[k];
+            if (!sl.label.isEmpty()) group = sl.label;
+            const QColor gc = group.isEmpty() ? QColor() : Slides::groupColor(group);
+            const bool disabled = it && pj::boolean(slideAction(*it, int(k)), "disabled");
             slides.push_back({{"label", ss(sl.label)}, {"text", ss(sl.text)}, {"notes", ss(sl.notes)},
-                              {"media", sl.hasMedia() ? Json(ss(pj::str(sl.media, "name", "Media"))) : Json()}});
+                              {"media", sl.hasMedia() ? Json(ss(pj::str(sl.media, "name", "Media"))) : Json()},
+                              {"group", ss(group)}, {"color", gc.isValid() ? Json(ss(gc.name())) : Json()}, {"tag", ss(sl.tag)}, {"disabled", disabled}});
+        }
     }
     Json playlists = Json::array();
     for (const auto &p : pj::at(store, "playlists"))
@@ -151,7 +163,8 @@ Json ControlWindow::remoteState() {
             {"message", {{"text", ss(pj::str(stageMsg_, "text"))}, {"on", pj::boolean(stageMsg_, "on")}, {"flash", pj::boolean(stageMsg_, "flash")}}},
             {"macros", macros},
             {"stage", stage},
-            {"layouts", layouts}};
+            {"layouts", layouts},
+            {"version", ss(QCoreApplication::applicationVersion())}};
 }
 
 Json ControlWindow::remoteCommand(const Json &c) {
@@ -160,9 +173,42 @@ Json ControlWindow::remoteCommand(const Json &c) {
     const QString cmd = pj::str(c, "cmd");
     if (cmd == "next") { nav("next"); return ok(); }
     if (cmd == "prev") { nav("prev"); return ok(); }
-    if (cmd == "black") { toggleBlack(); return ok(); }
-    if (cmd == "hide") { toggleHide(); return ok(); }
-    if (cmd == "logo") { toggleLogo(); return ok(); }
+    // black, hide (clear the slide's words) and logo toggle; with "on": true or false they set it instead
+    auto setOrToggle = [&](bool now, auto toggle) {
+        if (!c.contains("on") || !pj::at(c, "on").is_boolean() || pj::boolean(c, "on") != now) toggle();
+        return ok();
+    };
+    if (cmd == "black") return setOrToggle(black_, [this] { toggleBlack(); });
+    if (cmd == "hide") return setOrToggle(hidden_, [this] { toggleHide(); });
+    if (cmd == "logo") return setOrToggle(logoOn_, [this] { toggleLogo(); });
+    if (cmd == "first" || cmd == "last") {
+        if (!cur_.on || slides_.empty()) return fail("Nothing is open.");
+        Json *it = curItem();
+        const int d = cmd == "first" ? 1 : -1;
+        int i = d > 0 ? 0 : int(slides_.size()) - 1;
+        while (it && i >= 0 && i < int(slides_.size()) && pj::boolean(slideAction(*it, i), "disabled")) i += d;
+        if (i < 0 || i >= int(slides_.size())) return fail("Every slide is disabled.");
+        goLive(i);
+        return ok();
+    }
+    if (cmd == "group") {   // the first slide of a group (Chorus, Verse 2, …) in what's open; "n": its 2nd, 3rd … time
+        if (!cur_.on) return fail("Nothing is open.");
+        const QString want = pj::str(c, "name").trimmed();
+        int n = std::max(1, pj::integer(c, "n", 1));
+        for (int k = 0; k < int(slides_.size()); ++k)
+            if (slides_[k].label.compare(want, Qt::CaseInsensitive) == 0 && --n == 0) { goLive(k); return ok(); }
+        return fail(QString::fromUtf8("There's no “%1” here.").arg(want));
+    }
+    if (cmd == "nextItem" || cmd == "prevItem") {
+        Json *pl = playlist();
+        const int n = pl ? int(pj::at(*pl, "items").size()) : 0;
+        const int i = cmd == "nextItem" ? (itemIdx_ < 0 ? 0 : itemIdx_ + 1) : itemIdx_ - 1;
+        if (i < 0 || i >= n) return fail(cmd == "nextItem" ? "That was the last item." : "That was the first item.");
+        if (view_ != "playlist") { view_ = "playlist"; renderLibraries(); renderPlaylists(); }
+        openItem(i);
+        if (pj::boolean(c, "live")) goLive(0);
+        return ok();
+    }
     if (cmd == "clearAll") { clearAll(); return ok(); }
     if (cmd == "clearMedia") { setMedia(Json()); return ok(); }
     if (cmd == "slide") {
@@ -281,6 +327,9 @@ Json ControlWindow::remoteCommand(const Json &c) {
         if (!tm) return fail("That timer is gone.");
         const QString a = pj::str(c, "action");
         if (a == "toggle") { if (pj::boolean(*tm, "running")) timerStop(*tm); else timerStart(*tm); }
+        else if (a == "start") { if (!pj::boolean(*tm, "running")) timerStart(*tm); }
+        else if (a == "stop") { if (pj::boolean(*tm, "running")) timerStop(*tm); }
+        else if (a == "restart") { timerReset(*tm); timerStart(*tm); }
         else if (a == "reset") timerReset(*tm);
         else if (a == "stage") {
             st()["stageTimerId"] = pj::str(st(), "stageTimerId") == id ? Json() : Json(ss(id));

@@ -152,3 +152,12 @@ files using the message and field numbers from this community description of
 the format (https://github.com/greyshirtguy/ProPresenter7-Proto). Licence in
 ProPresenter7-Proto-MIT.txt. ProPresenter is a trademark of Renewed Vision,
 LLC; Pillar is not affiliated with Renewed Vision.
+
+
+14. @companion-module/base (Bitfocus Companion module library)  —  MIT licence
+------------------------------------------------------------------------------
+Copyright (c) Bitfocus AS. The Pillar module for Companion
+(companion\companion-module-pillar-*.tgz) is built with this library and
+includes it, with the libraries it uses; the LICENSE file inside the package
+lists each one with its licence text. Bitfocus Companion is made by Bitfocus
+AS; Pillar is not affiliated with Bitfocus.
