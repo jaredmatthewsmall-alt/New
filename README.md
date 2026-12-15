@@ -8,8 +8,8 @@ This is a **native C++17 / Qt 6 rewrite** of the original Electron (JavaScript) 
 
 Download the installer or the portable zip from the repository's **Releases** page.
 
-- **Installer:** run `Pillar-Setup-1.1.0.exe`. It installs Pillar for your Windows user (no administrator needed) and creates **Desktop** and **Start menu** shortcuts with the Pillar icon. It makes `.pillar` playlists open in Pillar, and adds an uninstaller under Settings ▸ Apps. The installer runs in English, Korean or Japanese.
-- **Portable:** unzip `Pillar-Portable-1.1.0.zip` anywhere (for example a USB stick) and run `Pillar.exe`. The first time it opens, it offers to add Desktop and Start-menu shortcuts. You can also do this from **File ▸ Create Desktop & Start Menu Shortcuts**. If you move the folder, the shortcuts are updated the next time you open it.
+- **Installer:** run `Pillar-Setup-1.1.1.exe`. It installs Pillar for your Windows user (no administrator needed) and creates **Desktop** and **Start menu** shortcuts with the Pillar icon. It makes `.pillar` playlists open in Pillar, and adds an uninstaller under Settings ▸ Apps. The installer runs in English, Korean or Japanese.
+- **Portable:** unzip `Pillar-Portable-1.1.1.zip` anywhere (for example a USB stick) and run `Pillar.exe`. The first time it opens, it offers to add Desktop and Start-menu shortcuts. You can also do this from **File ▸ Create Desktop & Start Menu Shortcuts**. If you move the folder, the shortcuts are updated the next time you open it.
 - Windows SmartScreen may warn that the app is unsigned. Click **More info → Run anyway**.
 - Upgrading from PulpitShow: your songs, playlists, settings and imported Bibles are copied over automatically the first time Pillar opens.
 
@@ -26,7 +26,7 @@ From a *x64 Native Tools Command Prompt for VS 2022*:
 ```
 powershell -ExecutionPolicy Bypass -File packaging\build-windows.ps1 -QtDir C:\Qt\6.8.1\msvc2022_64
 ```
-The script configures and builds, then runs the tests. Next it installs into `dist\Pillar` and runs `windeployqt` to add the Qt DLLs, plugins, QML modules and VC++ runtime. Add `-RequireGpu` to make the build stop if the GPU drawing can't be included. Last, it makes `dist\Pillar-Setup-1.1.0.exe` with `packaging\installer.nsi` (skipped if NSIS is not installed).
+The script configures and builds, then runs the tests. Next it installs into `dist\Pillar` and runs `windeployqt` to add the Qt DLLs, plugins, QML modules and VC++ runtime. Add `-RequireGpu` to make the build stop if the GPU drawing can't be included. Last, it makes `dist\Pillar-Setup-1.1.1.exe` with `packaging\installer.nsi` (skipped if NSIS is not installed).
 
 To build by hand (or open the folder in Visual Studio or Qt Creator, which read `CMakeLists.txt` directly):
 ```

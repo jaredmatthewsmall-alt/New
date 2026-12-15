@@ -1,5 +1,8 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
+## What's new in 1.1.1
+- Pillar now has its own home on GitHub (jaredmatthewsmall-alt/pillar); Help ▸ About ▸ Licences links there when the licence files aren't next to Pillar.exe.
+
 ## What's new in 1.1
 - **AI upscaling for pictures and videos:** right-click media ▸ **✨ Upscale with AI…** makes a larger, sharper copy (fit the projector, 2× or 4×) in the background, and can switch your playlists over to it. It runs on Intel NPUs, Intel graphics and the processor (OpenVINO), on NVIDIA, AMD and other DirectX 12 graphics cards (DirectML), and on AMD Ryzen AI NPUs when AMD's Ryzen AI Software is installed.
 - **NDI output** for OBS, vMix and other NDI receivers, with an optional transparent background for lyrics over cameras.
