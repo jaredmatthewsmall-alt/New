@@ -181,8 +181,8 @@ Only import translations you're licensed to use. KJV, WEB, ASV, YLT, 개역한�
 
 ### Making a release
 1. Set the new version in `CMakeLists.txt` (`project(Pillar VERSION x.y.z …)`) and in the version lines of `resources/pillar.rc`.
-2. Commit, then push a tag named after it: `git tag vx.y.z && git push origin vx.y.z`.
-3. The Windows workflow builds and tests the program and runs the Direct3D self-test. If all of that passes, it publishes a GitHub Release with `Pillar-Setup-x.y.z.exe` and `Pillar-Portable-x.y.z.zip`. If the tag and the two version numbers don't match, it stops before publishing.
+2. Commit, then either push a tag named after it (`git tag vx.y.z && git push origin vx.y.z`), or on GitHub open **Actions ▸ Windows build ▸ Run workflow**, pick the branch, tick **Publish a GitHub Release** and click **Run workflow**.
+3. The Windows workflow builds and tests the program and runs the Direct3D self-test. If all of that passes, it publishes a GitHub Release with `Pillar-Setup-x.y.z.exe` and `Pillar-Portable-x.y.z.zip`. If the tag and the two version numbers don't match, or a release with that version already exists, it stops before publishing.
 
 ## Licences
 Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified DLLs that can be replaced. The build puts the notices (`THIRD-PARTY-NOTICES.txt`) and the full licence texts in a `licenses` folder next to `Pillar.exe`, and Help ▸ About Pillar ▸ Licences opens it. The Windows build script also records the exact FFmpeg DLLs it shipped, and the licence they report, in `licenses\ffmpeg-build.txt`. It refuses to package an FFmpeg that isn't an LGPL build.
