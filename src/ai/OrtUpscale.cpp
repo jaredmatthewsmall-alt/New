@@ -25,6 +25,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <d3d12.h>
 #include <dxgi1_4.h>
 #else
 #include <dlfcn.h>
@@ -37,6 +38,7 @@ namespace {
 // The start of ONNX Runtime's OrtDmlApi (dml_provider_factory.h, which needs DirectML.h to compile)
 struct DmlApiStart {
     OrtStatus *(ORT_API_CALL *SessionOptionsAppendExecutionProvider_DML)(OrtSessionOptions *options, int device_id);
+    OrtStatus *(ORT_API_CALL *SessionOptionsAppendExecutionProvider_DML1)(OrtSessionOptions *options, void *dml_device, void *cmd_queue);
 };
 
 // One loaded onnxruntime library
@@ -186,6 +188,58 @@ QList<Adapter> adapters() {
 }
 #endif
 
+#ifdef _WIN32
+// DirectML on exactly the graphics adapter Pillar listed: Pillar makes the Direct3D 12 device itself
+// (ONNX Runtime's own adapter numbering can differ from Windows'), on Windows' WARP renderer for a
+// software adapter. Returns an empty string, or what went wrong.
+template <class T> void release(T *&p) { if (p) { p->Release(); p = nullptr; } }
+
+QString appendDml(const OrtApi *a, const DmlApiStart *dml, OrtSessionOptions *so, int index, const QString &ortDir) {
+    // DirectML.dll from Pillar's folder (Windows' own copy is older): loaded first, so ONNX Runtime uses it too
+    static HMODULE dmlLib = LoadLibraryExW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(ortDir + "/DirectML.dll").utf16()), nullptr,
+                                           LOAD_WITH_ALTERED_SEARCH_PATH);
+    using CreateFn = HRESULT(WINAPI *)(ID3D12Device *, UINT, REFIID, void **);
+    auto create = dmlLib ? reinterpret_cast<CreateFn>(reinterpret_cast<void *>(GetProcAddress(dmlLib, "DMLCreateDevice"))) : nullptr;
+    if (!create) return "DirectML.dll is missing";
+    IDXGIFactory4 *f = nullptr;
+    IDXGIAdapter1 *ad = nullptr;
+    ID3D12Device *dev = nullptr;
+    ID3D12CommandQueue *queue = nullptr;
+    IUnknown *dmlDev = nullptr;
+    QString err;
+    if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory4), reinterpret_cast<void **>(&f)))) return "DXGI isn't available";
+    if (f->EnumAdapters1(UINT(index), &ad) == DXGI_ERROR_NOT_FOUND) err = "the graphics adapter is gone";
+    if (err.isEmpty() && FAILED(D3D12CreateDevice(ad, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), reinterpret_cast<void **>(&dev)))) {
+        DXGI_ADAPTER_DESC1 d{};
+        ad->GetDesc1(&d);
+        IDXGIAdapter *warp = nullptr;
+        if (((d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || d.VendorId == 0x1414) && SUCCEEDED(f->EnumWarpAdapter(__uuidof(IDXGIAdapter), reinterpret_cast<void **>(&warp)))) {
+            if (FAILED(D3D12CreateDevice(warp, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), reinterpret_cast<void **>(&dev)))) dev = nullptr;
+            warp->Release();
+        }
+        if (!dev) err = "this graphics adapter has no Direct3D 12";
+    }
+    if (err.isEmpty()) {
+        D3D12_COMMAND_QUEUE_DESC qd{};
+        qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+        if (FAILED(dev->CreateCommandQueue(&qd, __uuidof(ID3D12CommandQueue), reinterpret_cast<void **>(&queue)))) err = "couldn't make a Direct3D 12 queue";
+    }
+    // IID of IDMLDevice (DirectML.h)
+    static const GUID iidDml = {0x6dbd6437, 0x96fd, 0x423f, {0xa9, 0x8c, 0xae, 0x5e, 0x7c, 0x2a, 0x57, 0x3f}};
+    if (err.isEmpty()) {
+        const HRESULT hr = create(dev, 0, iidDml, reinterpret_cast<void **>(&dmlDev));
+        if (FAILED(hr)) err = QString("DirectML couldn't start (0x%1)").arg(quint32(hr), 8, 16, QChar('0'));
+    }
+    if (err.isEmpty()) err = check(a, dml->SessionOptionsAppendExecutionProvider_DML1(so, dmlDev, queue));   // the session keeps its own references
+    release(dmlDev);
+    release(queue);
+    release(dev);
+    release(ad);
+    release(f);
+    return err;
+}
+#endif
+
 class OrtEngine : public Engine {
 public:
     OrtLib *lib = nullptr;
@@ -304,7 +358,11 @@ std::unique_ptr<Engine> UpscaleEngine::ortOpen(const QString &id, QString *error
             const DmlApiStart *dml = nullptr;
             e = check(a, a->GetExecutionProviderApi("DML", ORT_API_VERSION, reinterpret_cast<const void **>(&dml)));
             if (e.isEmpty() && !dml) e = "this ONNX Runtime has no DirectML";
+#ifdef _WIN32
+            if (e.isEmpty()) e = appendDml(a, dml, so, id.mid(4).toInt(), QFileInfo(libPath).absolutePath());
+#else
             if (e.isEmpty()) e = check(a, dml->SessionOptionsAppendExecutionProvider_DML(so, id.mid(4).toInt()));
+#endif
         } else if (amd) {
             std::vector<const char *> keys, vals;
             for (const auto &kv : opts) { keys.push_back(kv.first.constData()); vals.push_back(kv.second.constData()); }

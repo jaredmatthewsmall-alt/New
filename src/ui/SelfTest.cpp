@@ -570,9 +570,11 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             // ONNX Runtime gives the same picture: DirectML (on the software adapter when there's no
             // graphics card, as on a build server), and on the processor with the float model and the
             // AMD NPU's INT8 model
+            bool dmlTried = false;   // one DirectML run is enough (a build server lists the software adapter twice)
             for (const auto &x : Upscale::devices(true)) {
                 const bool dml = x.id.startsWith("DML:");
-                if (!(x.id.startsWith("ORTCPU") || (dml && (x.label.contains("Basic Render") || x.label.contains("Microsoft"))))) continue;
+                if (!(x.id.startsWith("ORTCPU") || (dml && !dmlTried && (x.label.contains("Basic Render") || x.label.contains("Microsoft"))))) continue;
+                dmlTried |= dml;
                 Upscaler o;
                 QString oerr;
                 tm.restart();
