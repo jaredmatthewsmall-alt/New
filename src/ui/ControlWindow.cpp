@@ -16,6 +16,7 @@
 #include "render/MediaLayer.h"
 #include "render/SlideRenderer.h"
 #include "render/ThumbCache.h"
+#include "core/ProPresenter.h"
 #include "render/SlideView.h"
 
 #include <QAbstractSpinBox>
@@ -561,6 +562,7 @@ void ControlWindow::buildMenus() {
     file->addAction(t("New Song"), this, [this] { newSong(); });
     file->addAction(t("New Presentation"), this, [this] { editPres(QString(), view_ == "playlist"); });
     file->addAction(t("Import songs (ChordPro or text)…"), this, &ControlWindow::importSongs);
+    file->addAction(t("Import from ProPresenter…"), this, &ControlWindow::importProPresenter);
 #ifdef Q_OS_WIN
     file->addSeparator();
     file->addAction(t("Create desktop and Start menu shortcuts"), this, [this] { pillarCreateShortcuts(this); });
@@ -1631,17 +1633,20 @@ void ControlWindow::dragEnterEvent(QDragEnterEvent *e) {
 }
 
 void ControlWindow::dropEvent(QDropEvent *e) {
-    QStringList media;
+    QStringList media, pro;
     for (const QUrl &u : e->mimeData()->urls()) {
         if (!u.isLocalFile()) continue;
         const QString p = u.toLocalFile();
         if (p.endsWith(".pillar", Qt::CaseInsensitive) || p.endsWith(".pulpit", Qt::CaseInsensitive)) openPlaylistFile(p);
+        else if (ProPresenter::isProPresenterFile(p)) pro << p;
         else media << p;
     }
+    if (!pro.isEmpty()) importProPresenterFiles(pro);
     if (!media.isEmpty()) addPathsToFolder(media, folder());
 }
 
 void ControlWindow::openFile(const QString &path) {
     if (path.endsWith(".pillar", Qt::CaseInsensitive) || path.endsWith(".pulpit", Qt::CaseInsensitive)) openPlaylistFile(path);
+    else if (ProPresenter::isProPresenterFile(path)) importProPresenterFiles({path});
     else addPathsToFolder({path}, folder());
 }

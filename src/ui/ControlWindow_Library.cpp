@@ -5,6 +5,7 @@
 #include "Dialogs.h"
 #include "Style.h"
 #include "core/I18n.h"
+#include "core/ProPresenter.h"
 #include "core/StageTimer.h"
 #include "core/Store.h"
 #include "render/MediaLayer.h"
@@ -12,6 +13,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDir>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -554,6 +556,7 @@ void ControlWindow::popNewMenu(QWidget *anchor, const QString &where) {
     m.addAction(QString::fromUtf8("▭  ") + t("New Presentation") + "\tCtrl+N", this, [this, toPl] { editPres(QString(), toPl); });
     m.addAction(QString::fromUtf8("♪  ") + t("New Song"), this, [this] { newSong(); });
     m.addAction(QString::fromUtf8("⤓  ") + t("Import songs (ChordPro or text)…"), this, &ControlWindow::importSongs);
+    m.addAction(QString::fromUtf8("⤓  ") + t("Import from ProPresenter…"), this, &ControlWindow::importProPresenter);
     if (where == "library") {
         m.addSeparator();
         m.addAction(QString::fromUtf8("📚  ") + t("New Library"), this, &ControlWindow::newLibrary);
@@ -856,8 +859,13 @@ void ControlWindow::editCurrent() {
 }
 
 void ControlWindow::importSongs() {
-    const QStringList files = QFileDialog::getOpenFileNames(this, t("Import songs"), QString(),
-                                                            "Songs (ChordPro, text) (*.cho *.chopro *.chordpro *.crd *.pro *.txt);;All files (*)");
+    const QStringList picked = QFileDialog::getOpenFileNames(this, t("Import songs"), QString(),
+                                                             "Songs (ChordPro, text, ProPresenter) (*.cho *.chopro *.chordpro *.crd *.pro *.txt *.pro6 *.pro5 *.proBundle);;All files (*)");
+    if (picked.isEmpty()) return;
+    // ProPresenter's files (.pro is also a ChordPro name: told apart by what's inside)
+    QStringList files, pro;
+    for (const QString &f : picked) (ProPresenter::isProPresenterFile(f) ? pro : files) << f;
+    if (!pro.isEmpty()) importProPresenterFiles(pro);
     if (files.isEmpty()) return;
     int n = 0;
     QString last;
@@ -879,6 +887,81 @@ void ControlWindow::importSongs() {
     if (view_ == "lib:songs") renderItems();
     if (!last.isEmpty()) openSong(last);
     Style::toast(this, t("Imported songs") + QString(": %1").arg(n));
+}
+
+// ----- ProPresenter -----
+void ControlWindow::importProPresenter() {
+    const QStringList files = QFileDialog::getOpenFileNames(
+        this, t("Import from ProPresenter"), QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation),
+        "ProPresenter (*.pro *.pro6 *.pro5 *.proBundle);;All files (*)");
+    if (!files.isEmpty()) importProPresenterFiles(files);
+}
+
+void ControlWindow::importProPresenterFiles(const QStringList &files) {
+    // Songs (only words) go to Songs; presentations with pictures or videos go to the library that's
+    // open, or a "ProPresenter" library. A bundle's media is unpacked into Pillar's data folder.
+    QString libId = (view_.startsWith("lib:") && view_ != "lib:songs") ? view_.mid(4) : QString();
+    if (!libId.isEmpty() && !pj::at(st(), "libraries").is_array()) libId.clear();
+    bool libFound = false;
+    for (const auto &l : pj::at(st(), "libraries")) libFound |= pj::str(l, "id") == libId;
+    if (!libFound) libId.clear();
+    auto presLibrary = [&]() {
+        if (!libId.isEmpty()) return libId;
+        for (const auto &l : pj::at(st(), "libraries"))
+            if (pj::str(l, "name") == "ProPresenter") return libId = pj::str(l, "id");
+        Json lib = {{"id", uid()}, {"name", "ProPresenter"}};
+        pj::arr(st(), "libraries").push_back(lib);
+        return libId = pj::str(lib, "id");
+    };
+    int songs = 0, pres = 0, missing = 0;
+    QStringList failed;
+    QString lastSong, lastPres;
+    const QString mediaRoot = QDir(Store::dataDir()).filePath("ProPresenter media");
+    for (const QString &f : files) {
+        QString unpack = QDir(mediaRoot).filePath(QFileInfo(f).completeBaseName());
+        for (int k = 2; QFileInfo::exists(unpack); ++k) unpack = QDir(mediaRoot).filePath(QFileInfo(f).completeBaseName() + QString(" %1").arg(k));
+        QList<ProPresenter::Document> docs;
+        QString err;
+        if (!ProPresenter::readFile(f, unpack, &docs, &err)) {
+            failed << QFileInfo(f).fileName();
+            continue;
+        }
+        for (const ProPresenter::Document &d : docs) {
+            missing += int(d.missingMedia.size());
+            const QString id = qs(uid());
+            if (d.song) {
+                Json song = {{"id", ss(id)}, {"title", ss(d.title)}, {"author", ss(d.author)}, {"copyright", ss(d.copyright)},
+                             {"ccli", ss(d.ccli)}, {"lyrics", ss(d.text.isEmpty() ? QString("@blank") : d.text)}};
+                if (!d.arrangement.isEmpty()) song["arrangement"] = ss(d.arrangement);
+                pj::arr(st(), "songs").push_back(song);
+                lastSong = id;
+                ++songs;
+            } else {
+                pj::arr(st(), "presentations").push_back({{"id", ss(id)}, {"libId", ss(presLibrary())}, {"title", ss(d.title)}, {"text", ss(d.text)}});
+                lastPres = id;
+                ++pres;
+            }
+        }
+    }
+    saveSoon();
+    renderSongList();
+    renderLibraries();
+    if (!lastPres.isEmpty()) {
+        view_ = "lib:" + libId;
+        renderLibraries();
+        renderPlaylists();
+        openPres(lastPres);
+        renderItems();
+    } else if (!lastSong.isEmpty()) {
+        if (view_ == "lib:songs") renderItems();
+        openSong(lastSong);
+    }
+    QStringList msg;
+    if (songs || pres)
+        msg << t("Imported from ProPresenter") + QString(": ") + QString::fromUtf8("♪ %1  ·  ▭ %2").arg(songs).arg(pres);
+    if (missing) msg << t("Pictures or videos not found on this computer") + QString(": %1").arg(missing);
+    if (!failed.isEmpty()) msg << t("Not a ProPresenter document") + ": " + failed.join(", ");
+    Style::toast(this, msg.join("\n"));
 }
 
 // ----- playlist files -----

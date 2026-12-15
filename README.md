@@ -130,7 +130,7 @@ The control window is laid out like ProPresenter:
     - **＋ Add to current presentation** puts the selected verses into the presentation you have open (or last had open). Its **▾** chooses another presentation, starts a new one, or adds the passage to the playlist.
 21f. **Custom stage layouts (Stage tab ▸ Layouts…, or More ▸ Stage layouts…):** design your own stage display like ProPresenter. Add objects (Current/Next Slide Text, Current/Next Slide picture, Slide Notes, Clock, Stage Timer, Stage Message, Slide Title, your own Text), drag to move, drag a corner to resize, arrow keys nudge. Set size, colour, alignment, label, fill and border per object, and a background per layout. Text shrinks to fit its box. Pick a custom layout (★) for any stage screen, in macros or from the phone remote, or click **Use on all stage screens**.
 21g. **Logo button → any slide:** Settings ▸ *Logo button shows* ▸ *A slide*, then pick the slide (e.g. a church logo slide in a presentation). The Logo button (L or F12) shows it, and pressing it again goes back to what was showing.
-21h. **Songs:** *Arrangement* in the song editor sets the order groups are sung (e.g. `V1, C, V2, C, B, C`; short forms V/C/B/PC/T/I/O). *Copyright* and *CCLI Song #* add a copyright line (Settings ▸ Song copyright line: first, last, every slide or none; plus your CCLI License #). **⤓ Import** in the Songs tab (or Library ＋) brings in ChordPro (.cho/.chordpro) or text files; chords are removed and sections kept.
+21h. **Songs:** *Arrangement* in the song editor sets the order groups are sung (e.g. `V1, C, V2, C, B, C`; short forms V/C/B/PC/T/I/O). *Copyright* and *CCLI Song #* add a copyright line (Settings ▸ Song copyright line: first, last, every slide or none; plus your CCLI License #). **⤓ Import** in the Songs tab (or Library ＋) brings in ChordPro (.cho/.chordpro) or text files; chords are removed and sections kept. ProPresenter files are imported too (see *Importing from ProPresenter*).
 21i. **Bible:** Enter opens and highlights a reference without showing it; click a verse slide to go live. *Split long verses* spreads long verses over more slides, breaking at a full stop or comma.
 21j. **Slides:** right-click ▸ *Disable slide* so Next/Previous skip it. Type a slide number to jump to it.
 21e. **Preview screen:** click **Audience ▾** under the Live preview to switch it between what the audience sees and what the stage display shows.
@@ -194,7 +194,7 @@ Only import translations you're licensed to use. KJV, WEB, ASV, YLT, 개역한�
 3. The Windows workflow builds and tests the program and runs the Direct3D self-test. If all of that passes, it publishes a GitHub Release with `Pillar-Setup-x.y.z.exe` and `Pillar-Portable-x.y.z.zip`. If the tag and the two version numbers don't match, or a release with that version already exists, it stops before publishing.
 
 ## Licences
-Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified DLLs that can be replaced. The NDI output is built with the NDI SDK's headers (MIT) and the Blackmagic output with the DeckLink SDK's interface files (Boost licence), both in `third_party`; neither company's libraries are shipped. The Spout output is built from the Spout SDK's sources (BSD-2-Clause). AI upscaling ships Intel's OpenVINO runtime (Apache-2.0), Microsoft's ONNX Runtime (MIT) and DirectML (redistributable under Microsoft's licence), and the Real-ESRGAN model (BSD-3-Clause). The build puts the notices (`THIRD-PARTY-NOTICES.txt`) and the full licence texts in a `licenses` folder next to `Pillar.exe`, and Help ▸ About Pillar ▸ Licences opens it. The Windows build script also records the exact FFmpeg DLLs it shipped, and the licence they report, in `licenses\ffmpeg-build.txt`. It refuses to package an FFmpeg that isn't an LGPL build.
+Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified DLLs that can be replaced. The NDI output is built with the NDI SDK's headers (MIT) and the Blackmagic output with the DeckLink SDK's interface files (Boost licence), both in `third_party`; neither company's libraries are shipped. The Spout output is built from the Spout SDK's sources (BSD-2-Clause). AI upscaling ships Intel's OpenVINO runtime (Apache-2.0), Microsoft's ONNX Runtime (MIT) and DirectML (redistributable under Microsoft's licence), and the Real-ESRGAN model (BSD-3-Clause). The ProPresenter importer uses the field numbers from the community description of ProPresenter 7's format (greyshirtguy/ProPresenter7-Proto, MIT). The build puts the notices (`THIRD-PARTY-NOTICES.txt`) and the full licence texts in a `licenses` folder next to `Pillar.exe`, and Help ▸ About Pillar ▸ Licences opens it. The Windows build script also records the exact FFmpeg DLLs it shipped, and the licence they report, in `licenses\ffmpeg-build.txt`. It refuses to package an FFmpeg that isn't an LGPL build.
 
 ## NDI, Spout and Blackmagic outputs (OBS, vMix, Resolume, ATEM, …)
 **File ▸ NDI, Spout and Blackmagic outputs…** (also under More, and in Screen Configuration) sends what's live on the main projector to other video gear. Each output draws its own picture off screen at its own size, so it doesn't depend on a projector being connected. Add as many as you need.
@@ -259,6 +259,26 @@ Right-click a picture or video in the media bin, or a media item in a playlist, 
 - **Requirements:** any 64-bit Windows PC works (on the processor). Intel NPUs need Intel's NPU driver; graphics need a recent driver (DirectX 12 for NVIDIA and AMD cards); AMD NPUs need Ryzen AI Software (above).
 - Not handled yet: a video's rotation flag (phone videos filmed upright) and HDR videos are upscaled as stored.
 
+## Importing from ProPresenter
+**File ▸ Import from ProPresenter…** (also under Library ＋) reads ProPresenter's own files. You can also drag them onto Pillar's window.
+
+- **ProPresenter 7 and later:** `.pro` files, from ProPresenter for Windows or Mac. The same `.pro` name is used by ChordPro; Pillar tells them apart by what's inside.
+- **ProPresenter 6 and 5:** `.pro6` and `.pro5` files, including the Windows version's text.
+- **Bundles:** `.proBundle` files (a document with its pictures and videos). The media is unpacked into `ProPresenter media` in Pillar's data folder.
+
+What comes across:
+- Each group (Verse 1, Chorus, …) with its slides' words.
+- Slide notes, as stage notes.
+- The chosen arrangement.
+- CCLI author, copyright and song number.
+- Pictures and videos on slides.
+
+A document with only words becomes a **song**. One with pictures or videos becomes a **presentation**: it goes in the open library, or in a new *ProPresenter* library.
+
+Media is looked for where the document says it is. If it isn't there, Pillar looks for a file of the same name next to the document, in its `Media` folder, and in `Documents\ProPresenter\Media`. Pictures or videos that can't be found are left out, the words are kept, and Pillar says how many were missing.
+
+Pillar doesn't copy ProPresenter's look: slides use your Pillar theme. In ProPresenter 7, export documents with **File ▸ Export ▸ ProPresenter** (or as a bundle, to include the media). ProPresenter 7's library also holds its documents as `.pro` files under `Documents\ProPresenter\Libraries`. ProPresenter 6's are in `Documents\ProPresenter6`.
+
 ## Where your data lives
 Songs, playlists, themes and settings are stored in `%APPDATA%\Pillar\library.json` (`~/.local/share/Pillar` on Linux), in the same format as the Electron version. Imported Bibles are stored in `%APPDATA%\Pillar\bibles\`. Set `PILLAR_DATA_DIR` to use a different folder.
 
@@ -267,7 +287,8 @@ Songs, playlists, themes and settings are stored in `%APPDATA%\Pillar\library.js
 CMakeLists.txt
 src/main.cpp            start-up, single instance (a second launch hands its .pillar file to the first)
 src/core/               no windows: data store + migration, Bible loading/search, reference parser,
-                        slides from songs/text/scripture, themes, stage timers, translations (en/ko/ja)
+                        slides from songs/text/scripture, themes, stage timers, translations (en/ko/ja),
+                        ProPresenter importer (.pro/.pro6/.proBundle) with its own unzip
 src/render/             slide renderer (1920×1080, auto-fit text, text effects, objects), image filters,
                         media playback layer, live slide view with fades, thumbnail cache
 src/render/gpu/         hardware-accelerated live views: Qt Quick scene (Scene.qml), colour-matrix and
@@ -290,6 +311,7 @@ resources/models/       AI upscaling model (Real-ESRGAN realesr-general-x4v3): O
 tools/                  make_upscale_model.py (converts the upscaling model)
 third_party/nlohmann/   JSON library (single header, MIT)
 third_party/ndi/        NDI SDK headers (MIT); the NDI Runtime is loaded at run time
+tests/data/propresenter/ sample ProPresenter 7/6 files and a bundle, made for the tests
 third_party/decklink/   Blackmagic DeckLink SDK 12.0 interface files (Boost licence)
 third_party/spout/      Spout SDK SpoutDX sources (BSD-2-Clause), built on Windows only
 third_party/onnxruntime/ ONNX Runtime C API headers (MIT); onnxruntime itself is loaded at run time

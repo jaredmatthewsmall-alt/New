@@ -1,5 +1,10 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
+## What's new since 1.1.2
+- **Import from ProPresenter** (File menu, Library ＋, or drag the files onto Pillar). Reads ProPresenter 7 `.pro` files, ProPresenter 6/5 `.pro6`/`.pro5` files and `.proBundle` bundles.
+  - Brings across groups, slide words, notes, the arrangement, CCLI details, and the pictures and videos on slides.
+  - Documents with only words become songs; ones with pictures or videos become presentations.
+
 ## What's new in 1.1.2
 - **New Song** now works like New Presentation: it makes an *Untitled song* with one blank slide in the default theme, with nothing to fill in first. Right-click the slide ▸ **Edit slide…** (F2) to type the words; the editor shows the slide in its theme as you type.
 

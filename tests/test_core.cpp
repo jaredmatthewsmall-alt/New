@@ -1,11 +1,16 @@
 // Checks of the core logic ported from the control window: slides, songs, timers, translations, store.
 #include "core/I18n.h"
+#include "core/ProPresenter.h"
 #include "core/Slides.h"
 #include "core/StageTimer.h"
 #include "core/Store.h"
 #include "core/Themes.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
 #include <cstdio>
 
 static int fails = 0;
@@ -73,6 +78,66 @@ int main(int argc, char **argv) {
 
     Json th = Themes::normTheme({{"box", {{"fill", {{"on", true}}}}}});
     check(th["box"]["fill"]["on"] == true && th["box"]["fill"]["color"] == "#000000" && th["text"]["size"] == 110, "theme merge");
+
+
+    {   // ProPresenter documents (tests/data/propresenter: made for these checks)
+        const QString dir = QStringLiteral(PILLAR_TEST_DATA) + "/propresenter";
+        QTemporaryDir tmp;
+        QList<ProPresenter::Document> docs;
+        QString err;
+        check(ProPresenter::isProPresenterFile(dir + "/Amazing Grace.pro"), "ProPresenter 7 .pro is recognised");
+        check(ProPresenter::readFile(dir + "/Amazing Grace.pro", tmp.filePath("a"), &docs, &err) && docs.size() == 1, "ProPresenter 7 song reads", err);
+        if (docs.size() == 1) {
+            const auto &d = docs[0];
+            check(d.song && d.title == "Amazing Grace" && d.author == "John Newton" && d.ccli == "22025" && d.copyright == "1779 Public Domain",
+                  "ProPresenter 7: title, author, CCLI", d.title + " / " + d.author + " / " + d.ccli + " / " + d.copyright);
+            check(d.arrangement == "Verse 1, Chorus, Verse 2, Chorus", "ProPresenter 7: arrangement", d.arrangement);
+            check(d.text.contains(QString::fromUtf8("I once was lost but now I’m found")) && d.text.contains("// Start softly")
+                      && d.text.contains(QString::fromUtf8("놀라운 은혜 나 같은 죄인 🙏\n살리신 주")),
+                  "ProPresenter 7: words (RTF, Unicode, emoji) and notes", d.text);
+            Json song = {{"title", ss(d.title)}, {"lyrics", ss(d.text)}, {"arrangement", ss(d.arrangement)}};
+            QStringList labels;
+            for (const Slide &sl : Slides::forSong(song)) labels << (sl.label.isEmpty() ? "-" : sl.label);
+            check(labels.join(",") == "Verse 1,-,Chorus,Verse 2,Chorus", "ProPresenter 7 song plays in its arrangement", labels.join(","));
+        }
+        docs.clear();
+        check(ProPresenter::readFile(dir + "/Be Thou My Vision.pro6", tmp.filePath("b"), &docs, &err) && docs.size() == 1, "ProPresenter 6 song reads", err);
+        if (docs.size() == 1) {
+            const auto &d = docs[0];
+            check(d.song && d.title == "Be Thou My Vision" && d.author == "Mary Byrne" && d.ccli == "30639" && d.arrangement == "Verse 2, Verse 1",
+                  "ProPresenter 6: details and arrangement", d.arrangement);
+            check(d.text == "[Verse 1]\nBe thou my vision\nO Lord of my heart\n\nNaught be all else to me\nSave that thou art\n// Key of D\n\n"
+                            "[Verse 2]\nBe thou my wisdom\nAnd thou my true word",
+                  "ProPresenter 6: XAML, plain and RTF text", d.text);
+        }
+        docs.clear();
+        check(ProPresenter::readFile(dir + "/Welcome.pro", tmp.filePath("c"), &docs, &err) && docs.size() == 1, "ProPresenter 7 presentation reads", err);
+        if (docs.size() == 1) {
+            const auto &d = docs[0];
+            auto sl = Slides::parse(d.text);
+            check(!d.song && d.media == 2 && d.missingMedia.size() == 1 && sl.size() == 4 && sl[0].hasMedia() && sl[1].hasMedia() && sl[1].text == "Welcome to church"
+                      && !sl[2].hasMedia() && sl[2].text == "Announcements" && Slides::isBlank(sl[3]),
+                  "ProPresenter 7: pictures found by name, a missing video left out", d.text);
+            check(sl.size() && QFileInfo(pj::str(sl[0].media, "path")).fileName() == "welcome-picture.png", "the picture is the one next to the file");
+        }
+        docs.clear();
+        check(ProPresenter::readFile(dir + "/Welcome bundle.proBundle", tmp.filePath("d"), &docs, &err) && docs.size() == 1, "ProPresenter bundle reads", err);
+        if (docs.size() == 1) {
+            auto sl = Slides::parse(docs[0].text);
+            const QString pic = sl.empty() ? QString() : pj::str(sl[0].media, "path");
+            check(pic.startsWith(QDir(tmp.filePath("d")).absolutePath()) && QFileInfo(pic).size() == QFileInfo(dir + "/welcome-picture.png").size(),
+                  "bundle: its picture is unpacked and used", pic);
+        }
+        {
+            QFile cho(tmp.filePath("song.pro"));
+            cho.open(QIODevice::WriteOnly);
+            cho.write("{title: Song}\n[G]Hello [C]world\n");
+            cho.close();
+            check(!ProPresenter::isProPresenterFile(cho.fileName()), "a ChordPro .pro file stays ChordPro");
+        }
+        check(ProPresenter::rtfToText("{\\rtf1\\ansi{\\fonttbl\\f0 Arial;}\\pard Caf\\'e9\\par {\\*\\x hidden}x\\u8217?y}") == QString::fromUtf8("Café\nx’y"),
+              "RTF to text", ProPresenter::rtfToText("{\\rtf1\\ansi{\\fonttbl\\f0 Arial;}\\pard Caf\\'e9\\par {\\*\\x hidden}x\\u8217?y}"));
+    }
 
     std::printf("%s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;

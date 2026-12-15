@@ -40,6 +40,7 @@
 #include <QTimer>
 #include "core/Slides.h"
 #include "core/I18n.h"
+#include "core/ProPresenter.h"
 #include <QLabel>
 #include <QPushButton>
 #include <QPlainTextEdit>
@@ -567,6 +568,103 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             w->renderSlides();
             w->renderSongList();
         }
+    }
+
+    // ProPresenter: a ProPresenter 7 song becomes a song (groups, arrangement, CCLI), and a bundle a
+    // presentation whose picture is unpacked and shown (the files are tests/data/propresenter's)
+    {
+        const QString songFile = QDir(dir).filePath("Amazing Grace.pro"), bundleFile = QDir(dir).filePath("Welcome bundle.proBundle");
+        auto put = [](const QString &path, const char *b64) {
+            QFile f(path);
+            if (f.open(QIODevice::WriteOnly)) f.write(QByteArray::fromBase64(b64));
+        };
+        put(songFile,
+            "CgIIAhImCiQyQUU2QkUzMS0yMzRELTQ5MjUtOTEzMi0wMDhENTQ5NTg1MTEaDUFtYXppbmcgR3JhY2VSJgokMjU1OEUxN0MtNDI2Qy00NzBFLUE3RkEtM0FG"
+            "RjZDRkUzNDA0WtABCiYKJDI1NThFMTdDLTQyNkMtNDcwRS1BN0ZBLTNBRkY2Q0ZFMzQwNBIGU3VuZGF5GiYKJEVBMTE1MTYyLTc0RUUtNDY2QS04QTAwLTA0"
+            "RDY3QjQwMjY2RhomCiQ4REI4MDEzQy00MzZGLTQ2NDgtQTEzQy00MjNBODMzRTU2NjcaJgokOEJCMkEzRjQtNDVFMi00MkY4LThBMUItQjEyNUQwMUExOTNG"
+            "GiYKJDhEQjgwMTNDLTQzNkYtNDY0OC1BMTNDLTQyM0E4MzNFNTY2N2KDAQoxCiYKJEVBMTE1MTYyLTc0RUUtNDY2QS04QTAwLTA0RDY3QjQwMjY2RhIHVmVy"
+            "c2UgMRImCiRCQUY4OTgzOC1FNzhDLTRFMEMtOEYwMi0zRjhBNzYyRURBOTgSJgokOUIwOTRDMEQtMzY2Qy00MUE1LUIyQzAtNkE2QUM1OUY0RURBYloKMAom"
+            "CiQ4REI4MDEzQy00MzZGLTQ2NDgtQTEzQy00MjNBODMzRTU2NjcSBkNob3J1cxImCiQ2RkFFRjVCQy0xOTU4LTQ5NEYtQUUzNy0zRTU2MTZEMjU4NzdiWwox"
+            "CiYKJDhCQjJBM0Y0LTQ1RTItNDJGOC04QTFCLUIxMjVEMDFBMTkzRhIHVmVyc2UgMhImCiRFMzZCMjcyRC1DNzA3LTQ1NzYtQkVBMS1BN0UyN0MxRTY1QkZq"
+            "9QUKJgokQkFGODk4MzgtRTc4Qy00RTBDLThGMDItM0Y4QTc2MkVEQTk4UsgFCiYKJEU4MEQ5MDI0LUJBRkMtNDY2QS1CNUZBLThBMDRBMTk1MDM3OTABSAu6"
+            "AZgFEpUFCv0CCvoCCvcCCiYKJDE1MUNBNkM1LThGQUItNDk4Qi05RDdGLUEzMjQ1OTRDRUNEOBIGTHlyaWNzasQCKsECe1xydGYxXGFuc2lcYW5zaWNwZzEy"
+            "NTJcY29jb2FydGYyODcwClxjb2NvYXRleHRzY2FsaW5nMFxjb2NvYXBsYXRmb3JtMHtcZm9udHRibFxmMFxmc3dpc3NcZmNoYXJzZXQwIEFyaWFsLUJsYWNr"
+            "O30Ke1xjb2xvcnRibDtccmVkMjU1XGdyZWVuMjU1XGJsdWUyNTU7fQp7XCpcZXhwYW5kZWRjb2xvcnRibDs7fQpccGFyZFx0eDU2MFx0eDExMjBccGFyZGly"
+            "bmF0dXJhbFxxY1xwYXJ0aWdodGVuZmFjdG9yMAoKXGYwXGJcZnMxMjAgXGNmMSBcc3Ryb2tlYzAgQW1hemluZyBncmFjZSBob3cgc3dlZXQgdGhlIHNvdW5k"
+            "XApUaGF0IHNhdmVkIGEgd3JldGNoIGxpa2UgbWV9EpICCo8Ce1xydGYxXGFuc2lcYW5zaWNwZzEyNTJcY29jb2FydGYyODcwClxjb2NvYXRleHRzY2FsaW5n"
+            "MFxjb2NvYXBsYXRmb3JtMHtcZm9udHRibFxmMFxmc3dpc3NcZmNoYXJzZXQwIEFyaWFsLUJsYWNrO30Ke1xjb2xvcnRibDtccmVkMjU1XGdyZWVuMjU1XGJs"
+            "dWUyNTU7fQp7XCpcZXhwYW5kZWRjb2xvcnRibDs7fQpccGFyZFx0eDU2MFx0eDExMjBccGFyZGlybmF0dXJhbFxxY1xwYXJ0aWdodGVuZmFjdG9yMAoKXGYw"
+            "XGJcZnMxMjAgXGNmMSBcc3Ryb2tlYzAgU3RhcnQgc29mdGx5fWABat8DCiYKJDlCMDk0QzBELTM2NkMtNDFBNS1CMkMwLTZBNkFDNTlGNEVEQVKyAwomCiRE"
+            "RTg0QzcxNC1FQUYzLTQyRDUtQTY4Ri0zNzRBQThBMjU0MTAwAUgLugGCAxL/Agr8Agr5Agr2AgomCiQxMzA2RTc1Qi01Q0JDLTQyOEMtODA1Ri1CMkNFQzFD"
+            "OEREMzISBkx5cmljc2rDAirAAntccnRmMVxhbnNpXGFuc2ljcGcxMjUyXGNvY29hcnRmMjg3MApcY29jb2F0ZXh0c2NhbGluZzBcY29jb2FwbGF0Zm9ybTB7"
+            "XGZvbnR0YmxcZjBcZnN3aXNzXGZjaGFyc2V0MCBBcmlhbC1CbGFjazt9CntcY29sb3J0Ymw7XHJlZDI1NVxncmVlbjI1NVxibHVlMjU1O30Ke1wqXGV4cGFu"
+            "ZGVkY29sb3J0Ymw7O30KXHBhcmRcdHg1NjBcdHgxMTIwXHBhcmRpcm5hdHVyYWxccWNccGFydGlnaHRlbmZhY3RvcjAKClxmMFxiXGZzMTIwIFxjZjEgXHN0"
+            "cm9rZWMwIEkgb25jZSB3YXMgbG9zdCBidXQgbm93IElcJzkybSBmb3VuZFwKV2FzIGJsaW5kIGJ1dCBub3cgSSBzZWV9YAFqywMKJgokNkZBRUY1QkMtMTk1"
+            "OC00OTRGLUFFMzctM0U1NjE2RDI1ODc3Up4DCiYKJEU3OUZBMUM2LTVDOUQtNDAzOC04OEMxLUI1MTNFRTBFOUI4OTABSAu6Ae4CEusCCugCCuUCCuICCiYK"
+            "JDA5RUJFNzY1LUMxNDctNDUxRC1BNTU3LUY2REExMzUwMzEwRhIGTHlyaWNzaq8CKqwCe1xydGYxXGFuc2lcYW5zaWNwZzEyNTJcY29jb2FydGYyODcwClxj"
+            "b2NvYXRleHRzY2FsaW5nMFxjb2NvYXBsYXRmb3JtMHtcZm9udHRibFxmMFxmc3dpc3NcZmNoYXJzZXQwIEFyaWFsLUJsYWNrO30Ke1xjb2xvcnRibDtccmVk"
+            "MjU1XGdyZWVuMjU1XGJsdWUyNTU7fQp7XCpcZXhwYW5kZWRjb2xvcnRibDs7fQpccGFyZFx0eDU2MFx0eDExMjBccGFyZGlybmF0dXJhbFxxY1xwYXJ0aWdo"
+            "dGVuZmFjdG9yMAoKXGYwXGJcZnMxMjAgXGNmMSBcc3Ryb2tlYzAgTXkgY2hhaW5zIGFyZSBnb25lXApJXCc5MnZlIGJlZW4gc2V0IGZyZWV9YAFqvwQKJgok"
+            "RTM2QjI3MkQtQzcwNy00NTc2LUJFQTEtQTdFMjdDMUU2NUJGUpIECiYKJDBFQjNBNkE1LTgxNkItNDZCNy1BNThBLTdCRkYyRkZCMkY3RDABSAu6AeIDEt8D"
+            "CtwDCtkDCtYDCiYKJDNEMEFDQzE5LTQzRUMtNEUzRC05MDAyLTIwRkE0RDhCMTQ0ORIGTHlyaWNzaqMDKqADe1xydGYxXGFuc2lcYW5zaWNwZzEyNTJcY29j"
+            "b2FydGYyODcwClxjb2NvYXRleHRzY2FsaW5nMFxjb2NvYXBsYXRmb3JtMHtcZm9udHRibFxmMFxmc3dpc3NcZmNoYXJzZXQwIEFyaWFsLUJsYWNrO30Ke1xj"
+            "b2xvcnRibDtccmVkMjU1XGdyZWVuMjU1XGJsdWUyNTU7fQp7XCpcZXhwYW5kZWRjb2xvcnRibDs7fQpccGFyZFx0eDU2MFx0eDExMjBccGFyZGlybmF0dXJh"
+            "bFxxY1xwYXJ0aWdodGVuZmFjdG9yMAoKXGYwXGJcZnMxMjAgXGNmMSBcc3Ryb2tlYzAgXHUtMjAwOTY/XHUtMTg1NjQ/XHUtMTQ2Njg/IFx1LTE0NTI4P1x1"
+            "LTEwNzI0PyBcdS0yMDMyOD8gXHUtMjE0Nzk/XHUtMTQ1Mjg/IFx1LTE0MTQwP1x1LTE0NDcyPyB7XHVjMFx1LTEwMTc5IFx1LTg2MjUgfVwKXHUtMTYyMDQ/"
+            "XHUtMTgwMDQ/XHUtMTU2NDg/IFx1LTE0MDg0P31gAXIjCgtKb2huIE5ld3RvbiINUHVibGljIERvbWFpbijzDTCJrAE=");
+        put(bundleFile,
+            "UEsDBBQAAAAIAKqKj13ZYaTVnwMAAMkGAAALAAAAV2VsY29tZS5wcm/tlTuLJFUUx+ka2V1qszYQNmpERAbv9H0/dqP7RMQFGRBFKtiamuqZnu2uaqtqHssw"
+            "iYYmgoK5GPgZBANBFBdF8MuYeqp72WiDwdik+ta5/3v63HN+51Se3cumb+dvMceMp8og6UhEPKaANMMe4eCdMYooLfGDux/Xq6pd10fPJ/k7OZxKyifKBUHC"
+            "J404owzZ5GGFkwqRWh2lGL1rZaUWBCNLqQfvmiPHXESWx+gwDcEqOuqiToTEKBATASMeVEIuJIqSxZwzpg1JbuuPUGm1Z0hayRAXKSEbOUPCamuT5Mzy7f9a"
+            "5RnoJHKCCPAHOpM4uI8Ba5mo8haffZHltwzx8N1RSaISQoqIlIoGrqoUctQQhD0Zw1HSaYon790//GEyym1kymFGkOJUIu4hEKPglbvolQmBU+5Ann03ebZ/"
+            "OR4QmBANmUWRMQr+bUQaYwGXY4EoxW1SZvo4p4vlqn44n88/6uuun/dQl7ap5x8uq+G8q/v55a5WaLMzHGyakzffuHdn+vorNp5Mzr5/Lb9lAQ7/2RulOAVB"
+            "tPVISQ01SEIhQ0JELCWJfeAEYzOm4cfJb3vTX/byn/fyP7P8+TbZKXoqtDMoJAa0UUOhfkCQEpoKFolzhk7vfPCsW1b92bfZ/jfZddENC1KUTb/cPqrNCaGC"
+            "FlVbtSVsUa1wvnsb6quhr8rVsjnBO8tmVQ6Ltlvj62LRNsNwtCoWuFj0l8u+LxbVadn19YBntluWK+RWZfX00U1+DWdXbQfiR0VXH1MhipOurptxcbQ6r+F3"
+            "q9ov6qtN2RzXxy/1YC82ZXdcDFdCYngSQvHWsuyaEpJerorPqtEwLE9Oh7pZlNXQdjjPx7iOIDLQz4pqQWZFP3Tt07rCsxe9NxvaWXV63lWnN3mbr7fZFMwa"
+            "liKiEQNXmmhkXVLIO2+wwk5qx6d3X4Dx/sMHcsr/Cz2zCWDy0xaT2/Tf4edbTIiOFFsqAH8LREUDfZWMQoIB9tbwoKXeYfJ3Nv0ry//I8t+z/NctJiQkRezI"
+            "FNMBaIT+sQRax1i4lnE2aMZfYvJ1tv/V/5jMbNO0501Vr+tm6G8Ov9zOIK2ZTwEzFByHGSQcR4ZyjZJMlmosnfVxN4OK/U/HAzLoYGEPGTfOAT6uNPdIe5gD"
+            "GkanCm6K84NXU/S4vVgCQ2vIG2QXXSyP6/Zg3V4AP5/ktxzLu1nLiXFeOhjIfPysBGBBKymRF0ITYIlTPQ7P+08m/wJQSwMEFAAAAAgAqoqPXYX9etNoAAAA"
+            "jAAAACoAAABVc2Vycy9zb21lb25lL1BpY3R1cmVzL3dlbGNvbWUtcGljdHVyZS5wbmfrDPBz5+WS4mJgYOD19HAJAtIOQKzCwQQkt+WtPgqkgj1dHEMq5rw9"
+            "H8jJoCBy4ID4cZ9lxqsU/1i0HGS6k/b2c+lhVt4MR+aoCw1iJguIYR5MFm9aZjTdfMl+Z6DxDJ6ufi7rnBKaAFBLAQIUAxQAAAAIAKqKj13ZYaTVnwMAAMkG"
+            "AAALAAAAAAAAAAAAAACAAQAAAABXZWxjb21lLnByb1BLAQIUAxQAAAAIAKqKj12F/XrTaAAAAIwAAAAqAAAAAAAAAAAAAACAAcgDAABVc2Vycy9zb21lb25l"
+            "L1BpY3R1cmVzL3dlbGNvbWUtcGljdHVyZS5wbmdQSwUGAAAAAAIAAgCRAAAAeAQAAAAA");
+        check(ProPresenter::isProPresenterFile(songFile) && ProPresenter::isProPresenterFile(bundleFile), "ProPresenter files are recognised");
+        const size_t songsBefore = pj::at(w->st(), "songs").size(), presBefore = pj::at(w->st(), "presentations").size(),
+                     libsBefore = pj::at(w->st(), "libraries").size();
+        w->importProPresenterFiles({songFile, bundleFile});
+        wait(400);
+        const Json &songs = pj::at(w->st(), "songs");
+        const Json *ns = songs.size() == songsBefore + 1 ? &songs[songs.size() - 1] : nullptr;
+        check(ns && pj::str(*ns, "title") == "Amazing Grace" && pj::str(*ns, "author") == "John Newton" && pj::str(*ns, "ccli") == "22025"
+                  && pj::str(*ns, "arrangement") == "Verse 1, Chorus, Verse 2, Chorus",
+              "a ProPresenter song is imported with its arrangement and CCLI details");
+        const Json &pres = pj::at(w->st(), "presentations");
+        const Json *np = pres.size() == presBefore + 1 ? &pres[pres.size() - 1] : nullptr;
+        check(np && pj::str(*np, "title") == "Welcome" && w->cur_.on && w->slides_.size() == 4 && w->slides_[0].hasMedia()
+                  && QFileInfo(pj::str(w->slides_[0].media, "path")).isFile() && w->slides_[1].text == "Welcome to church",
+              "a ProPresenter bundle becomes a presentation with its picture");
+        wait(500);
+        w->grab().save(QDir(dir).filePath("33-propresenter-import.png"));
+        if (ns) {
+            const QString id = pj::str(*ns, "id");
+            Json &sl = pj::arr(w->st(), "songs");
+            for (auto i = sl.begin(); i != sl.end(); ++i) if (pj::str(*i, "id") == id) { sl.erase(i); break; }
+        }
+        if (np) {
+            const QString id = pj::str(*np, "id");
+            Json &pl = pj::arr(w->st(), "presentations");
+            for (auto i = pl.begin(); i != pl.end(); ++i) if (pj::str(*i, "id") == id) { pl.erase(i); break; }
+        }
+        Json &libs = pj::arr(w->st(), "libraries");
+        if (libs.size() > libsBefore) libs.erase(libs.begin() + long(libsBefore), libs.end());
+        w->cur_ = ControlWindow::Cur();
+        w->slides_.clear();
+        w->view_ = "playlist";
+        w->renderSlides();
+        w->renderSongList();
+        w->renderLibraries();
+        w->renderPlaylists();
+        QDir(QDir(Store::dataDir()).filePath("ProPresenter media")).removeRecursively();
     }
 
     // AI upscaling: the model enlarges ×4 faithfully and sharper than plain enlarging, without seams

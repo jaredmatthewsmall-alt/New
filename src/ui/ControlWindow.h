@@ -139,6 +139,8 @@ public:
     void renderSongList();
     void openPlaylistFile(const QString &path);
     void importSongs();
+    void importProPresenter();
+    void importProPresenterFiles(const QStringList &files);
 
     // ----- themes -----
     // ref = "<themeId>/<layoutId>"

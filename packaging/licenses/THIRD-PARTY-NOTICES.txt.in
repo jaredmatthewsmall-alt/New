@@ -143,3 +143,12 @@ DirectML.dll is redistributed unmodified from the NuGet package
 Microsoft.AI.DirectML under its licence terms, which allow it to be
 distributed in applications built with machine-learning frameworks. The terms
 and notices are in DirectML-LICENSE.txt and DirectML-ThirdPartyNotices.txt.
+
+
+13. ProPresenter 7 file format description (greyshirtguy/ProPresenter7-Proto)  —  MIT licence
+------------------------------------------------------------------------------
+Copyright (c) 2023 greyshirtguy. Pillar's ProPresenter importer reads .pro
+files using the message and field numbers from this community description of
+the format (https://github.com/greyshirtguy/ProPresenter7-Proto). Licence in
+ProPresenter7-Proto-MIT.txt. ProPresenter is a trademark of Renewed Vision,
+LLC; Pillar is not affiliated with Renewed Vision.

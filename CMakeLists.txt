@@ -61,6 +61,8 @@ add_library(pillar_core STATIC
     src/core/StageTimer.h src/core/StageTimer.cpp
     src/core/I18n.h src/core/I18n.cpp
     src/core/Slides.h src/core/Slides.cpp
+    src/core/Zip.h src/core/Zip.cpp
+    src/core/ProPresenter.h src/core/ProPresenter.cpp
     resources/pillar.qrc
 )
 target_include_directories(pillar_core PUBLIC src third_party)
@@ -306,7 +308,7 @@ configure_file(packaging/licenses/THIRD-PARTY-NOTICES.txt.in ${CMAKE_BINARY_DIR}
 install(FILES LICENSE DESTINATION licenses RENAME Pillar-LICENSE.txt)
 install(FILES ${CMAKE_BINARY_DIR}/THIRD-PARTY-NOTICES.txt
               packaging/licenses/LGPL-3.0.txt packaging/licenses/GPL-3.0.txt
-              packaging/licenses/LGPL-2.1.txt packaging/licenses/nlohmann-json-MIT.txt
+              packaging/licenses/LGPL-2.1.txt packaging/licenses/nlohmann-json-MIT.txt packaging/licenses/ProPresenter7-Proto-MIT.txt
         DESTINATION licenses)
 install(FILES third_party/decklink/LICENSE.txt DESTINATION licenses RENAME DeckLink-SDK-BSL-1.0.txt)
 install(FILES third_party/spout/LICENSE.txt DESTINATION licenses RENAME Spout-SDK-BSD-2-Clause.txt)
@@ -324,6 +326,7 @@ if(PILLAR_BUILD_TESTS)
 
     add_executable(test_core tests/test_core.cpp)
     target_link_libraries(test_core PRIVATE pillar_core)
+    target_compile_definitions(test_core PRIVATE PILLAR_TEST_DATA="${CMAKE_SOURCE_DIR}/tests/data")
     add_test(NAME core COMMAND test_core)
     set_tests_properties(core PROPERTIES ENVIRONMENT "PILLAR_DATA_DIR=${CMAKE_BINARY_DIR}/test-data")
 
