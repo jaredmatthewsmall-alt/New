@@ -1,6 +1,6 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
-## What's new since 1.2.0
+## What's new in 1.2.1
 - **Companion and Stream Deck** (File ▸ Companion and Stream Deck…), both ways:
   - **Stream Deck buttons for Pillar:** the Pillar module for Bitfocus Companion is included (in the `companion` folder, and as a separate download). It has actions for slides, song groups, playlists, Clear, Black and Logo, macros, timers, stage messages and screens. Buttons can show the live slide's words, the next slide, timers and macro names, coloured like Pillar's groups, and light up while live.
   - **Pillar presses Companion's buttons:** new macro actions press a Companion button or set a Companion variable, so a macro can switch cameras, move PTZ cameras or unmute microphones.

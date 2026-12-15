@@ -1,10 +1,10 @@
 ; Pillar installer: installs for the current user (no admin needed), makes Desktop and
 ; Start menu shortcuts with the Pillar icon, registers .pillar playlists, adds an uninstaller.
-; Build:  makensis -DVERSION=1.2.0 packaging\installer.nsi   (after build-windows.ps1 has filled dist\Pillar)
+; Build:  makensis -DVERSION=1.2.1 packaging\installer.nsi   (after build-windows.ps1 has filled dist\Pillar)
 
 Unicode true
 !ifndef VERSION
-  !define VERSION "1.2.0"
+  !define VERSION "1.2.1"
 !endif
 !define APP "Pillar"
 !define EXE "Pillar.exe"
