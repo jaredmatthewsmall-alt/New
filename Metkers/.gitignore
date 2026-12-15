@@ -1,0 +1,10 @@
+bin/
+obj/
+*.user
+.vs/
+# Never commit customer data: the real database files stay off GitHub.
+*.db
+*.db-journal
+*.accdb
+*.mdb
+*.laccdb

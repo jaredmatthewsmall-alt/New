@@ -1,0 +1,39 @@
+name: Metker Delivery (Windows build)
+
+on:
+  push:
+    paths: ["Metkers/**", ".github/workflows/metker-delivery.yml"]
+  pull_request:
+    paths: ["Metkers/**", ".github/workflows/metker-delivery.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Metkers
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Test import and multi-user saving (made-up sample data)
+        run: dotnet run --project tests/ImportCheck -c Release -- tests/ImportCheck/sample/Table1.csv tests/ImportCheck/sample/Table11.csv "$env:RUNNER_TEMP\sample.db"
+
+      - name: Build Metker Delivery.exe (32-bit, no .NET install needed)
+        run: dotnet publish "Metker Delivery/MetkerDelivery.csproj" -c Release -r win-x86 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
+
+      - name: Render a sample printed invoice
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "publish\Metker Delivery.exe" -Wait -PassThru -ArgumentList @('--render-invoice', "`"$env:RUNNER_TEMP\sample.db`"", 'Demo', "`"$PWD\publish\sample-invoice.png`"")
+          if ($p.ExitCode -ne 0 -or -not (Test-Path publish\sample-invoice.png)) { throw "render failed ($($p.ExitCode))" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Metker-Delivery-Windows
+          path: |
+            Metkers/publish/Metker Delivery.exe
+            Metkers/publish/sample-invoice.png

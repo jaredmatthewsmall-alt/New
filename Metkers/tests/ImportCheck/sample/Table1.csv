@@ -1,0 +1,4 @@
+Invoice #,Date,Delivery Date,Last Name,First Name,Address,City,State,Zip,Home phone,Work Phone,Directions,Special Instructions,qty1,qty2,qty3,qty4,qty5,qty6,qty7,qty8,qty9,qty10,qty11,p1,p2,p3,p4,p5,p6,p7,p8,p9,p10,p11,Sub-Total,Tax,TOTAL,Last Year Purchase,Day,Time,Non-Taxable Sub-Total,qty13,p13
+17018,"08/26/16 00:00:00","03/31/22 00:00:00","Sample","Pat","100 Example Road","Hartville","Oh","44632",,"330-555-0101","Main St (N) to Example Rd (R)
+3rd house on left, blue mailbox","Will have orange cone out!",0,0,0,0,0,4,0,0,6,0,0,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,"4 brown","thurs","9-11",0.0000,0,
+20815,"03/01/22 00:00:00","04/02/22 00:00:00","Demo","Chris","22 Test Lane","Uniontown","OH","44685","330-555-0102",,"Dump at end of drive","Gate code 1234",2,0,5,0,0,0,0,0,7,0,1,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,15.0000,0.0000,0.0000,0.0000,"","Sat","8-10",0.0000,3,

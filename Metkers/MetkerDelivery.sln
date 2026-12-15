@@ -1,0 +1,33 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MetkerDelivery", "Metker Delivery\MetkerDelivery.csproj", "{F1269444-06E4-457E-AC6C-CA39D57BB954}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{22444F3B-B77A-4952-84AB-6ED0EDBCFCE4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ImportCheck", "tests\ImportCheck\ImportCheck.csproj", "{22EE5473-6241-4D99-A856-D69F4A0BA297}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{F1269444-06E4-457E-AC6C-CA39D57BB954}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F1269444-06E4-457E-AC6C-CA39D57BB954}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F1269444-06E4-457E-AC6C-CA39D57BB954}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F1269444-06E4-457E-AC6C-CA39D57BB954}.Release|Any CPU.Build.0 = Release|Any CPU
+		{22EE5473-6241-4D99-A856-D69F4A0BA297}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{22EE5473-6241-4D99-A856-D69F4A0BA297}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{22EE5473-6241-4D99-A856-D69F4A0BA297}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{22EE5473-6241-4D99-A856-D69F4A0BA297}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{22EE5473-6241-4D99-A856-D69F4A0BA297} = {22444F3B-B77A-4952-84AB-6ED0EDBCFCE4}
+	EndGlobalSection
+EndGlobal
