@@ -10,7 +10,7 @@
 #include <QPainter>
 #include <QResizeEvent>
 
-SlideView::SlideView(MediaEngine *engine, QWidget *parent) : QWidget(parent), engine_(engine) {
+SlideView::SlideView(MediaEngine *engine, QWidget *parent, bool allowGpu) : QWidget(parent), engine_(engine) {
     setAttribute(Qt::WA_OpaquePaintEvent);
     setMinimumSize(32, 18);
     anim_.setInterval(16);
@@ -19,7 +19,7 @@ SlideView::SlideView(MediaEngine *engine, QWidget *parent) : QWidget(parent), en
     connect(&VideoThumbs::instance(), &VideoThumbs::ready, this, &SlideView::refresh);
     clock_.start();
     // Live views (they show the engine's media) are drawn by the GPU when it's turned on
-    if (engine_ && Gpu::enabled()) startGpu();
+    if (engine_ && allowGpu && Gpu::enabled()) startGpu();
 }
 
 void SlideView::startGpu() {
@@ -54,6 +54,7 @@ QImage SlideView::grabGpuFrame() const {
 }
 
 void SlideView::refresh() {
+    dirty_ = true;
     if (gpu_) syncGpu();
     else update();
 }
@@ -171,9 +172,9 @@ void SlideView::prepare(Layer &l, QSize size) {
     SlideRenderer::drawSlide(p, size, l.payload, settings_);
 }
 
-QImage SlideView::compose(QSize size) {
+QImage SlideView::compose(QSize size, bool transparent) {
     QImage frame(size, QImage::Format_ARGB32_Premultiplied);
-    frame.fill(Qt::black);
+    frame.fill(transparent ? Qt::transparent : Qt::black);
     QPainter p(&frame);
     p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
     // background and media
@@ -182,7 +183,7 @@ QImage SlideView::compose(QSize size) {
     if (engine_) bgPicture = engine_->backgroundFrame();
     else if (pj::str(bg, "type") == "image") bgPicture = SlideRenderer::loadImage(pj::str(bg, "file"));
     else if (pj::str(bg, "type") == "video") bgPicture = VideoThumbs::instance().get(pj::str(bg, "file"));
-    SlideRenderer::drawBackground(p, size, settings_, bgPicture);
+    if (!transparent) SlideRenderer::drawBackground(p, size, settings_, bgPicture);
     if (engine_) {
         if (engine_->shownMedia().is_object()) SlideRenderer::drawMedia(p, size, engine_->frame(), engine_->shownMedia(), engine_->opacity());
     } else if (stillMedia_.is_object()) {
@@ -217,7 +218,14 @@ QImage SlideView::compose(QSize size) {
     drawLayer(prev_, 1 - t);
     drawLayer(cur_, t);
     const double black = blackFrom_ + (blackTo_ - blackFrom_) * t;
-    if (black > 0.001) p.fillRect(frame.rect(), QColor(0, 0, 0, int(255 * std::clamp(black, 0.0, 1.0))));
+    if (black > 0.001) {
+        if (transparent) {   // for a keyer, "black" takes everything off: fade to transparent
+            p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+            p.fillRect(frame.rect(), QColor(0, 0, 0, int(255 * (1 - std::clamp(black, 0.0, 1.0)))));
+        } else {
+            p.fillRect(frame.rect(), QColor(0, 0, 0, int(255 * std::clamp(black, 0.0, 1.0))));
+        }
+    }
     p.end();
     return frame;
 }
@@ -231,6 +239,11 @@ QImage SlideView::grabFrame(QSize maxSize) {
     cur_ = c;
     prev_ = pr;
     return img;
+}
+
+QImage SlideView::renderOutput(QSize size, bool transparent) {
+    dirty_ = false;
+    return compose(size.expandedTo(QSize(16, 9)), transparent);
 }
 
 void SlideView::resizeEvent(QResizeEvent *e) {

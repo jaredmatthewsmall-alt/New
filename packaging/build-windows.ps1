@@ -11,7 +11,8 @@ param(
     [string]$QtDir = $env:QTDIR,
     [string]$Version = "1.0.0",
     [string]$Config = "Release",
-    [switch]$RequireGpu
+    [switch]$RequireGpu,
+    [switch]$RequireDeckLink
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -24,7 +25,9 @@ $build = Join-Path $root "build"
 $dist  = Join-Path $root "dist\Pillar"
 
 $gpuFlag = if ($RequireGpu) { "-DPILLAR_REQUIRE_GPU=ON" } else { "-DPILLAR_REQUIRE_GPU=OFF" }
-cmake -S . -B $build -G Ninja "-DCMAKE_BUILD_TYPE=$Config" "-DCMAKE_PREFIX_PATH=$QtDir" -DPILLAR_BUILD_TESTS=ON $gpuFlag
+# Blackmagic DeckLink support needs MIDL (part of the Windows SDK, on the PATH in a VS developer prompt)
+$dlFlag = if ($RequireDeckLink) { "-DPILLAR_REQUIRE_DECKLINK=ON" } else { "-DPILLAR_REQUIRE_DECKLINK=OFF" }
+cmake -S . -B $build -G Ninja "-DCMAKE_BUILD_TYPE=$Config" "-DCMAKE_PREFIX_PATH=$QtDir" -DPILLAR_BUILD_TESTS=ON $gpuFlag $dlFlag
 if ($LASTEXITCODE) { throw "cmake configure failed" }
 cmake --build $build --config $Config
 if ($LASTEXITCODE) { throw "build failed" }

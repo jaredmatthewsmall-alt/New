@@ -94,11 +94,14 @@ void ControlWindow::openScreens() {
     auto *idL = new QLabel(t("Identify:"), &d);
     idL->setProperty("hint", true);
     auto *ident = Style::button(t("Screens"), QString(), &d);
+    auto *video = Style::button(t(QString::fromUtf8("NDI and Blackmagic…")), t("Send the live output to OBS and other programs over NDI, or out of a Blackmagic card"), &d);
     auto *done = Style::button(t("Done"), QString(), &d, true);
     head->addWidget(h2);
     head->addStretch(1);
     head->addWidget(idL);
     head->addWidget(ident);
+    head->addSpacing(12);
+    head->addWidget(video);
     head->addWidget(done);
     v->addLayout(head);
     auto *body = new QHBoxLayout;
@@ -316,6 +319,7 @@ void ControlWindow::openScreens() {
         apply();
     });
     connect(ident, &QPushButton::clicked, &d, [this] { screens_->identify(); });
+    connect(video, &QPushButton::clicked, &d, [this] { openVideoOutputs(); });
     connect(done, &QPushButton::clicked, &d, &QDialog::accept);
     render();
     d.exec();

@@ -18,6 +18,8 @@ option(PILLAR_BUILD_APP "Build the Pillar program" ON)
 
 option(PILLAR_GPU "Hardware-accelerated drawing of the live views (Qt Quick: Direct3D 11 on Windows)" ON)
 option(PILLAR_REQUIRE_GPU "Stop with an error if the GPU drawing can't be built (release builds)" OFF)
+option(PILLAR_DECKLINK "Blackmagic DeckLink output (the card's driver, Desktop Video, is needed at run time)" ON)
+option(PILLAR_REQUIRE_DECKLINK "Stop with an error if DeckLink support can't be built (release builds)" OFF)
 
 if(PILLAR_BUILD_APP)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network Multimedia Svg)
@@ -79,6 +81,8 @@ set(PILLAR_SOURCES
     src/output/ScreenManager.h src/output/ScreenManager.cpp
     src/output/OutputWindow.h src/output/OutputWindow.cpp
     src/output/StageView.h src/output/StageView.cpp
+    src/output/VideoSinks.h src/output/NdiSink.cpp src/output/DeckLinkSink.cpp
+    src/output/VideoOutputs.h src/output/VideoOutputs.cpp
     src/remote/RemoteServer.h src/remote/RemoteServer.cpp
     src/ui/Style.h src/ui/Style.cpp
     src/ui/SlideGrid.h src/ui/SlideGrid.cpp
@@ -94,6 +98,7 @@ set(PILLAR_SOURCES
     src/ui/StageLayoutEditor.cpp
     src/ui/MediaInspector.cpp
     src/ui/ScreensDialog.cpp
+    src/ui/VideoOutputsDialog.cpp
     src/ui/Shortcuts.h src/ui/Shortcuts.cpp
     src/ui/SelfTest.cpp
 )
@@ -104,7 +109,60 @@ if(PILLAR_GPU)
     list(APPEND PILLAR_SOURCES src/render/gpu/GpuScene.h src/render/gpu/GpuScene.cpp src/render/gpu/gpu.qrc)
 endif()
 
+# Blackmagic DeckLink: the SDK's interface files are in third_party/decklink (Boost licence).
+# Windows reaches the driver through COM (the IDL is compiled with MIDL), Linux through libDeckLinkAPI.so.
+set(PILLAR_DECKLINK_DIR ${CMAKE_SOURCE_DIR}/third_party/decklink)
+if(PILLAR_DECKLINK)
+    if(WIN32)
+        find_program(PILLAR_MIDL midl)
+        if(PILLAR_MIDL)
+            set(DL_OUT ${CMAKE_BINARY_DIR}/decklink)
+            file(MAKE_DIRECTORY ${DL_OUT})
+            if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+                set(DL_ENV x64)
+            else()
+                set(DL_ENV win32)
+            endif()
+            add_custom_command(
+                OUTPUT ${DL_OUT}/DeckLinkAPI_h.h ${DL_OUT}/DeckLinkAPI_i.c
+                COMMAND ${PILLAR_MIDL} /nologo /env ${DL_ENV} /h DeckLinkAPI_h.h /iid DeckLinkAPI_i.c /tlb DeckLinkAPI.tlb
+                        /out ${DL_OUT} /I ${PILLAR_DECKLINK_DIR}/win ${PILLAR_DECKLINK_DIR}/win/DeckLinkAPI.idl
+                DEPENDS ${PILLAR_DECKLINK_DIR}/win/DeckLinkAPI.idl
+                COMMENT "Compiling the DeckLink interface (MIDL)")
+            list(APPEND PILLAR_SOURCES ${DL_OUT}/DeckLinkAPI_h.h)
+            set_source_files_properties(${DL_OUT}/DeckLinkAPI_h.h ${DL_OUT}/DeckLinkAPI_i.c PROPERTIES GENERATED TRUE HEADER_FILE_ONLY TRUE)
+            message(STATUS "Pillar: Blackmagic DeckLink output on")
+        else()
+            message(STATUS "Pillar: Blackmagic DeckLink output off (MIDL not found: build from a Visual Studio developer prompt)")
+            set(PILLAR_DECKLINK OFF)
+        endif()
+    elseif(UNIX AND NOT APPLE)
+        list(APPEND PILLAR_SOURCES ${PILLAR_DECKLINK_DIR}/linux/DeckLinkAPIDispatch.cpp)
+        message(STATUS "Pillar: Blackmagic DeckLink output on")
+    else()
+        message(STATUS "Pillar: Blackmagic DeckLink output off (not supported on this system yet)")
+        set(PILLAR_DECKLINK OFF)
+    endif()
+endif()
+if(PILLAR_REQUIRE_DECKLINK AND NOT PILLAR_DECKLINK)
+    message(FATAL_ERROR "PILLAR_REQUIRE_DECKLINK is on but DeckLink support can't be built (see above)")
+endif()
+
 qt_add_executable(Pillar WIN32 ${PILLAR_SOURCES})
+# NDI: the SDK's headers (MIT licence) are in third_party/ndi; the runtime is loaded when an output starts
+target_include_directories(Pillar PRIVATE ${CMAKE_SOURCE_DIR}/third_party/ndi)
+if(PILLAR_DECKLINK)
+    target_compile_definitions(Pillar PRIVATE PILLAR_DECKLINK)
+    if(WIN32)
+        target_include_directories(Pillar PRIVATE ${DL_OUT})
+        target_link_libraries(Pillar PRIVATE oleaut32)
+    else()
+        target_include_directories(Pillar PRIVATE ${PILLAR_DECKLINK_DIR}/linux)
+        find_package(Threads REQUIRED)
+        target_link_libraries(Pillar PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
+        set_source_files_properties(${PILLAR_DECKLINK_DIR}/linux/DeckLinkAPIDispatch.cpp PROPERTIES SKIP_AUTOMOC ON COMPILE_OPTIONS "-w")
+    endif()
+endif()
 target_link_libraries(Pillar PRIVATE pillar_render Qt6::Widgets Qt6::Network Qt6::Multimedia Qt6::Svg)
 if(WIN32)
     target_link_libraries(Pillar PRIVATE ole32 shell32 uuid)
@@ -143,6 +201,7 @@ install(FILES ${CMAKE_BINARY_DIR}/THIRD-PARTY-NOTICES.txt
               packaging/licenses/LGPL-3.0.txt packaging/licenses/GPL-3.0.txt
               packaging/licenses/LGPL-2.1.txt packaging/licenses/nlohmann-json-MIT.txt
         DESTINATION licenses)
+install(FILES third_party/decklink/LICENSE.txt DESTINATION licenses RENAME DeckLink-SDK-BSL-1.0.txt)
 endif()
 
 # ---------- tests ----------
@@ -161,4 +220,18 @@ if(PILLAR_BUILD_TESTS)
     # Draws sample slides (every starter theme and text effect) to PNG files for checking by eye
     add_executable(render_samples tests/render_samples.cpp)
     target_link_libraries(render_samples PRIVATE pillar_render)
+
+    # Stand-ins for the NDI runtime and Blackmagic's driver, so the self-test can drive both outputs
+    # on a machine with neither (PILLAR_NDI_LIB=.../fakes/libndi.so, LD_LIBRARY_PATH=.../fakes)
+    if(PILLAR_BUILD_APP AND UNIX AND NOT APPLE)
+        add_library(fake_ndi SHARED tests/fake_ndi.cpp)
+        target_include_directories(fake_ndi PRIVATE third_party/ndi)
+        set_target_properties(fake_ndi PROPERTIES OUTPUT_NAME ndi LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/fakes)
+        if(PILLAR_DECKLINK)
+            add_library(fake_decklink SHARED tests/fake_decklink.cpp)
+            target_include_directories(fake_decklink PRIVATE third_party/decklink/linux)
+            target_link_libraries(fake_decklink PRIVATE Threads::Threads)
+            set_target_properties(fake_decklink PROPERTIES OUTPUT_NAME DeckLinkAPI LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/fakes)
+        endif()
+    endif()
 endif()

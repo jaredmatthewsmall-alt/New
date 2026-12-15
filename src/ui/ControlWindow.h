@@ -163,6 +163,7 @@ public:
     void renderTimers();
     void renderMacros();
     void openScreens();
+    void openVideoOutputs();
     void openStageLayouts();
     void openSettings();
     void openRemote();

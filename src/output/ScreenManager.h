@@ -17,6 +17,7 @@ class QWidget;
 class MediaEngine;
 class OutputWindow;
 class StageView;
+class VideoOutputs;
 
 struct DisplayInfo {
     QString key;         // stable id saved in settings (screen name, plus position when names repeat)
@@ -56,6 +57,8 @@ public:
 
     // The first open projector view, for screenshots (null when none is open)
     OutputWindow *firstAudience() const;
+    // NDI and Blackmagic feeds of the live output
+    VideoOutputs *videoOutputs() const { return video_; }
     // Off-screen stage display drawn into a picture for the control window's Stage tab
     QImage stagePreview(QSize size);
 
@@ -77,4 +80,6 @@ private:
     bool audienceOn_ = false, stageOn_ = false;
     QHash<QString, QPointer<OutputWindow>> wins_;
     StageView *stagePrev_ = nullptr;
+    VideoOutputs *video_ = nullptr;
+    void pushVideo();
 };

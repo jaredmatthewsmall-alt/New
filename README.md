@@ -53,11 +53,13 @@ For the GPU drawing on Linux, use Qt 6.7 or newer from the Qt installer (or cond
   - `-DPILLAR_BUILD_TESTS=OFF` skips the tests.
   - `-DPILLAR_GPU=OFF` leaves out the GPU drawing.
   - `-DPILLAR_REQUIRE_GPU=ON` stops the build if the GPU drawing can't be included.
+  - `-DPILLAR_DECKLINK=OFF` leaves out the Blackmagic output. On Windows it needs MIDL from the Windows SDK, which is on the PATH in a Visual Studio developer prompt. `-DPILLAR_REQUIRE_DECKLINK=ON` stops the build if it can't be included. The NDI output is always built, because it only needs headers.
 - `ctest` runs `test_reference` (the Bible reference parser in English, Korean and Japanese, against the built-in Bibles) and `test_core` (the starter library, song parsing and arrangements, copyright lines, verse splitting, stage timers, translations and themes).
 - `render_samples <folder>` writes sample slides as PNGs, one for each theme, text effect and language.
 - **End-to-end self-test:** set `PILLAR_SELFTEST_DIR` to an empty folder and `PILLAR_DATA_DIR` to a throw-away data folder, then start Pillar. It drives the real UI on its own, saves screenshots and writes `report.txt`, then quits.
   - It covers songs, playlists, Bible reference and word search, the audience window, Black/Clear, media, the theme browser and editor, timers, macros, the stage display, screens and the media inspector.
   - It also checks the phone remote's HTTP API: PIN check, state, Bible command and preview picture.
+  - It checks the NDI and Blackmagic outputs. Without the NDI Runtime or a card, it checks that each output says what's missing. On Linux the build makes stand-ins for both (`build/fakes`), so the outputs can be tested in full: run with `PILLAR_NDI_LIB=build/fakes/libndi.so LD_LIBRARY_PATH=build/fakes`. The self-test then checks frame size and rate, that the NDI picture matches the projector, and that the transparent output keeps the words but not the background. Set `FAKE_NDI_REPORT` / `FAKE_DECKLINK_REPORT` to a file to see what the stand-ins received: frames, format, keyer, and any frame played out of order.
   - With GPU drawing on, it checks that the projector is drawn by the GPU. It also compares the GPU's picture with the CPU renderer's picture of the same moment: a picture, colour filters with zoom/move/rotate/flip, blur, and slide text over media. It saves each pair as `20-gpu-vs-cpu-*.png`. Set `PILLAR_SELFTEST_VIDEO` to a short video with a still picture to compare video frames too.
   ```
   set PILLAR_DATA_DIR=%TEMP%\pillar-test
@@ -185,7 +187,20 @@ Only import translations you're licensed to use. KJV, WEB, ASV, YLT, 개역한�
 3. The Windows workflow builds and tests the program and runs the Direct3D self-test. If all of that passes, it publishes a GitHub Release with `Pillar-Setup-x.y.z.exe` and `Pillar-Portable-x.y.z.zip`. If the tag and the two version numbers don't match, or a release with that version already exists, it stops before publishing.
 
 ## Licences
-Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified DLLs that can be replaced. The build puts the notices (`THIRD-PARTY-NOTICES.txt`) and the full licence texts in a `licenses` folder next to `Pillar.exe`, and Help ▸ About Pillar ▸ Licences opens it. The Windows build script also records the exact FFmpeg DLLs it shipped, and the licence they report, in `licenses\ffmpeg-build.txt`. It refuses to package an FFmpeg that isn't an LGPL build.
+Pillar is released under the MIT licence (`LICENSE`). Releases ship Qt (LGPL-3.0) and FFmpeg (LGPL-2.1) as separate, unmodified DLLs that can be replaced. The NDI output is built with the NDI SDK's headers (MIT) and the Blackmagic output with the DeckLink SDK's interface files (Boost licence), both in `third_party`; neither company's libraries are shipped. The build puts the notices (`THIRD-PARTY-NOTICES.txt`) and the full licence texts in a `licenses` folder next to `Pillar.exe`, and Help ▸ About Pillar ▸ Licences opens it. The Windows build script also records the exact FFmpeg DLLs it shipped, and the licence they report, in `licenses\ffmpeg-build.txt`. It refuses to package an FFmpeg that isn't an LGPL build.
+
+## NDI and Blackmagic outputs (OBS, vMix, ATEM, …)
+**File ▸ NDI and Blackmagic outputs…** (also under More, and in Screen Configuration) sends what's live on the main projector to other video gear. Each output draws its own picture off screen at its own size, so it doesn't depend on a projector being connected. Add as many as you need.
+
+- **NDI** sends the output over your network. You set its name (receivers list it as `COMPUTER (name)`), size (720p, 1080p, 4K or portrait) and frame rate.
+  - **Transparent background** sends only the words, with real transparency, to lay them over cameras. Black then fades to transparent.
+  - **OBS:** install the [DistroAV](https://github.com/DistroAV/DistroAV) plugin, then add a source ▸ **NDI Source** and pick Pillar. OBS keeps the transparency. vMix, TriCaster, Wirecast and NDI Studio Monitor work the same way.
+  - Needs the free **NDI Runtime** (or **NDI Tools**) from [ndi.video](https://ndi.video/tools/) on the computer running Pillar. Pillar finds it through the `NDI_RUNTIME_DIR_V6` / `_V5` variables that the installer sets. Without it, the output says what to install.
+- **Blackmagic** plays out of a DeckLink or UltraStudio device over SDI or HDMI, in any of the card's video modes (the list comes from the card, interlaced modes included). The card's own clock times the frames.
+  - **Fill and key** sends the picture on one connector and its shape on the next, for the downstream keyer on an ATEM or another vision mixer. Set that keyer to *pre-multiplied*. **Key over the card's own input** uses the card's internal keyer. Pillar only offers what the card supports.
+  - Needs **Blackmagic Desktop Video** (the card's driver) installed.
+- The dialog shows each output's state (receivers watching, playing, or what's missing) and a preview of the frame it last sent. A transparent background shows as a checkerboard.
+- Sound isn't sent over NDI or to the card.
 
 ## Hardware acceleration
 The live views are drawn by the graphics card. These are the projector and stage windows, the Live preview and the Media Inspector preview. On Windows this uses **Direct3D 11** through Qt Quick, Qt's own GPU scene graph. It plays the role WPFDXInterop plays for WPF programs. On other systems Qt picks Vulkan, Metal or OpenGL.
@@ -209,7 +224,8 @@ src/render/             slide renderer (1920×1080, auto-fit text, text effects,
                         media playback layer, live slide view with fades, thumbnail cache
 src/render/gpu/         hardware-accelerated live views: Qt Quick scene (Scene.qml), colour-matrix and
                         blur shaders, the C++ side that feeds it (GpuScene), the on/off switch (Gpu)
-src/output/             audience windows, stage display + custom layouts, screen/display manager
+src/output/             audience windows, stage display + custom layouts, screen/display manager,
+                        NDI and Blackmagic DeckLink outputs
 src/remote/             phone remote: HTTP + server-sent events on 1789, UDP discovery on 1790
 src/ui/                 control window (split by area: _Library, _Bible, _Live, _Stage, _Remote),
                         dialogs, Shape & Text editor, theme browser, media inspector, screens,
@@ -217,10 +233,13 @@ src/ui/                 control window (split by area: _Library, _Bible, _Live, 
 bibles/                 KJV.json, KRV.json (개역한글), JA1955.json (口語訳)
 resources/              icon, logo, Windows resource file
 third_party/nlohmann/   JSON library (single header, MIT)
+third_party/ndi/        NDI SDK headers (MIT); the NDI Runtime is loaded at run time
+third_party/decklink/   Blackmagic DeckLink SDK 12.0 interface files (Boost licence)
 packaging/              build-windows.ps1, installer.nsi (+ the original Electron installer script for reference),
                         release-notes.md, licenses/ (third-party notices and licence texts)
 LICENSE                 MIT licence for Pillar
-tests/                  test_reference, test_core, render_samples
+tests/                  test_reference, test_core, render_samples, and stand-ins for the NDI runtime
+                        and Blackmagic's driver (fake_ndi, fake_decklink) for testing the outputs
 ```
 
 ## Differences from the Electron version

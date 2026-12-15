@@ -8,6 +8,7 @@
 #include "core/Store.h"
 #include "output/OutputWindow.h"
 #include "output/ScreenManager.h"
+#include "output/VideoOutputs.h"
 #include "render/MediaLayer.h"
 #include "render/SlideView.h"
 #include "render/gpu/Gpu.h"
@@ -288,6 +289,63 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         check(c5 == 200 && b5.startsWith("\xFF\xD8"), QString("remote preview picture (%1 bytes)").arg(b5.size()));
         QFile jpg(QDir(dir).filePath("18-remote-preview.jpg"));
         if (jpg.open(QIODevice::WriteOnly)) jpg.write(b5);
+    }
+
+    // NDI and Blackmagic outputs: each feed draws what's live at its own size, with a transparent
+    // background when asked; without the NDI Runtime or Blackmagic's driver they say what's missing
+    {
+        VideoOutputs *vo = w->screens()->videoOutputs();
+        w->S()["videoOutputs"] = Json::array({
+            {{"id", "st-ndi"}, {"name", "NDI test"}, {"enabled", true}, {"kind", "ndi"}, {"ndiName", "Pillar Test"}, {"resolution", "1280x720"}, {"fps", "30"}, {"alpha", false}},
+            {{"id", "st-ndia"}, {"name", "NDI alpha test"}, {"enabled", true}, {"kind", "ndi"}, {"ndiName", "Pillar Test Alpha"}, {"resolution", "1920x1080"}, {"fps", "29.97"}, {"alpha", true}},
+            {{"id", "st-dl"}, {"name", "DeckLink test"}, {"enabled", true}, {"kind", "decklink"}, {"device", ""}, {"mode", "720p59.94"}, {"key", "external"}},
+            {{"id", "st-dl2"}, {"name", "DeckLink off"}, {"enabled", false}, {"kind", "decklink"}, {"device", ""}, {"mode", "1080p29.97"}, {"key", "off"}}});
+        w->pushSettings();
+        wait(2000);
+        QString why;
+        if (Ndi::available(&why)) {
+            report << "INFO  NDI runtime: " << Ndi::runtimeInfo() << "\n";
+            check(vo->running("st-ndi") && vo->framesSent("st-ndi") >= 30, QString("NDI output sends frames (%1 in 2 s): %2").arg(vo->framesSent("st-ndi")).arg(vo->status("st-ndi")));
+            const QImage f = vo->lastFrame("st-ndi");
+            check(f.size() == QSize(1280, 720), QString("NDI frame is the size asked for (%1×%2)").arg(f.width()).arg(f.height()));
+            int opaque = 0, clear = 0, lit = 0;
+            const QImage a = vo->lastFrame("st-ndia");
+            for (int y = 0; y < a.height(); y += 16)
+                for (int x = 0; x < a.width(); x += 16) {
+                    const QColor c = a.pixelColor(x, y);
+                    if (c.alpha() == 0) ++clear;
+                    else if (c.alpha() == 255) ++opaque;
+                    if (c.alpha() > 0 && c.lightness() > 160) ++lit;
+                }
+            check(a.size() == QSize(1920, 1080) && clear > opaque && lit > 0, QString("transparent NDI output: background clear, words kept (%1 clear, %2 opaque, %3 bright samples)").arg(clear).arg(opaque).arg(lit));
+            if (OutputWindow *out = w->screens()->firstAudience()) {
+                const double dd = meanDiff(f, out->slideView()->grabFrame(QSize(1280, 720)));
+                check(dd < 3, QString("NDI picture matches the projector (difference %1 of 255)").arg(dd, 0, 'f', 2));
+            }
+        } else {
+            report << "INFO  NDI: " << why << "\n";
+            check(!vo->running("st-ndi") && vo->status("st-ndi").contains("NDI Runtime"), "without the NDI Runtime, the NDI output says how to get it");
+        }
+        if (DeckLink::available(&why) && !DeckLink::devices().isEmpty()) {
+            const auto cards = DeckLink::devices();
+            report << "INFO  DeckLink: " << cards[0].name << " (" << cards[0].model << "), " << cards[0].modes.size() << " modes\n";
+            check(vo->running("st-dl") && vo->status("st-dl").startsWith("Playing 720p59.94"), "DeckLink output plays 720p59.94 with fill and key: " + vo->status("st-dl"));
+            check(!vo->running("st-dl2"), "a DeckLink output that's turned off doesn't start");
+        } else {
+            report << "INFO  DeckLink: " << why << "\n";
+            check(!vo->running("st-dl") && !vo->status("st-dl").isEmpty(), "without a Blackmagic card, the DeckLink output says why: " + vo->status("st-dl"));
+        }
+        shootModal(QDir(dir).filePath("22-video-outputs.png"), [&] { w->openVideoOutputs(); }, 1200);
+        // the Blackmagic page (only DeckLink outputs left, so it's the one shown)
+        Json &outs = w->S()["videoOutputs"];
+        outs.erase(outs.begin(), outs.begin() + 2);
+        w->pushSettings();
+        wait(400);
+        shootModal(QDir(dir).filePath("23-video-outputs-blackmagic.png"), [&] { w->openVideoOutputs(); }, 1000);
+        w->S()["videoOutputs"] = Json::array();
+        w->pushSettings();
+        wait(300);
+        check(!vo->running("st-ndi") && !vo->running("st-dl"), "removed outputs stop");
     }
 
     // language switch rebuilds the window

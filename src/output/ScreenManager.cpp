@@ -1,6 +1,7 @@
 #include "ScreenManager.h"
 
 #include "StageView.h"
+#include "VideoOutputs.h"
 #include "render/SlideView.h"
 
 #include <QGuiApplication>
@@ -16,6 +17,7 @@ QSize physSize(QScreen *s) { return (QSizeF(s->geometry().size()) * s->devicePix
 }
 
 ScreenManager::ScreenManager(MediaEngine *engine, QObject *parent) : QObject(parent), engine_(engine) {
+    video_ = new VideoOutputs(engine, this);
     auto changed = [this] {
         apply();
         emit displaysChanged();
@@ -28,6 +30,15 @@ ScreenManager::~ScreenManager() {
     for (auto &w : wins_)
         if (w) { w->closingByApp = true; w->close(); }
     delete stagePrev_;
+    delete video_;
+    video_ = nullptr;
+}
+
+void ScreenManager::pushVideo() {
+    // the feeds look like the main projector (its theme, background and logo)
+    const Json cfg = screensCfg();
+    const Json &aud = pj::at(cfg, "audience");
+    video_->setSettings(pj::at(settings_, "videoOutputs"), settingsFor(aud.is_array() && !aud.empty() ? pj::str(aud[0], "id") : QString()));
 }
 
 QString ScreenManager::keyFor(QScreen *s) {
@@ -152,6 +163,7 @@ Json ScreenManager::stageFor(const QString &id) const {
 void ScreenManager::setSettings(const Json &s) {
     settings_ = s;
     for (auto &w : wins_) if (w) pushTo(w);
+    pushVideo();
     if (stagePrev_) {
         stagePrev_->setSettings(settingsFor(QString()));
         stagePrev_->setStage(stageFor(QString()));
@@ -161,6 +173,7 @@ void ScreenManager::setSettings(const Json &s) {
 
 void ScreenManager::setLive(const Json &payload) {
     live_ = payload;
+    video_->setLive(payload);
     for (auto &w : wins_) {
         if (!w) continue;
         if (w->slideView()) w->slideView()->showPayload(payload);

@@ -52,7 +52,7 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "${env:ProgramFiles(x86)}\NSIS;$env:PATH"
-          ./packaging/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -RequireGpu -Version $env:PILLAR_VERSION
+          ./packaging/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -RequireGpu -RequireDeckLink -Version $env:PILLAR_VERSION
 
       # The whole program, scripted: songs, Bible, projector window, media, editors, phone remote,
       # and the Direct3D 11 drawing compared with the CPU drawing (the runner has no graphics card,

@@ -16,7 +16,8 @@ class SlideView : public QWidget {
     Q_OBJECT
 public:
     // engine: where the live media and background video come from (null for still previews)
-    explicit SlideView(MediaEngine *engine, QWidget *parent = nullptr);
+    // allowGpu: false for views that are never shown (the NDI / DeckLink feeds draw on the CPU)
+    explicit SlideView(MediaEngine *engine, QWidget *parent = nullptr, bool allowGpu = true);
 
     void setSettings(const Json &settings);
     const Json &settings() const { return settings_; }
@@ -29,6 +30,11 @@ public:
 
     // The current picture, at most maxSize (for the phone remote and screenshots)
     QImage grabFrame(QSize maxSize = QSize(1920, 1080));
+    // A full frame at exactly this size, keeping this view's own text cache (for the video feeds).
+    // transparent: no background, and black fades to transparent (for keying)
+    QImage renderOutput(QSize size, bool transparent);
+    // True once since the picture last changed (a new slide, a fade step, a media frame)
+    bool takeDirty() { const bool d = dirty_; dirty_ = false; return d; }
     // Size of the output being shown (from the resolution setting)
     QSize outputSize() const;
     // True while this view is drawn by the GPU (see render/gpu/GpuScene.h)
@@ -52,7 +58,7 @@ private:
         bool backdrop = false;
     };
     QSize renderSize() const;
-    QImage compose(QSize size);
+    QImage compose(QSize size, bool transparent = false);
     void prepare(Layer &l, QSize size);
     double progress() const;
     void tick();
@@ -67,6 +73,7 @@ private:
     Json stillMedia_;
     Layer cur_, prev_;
     bool instant_ = false;
+    bool dirty_ = true;
     bool black_ = false;
     double blackFrom_ = 0, blackTo_ = 0;
     QElapsedTimer clock_;
