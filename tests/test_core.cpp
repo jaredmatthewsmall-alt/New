@@ -30,6 +30,14 @@ int main(int argc, char **argv) {
     check(slides[1].label == "Chorus", "parse: bare Chorus header", slides[1].label);
     check(slides[2].label == "Bridge" && slides[2].reference == "John 3:16" && slides[2].ownRef, "parse: empty block carries label, @ref");
     check(Slides::toText(slides).contains("// slow down") && Slides::toText(slides).contains("@ref John 3:16"), "slides back to text");
+    {   // an empty slide survives the trip to text and back (new songs and presentations start with one)
+        auto b = Slides::parse("[Verse 1]\n@blank");
+        check(b.size() == 1 && b[0].label == "Verse 1" && b[0].text.isEmpty(), "@blank is an empty slide");
+        std::vector<Slide> two(2);
+        two[1].text = "Hello";
+        auto back = Slides::parse(Slides::toText(two));
+        check(back.size() == 2 && back[0].text.isEmpty() && back[1].text == "Hello", "empty slides are kept when saved");
+    }
 
     Json song = {{"title", "T"}, {"author", "A"}, {"lyrics", "[Verse 1]\nv1\n\n[Chorus]\nc\n\n[Verse 2]\nv2"}, {"arrangement", "V1, C, V2, C"},
                  {"copyright", "2020 X"}, {"ccli", "123"}};

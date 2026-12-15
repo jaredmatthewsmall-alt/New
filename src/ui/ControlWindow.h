@@ -125,6 +125,8 @@ public:
     void openSong(const QString &id);
     void openPres(const QString &id);
     void editSong(const QString &id);
+    void newSong();
+    void renameLibItem(const QString &kind, const QString &id);   // "song" or "pres"
     void editPres(const QString &presId, bool toPlaylist, const QString &libId = QString());
     void editText(const QString &plItemId);
     void editCurrent();

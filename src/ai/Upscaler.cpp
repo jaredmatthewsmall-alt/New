@@ -80,6 +80,10 @@ std::unique_ptr<Engine> UpscaleEngine::ovOpen(const QString &dev, QString *error
         std::shared_ptr<ov::Model> m = core().read_model(x.toStdString(), weights);
         m->reshape(ov::PartialShape{1, 3, kTile, kTile});   // the NPU needs a fixed shape
         ov::AnyMap cfg = {ov::hint::performance_mode(ov::hint::PerformanceMode::THROUGHPUT)};
+        // On the processor, full precision. OpenVINO switches to bfloat16 by itself on server processors
+        // with AMX (Xeon), and on a Windows build server that path crashed; laptops and desktops use
+        // full precision anyway, so this costs them nothing.
+        if (dev == "CPU") cfg.emplace(ov::hint::inference_precision.name(), ov::element::f32);
         auto e = std::make_unique<OvEngine>();
         e->model = core().compile_model(m, dev.toStdString(), cfg);
         int n = 2;

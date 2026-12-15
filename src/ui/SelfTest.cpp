@@ -38,6 +38,11 @@
 #include <QTabWidget>
 #include <QTextStream>
 #include <QTimer>
+#include "core/Slides.h"
+#include "core/I18n.h"
+#include <QLabel>
+#include <QPushButton>
+#include <QPlainTextEdit>
 
 namespace {
 
@@ -493,6 +498,68 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         w->S()["qlc"] = {{"enabled", false}};
         w->pushSettings();
         check(!q->connected() && q->status() == "Off", "turning QLC+ off disconnects");
+    }
+
+    // New Song: one blank slide, opened in the slide editor with a live picture of the slide; what's
+    // typed there becomes the song. New Presentation: an empty presentation (no text dialog) that a
+    // picture dropped on it replaces the blank slide of.
+    {
+        const size_t songsBefore = pj::at(w->st(), "songs").size();
+        bool editorOpen = false, previewDrawn = false;
+        QTimer::singleShot(1000, qApp, [&] {
+            QWidget *m = QApplication::activeModalWidget();
+            if (!m) return;
+            editorOpen = true;
+            if (auto *pic = m->findChild<QLabel *>("slidePreview")) previewDrawn = !pic->pixmap().isNull();
+            const auto edits = m->findChildren<QPlainTextEdit *>();
+            if (!edits.isEmpty()) edits.first()->setPlainText("Amazing love\nHow can it be");
+            wait(300);
+            m->grab().save(QDir(dir).filePath("31-new-song-slide-editor.png"));
+            for (auto *b : m->findChildren<QPushButton *>())
+                if (b->text() == I18n::t("Save")) { b->click(); break; }
+        });
+        w->newSong();
+        wait(1600);
+        const Json &songs2 = pj::at(w->st(), "songs");
+        const Json *ns = songs2.size() > songsBefore ? &songs2[songs2.size() - 1] : nullptr;
+        check(ns && pj::str(*ns, "title").startsWith(I18n::t("Untitled song")), "New Song makes an untitled song right away");
+        check(editorOpen && previewDrawn, "the new song's first slide opens in the slide editor, with a picture of the slide");
+        check(ns && w->slides_.size() == 1 && w->slides_[0].text == "Amazing love\nHow can it be" && w->slides_[0].label == "Verse 1",
+              "what's typed on the first slide becomes the song (" + (ns ? pj::str(*ns, "lyrics").replace('\n', " / ") : QString()) + ")");
+        const QString songId = ns ? pj::str(*ns, "id") : QString();
+
+        const size_t presBefore = pj::at(w->st(), "presentations").size();
+        w->editPres(QString(), false);
+        wait(200);
+        const Json &pres = pj::at(w->st(), "presentations");
+        const Json *np = pres.size() > presBefore ? &pres[pres.size() - 1] : nullptr;
+        check(np && !QApplication::activeModalWidget() && w->slides_.size() == 1 && Slides::isBlank(w->slides_[0]),
+              "New Presentation makes an empty presentation with one blank slide, without the text dialog");
+        check(np && pj::str(w->presTarget_, "presId") == pj::str(*np, "id"), "the Bible's Add to current presentation goes to the new presentation");
+        const QString picPath = QDir(dir).filePath("new-pres-picture.png");
+        {
+            QImage img(320, 180, QImage::Format_RGB32);
+            img.fill(QColor(40, 90, 160));
+            img.save(picPath);
+        }
+        w->mediaDropped(-1, -1, true, picPath);
+        wait(300);
+        check(w->slides_.size() == 1 && w->slides_[0].hasMedia(), "a picture dropped on the new presentation takes the blank slide's place");
+        w->grab().save(QDir(dir).filePath("32-new-presentation.png"));
+        if (np) {
+            const QString pid = pj::str(*np, "id");
+            Json &pl = pj::arr(w->st(), "presentations");
+            for (auto i = pl.begin(); i != pl.end(); ++i) if (pj::str(*i, "id") == pid) { pl.erase(i); break; }
+            w->renderLibraries();
+        }
+        if (!songId.isEmpty()) {
+            Json &sl = pj::arr(w->st(), "songs");
+            for (auto i = sl.begin(); i != sl.end(); ++i) if (pj::str(*i, "id") == songId) { sl.erase(i); break; }
+            w->cur_ = ControlWindow::Cur();
+            w->slides_.clear();
+            w->renderSlides();
+            w->renderSongList();
+        }
     }
 
     // AI upscaling: the model enlarges ×4 faithfully and sharper than plain enlarging, without seams

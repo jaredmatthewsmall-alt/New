@@ -677,6 +677,7 @@ void ControlWindow::addScriptureToPres() {
     std::vector<Slide> verses = bibleSlides(bv_.book, bv_.chapter, bv_.sel.first, bv_.sel.second, false);
     std::vector<Slide> slides = Slides::parse(pj::str(*obj, field));
     for (Slide &s : slides) if (!s.ownRef) s.reference.clear();
+    if (slides.size() == 1 && Slides::isBlank(slides[0])) { slides.clear(); scriptureAt_ = 0; }   // a new presentation's empty slide
     const int at = scriptureAt_ >= 0 && scriptureAt_ <= int(slides.size()) ? scriptureAt_ : int(slides.size());
     std::vector<Slide> add;
     for (const Slide &v : verses) {

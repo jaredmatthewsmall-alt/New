@@ -38,8 +38,11 @@ namespace Slides {
 Json mediaForPath(const QString &path, bool behindText);
 
 // Song lyrics / presentation text -> slides. A blank line starts a new slide; [Label] names a group;
-// "@media <path>" adds a picture/video; "@ref <text>" a scripture reference; "// note" a stage note.
+// "@media <path>" adds a picture/video; "@ref <text>" a scripture reference; "// note" a stage note;
+// "@blank" is an empty slide.
 std::vector<Slide> parse(const QString &text);
+// An empty slide (no words, media, label or notes): what a new song or presentation starts with
+bool isBlank(const Slide &s);
 // The reverse: slides -> text (for slide editing)
 QString toText(const std::vector<Slide> &slides);
 

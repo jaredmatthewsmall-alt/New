@@ -16,6 +16,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -23,10 +24,12 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QSet>
 #include <QSlider>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QVBoxLayout>
 
 using I18n::t;
@@ -223,7 +226,7 @@ QWidget *ControlWindow::buildLeft() {
     auto *btnItemAdd = Style::iconButton(QString::fromUtf8("＋"), t("New presentation, or add the open item"));
     connect(btnItemAdd, &QPushButton::clicked, this, [this, btnItemAdd] {
         if (view_ == "playlist") return popNewMenu(btnItemAdd, "playlist");
-        if (view_ == "lib:songs") return editSong(QString());
+        if (view_ == "lib:songs") return newSong();
         editPres(QString(), false, view_.startsWith("lib:") ? view_.mid(4) : QString());
     });
     iv->addWidget(panelHead(t("Items"), &itemCount_, itBox, {btnItemAdd}));
@@ -330,6 +333,7 @@ QWidget *ControlWindow::buildLeft() {
                 if (k == "song") editSong(id);
                 else editPres(id, false);
             });
+            m.addAction(t("Rename…"), this, [this, k, id] { renameLibItem(k, id); });
             if (k == "pres") m.addAction(QString::fromUtf8("✕  ") + t("Delete presentation"), this, [this, id] { deletePres(id); });
             else m.addAction(QString::fromUtf8("✕  ") + t("Delete song"), this, [this, id] {
                 if (!ask("Delete this song from the library?")) return;
@@ -548,7 +552,7 @@ void ControlWindow::popNewMenu(QWidget *anchor, const QString &where) {
         m.addSeparator();
     }
     m.addAction(QString::fromUtf8("▭  ") + t("New Presentation") + "\tCtrl+N", this, [this, toPl] { editPres(QString(), toPl); });
-    m.addAction(QString::fromUtf8("♪  ") + t("New Song"), this, [this] { editSong(QString()); });
+    m.addAction(QString::fromUtf8("♪  ") + t("New Song"), this, [this] { newSong(); });
     m.addAction(QString::fromUtf8("⤓  ") + t("Import songs (ChordPro or text)…"), this, &ControlWindow::importSongs);
     if (where == "library") {
         m.addSeparator();
@@ -664,6 +668,47 @@ void ControlWindow::openPres(const QString &id) {
     openAdhoc({{"type", "pres"}, {"presId", ss(id)}, {"title", pj::at(*p, "title")}}, "pres:" + id, pj::str(*p, "title"), libName(pj::str(*p, "libId")));
 }
 
+void ControlWindow::newSong() {
+    // A new song starts with one blank slide, opened in the slide editor (title: right-click ▸ Rename)
+    QSet<QString> titles;
+    for (const auto &x : pj::at(st(), "songs")) titles.insert(pj::str(x, "title"));
+    QString title = t("Untitled song");
+    for (int n = 2; titles.contains(title); ++n) title = t("Untitled song") + QString(" %1").arg(n);
+    const QString sid = qs(uid());
+    pj::arr(st(), "songs").push_back({{"id", ss(sid)}, {"title", ss(title)}, {"author", ""}, {"lyrics", "[Verse 1]\n@blank"}});
+    saveSoon();
+    openSong(sid);
+    renderSongList();
+    renderLibraries();
+    if (view_ != "playlist") renderItems();
+    QTimer::singleShot(0, this, [this] { editSlide(0, false); });
+}
+
+void ControlWindow::renameLibItem(const QString &kind, const QString &id) {
+    Json *o = kind == "song" ? findSong(id) : findPres(id);
+    if (!o) return;
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, t("Rename"), t(kind == "song" ? "Song title" : "Presentation name"), QLineEdit::Normal,
+                                               pj::str(*o, "title"), &ok).trimmed();
+    if (!ok || name.isEmpty()) return;
+    (*o)["title"] = ss(name);
+    for (auto &pl : pj::arr(st(), "playlists"))   // playlist entries show the same name
+        for (auto &it : pj::arr(pl, "items"))
+            if ((kind == "song" && pj::str(it, "songId") == id) || (kind == "pres" && pj::str(it, "presId") == id)) it["title"] = ss(name);
+    saveSoon();
+    if (cur_.on) {
+        Json *it = curItem();
+        if (it && ((kind == "song" && pj::str(*it, "songId") == id) || (kind == "pres" && pj::str(*it, "presId") == id))) {
+            cur_.title = name;
+            rebuildCur();
+        }
+    }
+    renderLibraries();
+    renderPlaylists();
+    renderItems();
+    renderSongList();
+}
+
 void ControlWindow::editSong(const QString &id) {
     Json *s = id.isEmpty() ? nullptr : findSong(id);
     Json song = s ? *s : Json{{"title", ""}, {"author", ""}, {"lyrics", ""}};
@@ -707,6 +752,42 @@ void ControlWindow::editPres(const QString &presId, bool toPlaylist, const QStri
     for (const auto &l : libs) libList.push_back({pj::str(l, "id"), pj::str(l, "name")});
     QString lib = p ? pj::str(*p, "libId") : !libIdHint.isEmpty() ? libIdHint
                                          : (view_.startsWith("lib:") && view_ != "lib:songs") ? view_.mid(4) : pj::str(libs[0], "id");
+    if (!p) {
+        // A new presentation starts empty, with one blank slide, ready for pictures, videos and scripture
+        // (dragged onto it, or ＋ Add to current presentation in the Bible); right-click ▸ Rename names it
+        QSet<QString> titles;
+        for (const auto &x : pj::at(st(), "presentations")) titles.insert(pj::str(x, "title"));
+        QString title = t("Untitled presentation");
+        for (int n = 2; titles.contains(title); ++n) title = t("Untitled presentation") + QString(" %1").arg(n);
+        bool libOk = false;
+        for (const auto &l : libs) libOk |= pj::str(l, "id") == lib;
+        if (!libOk) lib = pj::str(libs[0], "id");
+        Json np = {{"id", uid()}, {"libId", ss(lib)}, {"title", ss(title)}, {"text", "@blank"}};
+        pj::arr(st(), "presentations").push_back(np);
+        saveSoon();
+        renderLibraries();
+        if (toPlaylist) {
+            Json *pl = playlist();
+            pj::arr(*pl, "items").push_back({{"id", uid()}, {"type", "pres"}, {"presId", np["id"]}, {"title", ss(title)}});
+            saveSoon();
+            view_ = "playlist";
+            renderPlaylists();
+            openItem(int(pj::at(*pl, "items").size()) - 1);
+            renderSlides();
+        } else {
+            view_ = "lib:" + lib;
+            renderLibraries();
+            renderPlaylists();
+            openPres(pj::str(np, "id"));
+            renderItems();
+        }
+        // the Bible's ＋ Add to current presentation goes to it
+        presTarget_ = {{"type", "pres"}, {"presId", np["id"]}};
+        scriptureAt_ = -1;
+        if (!biblePanel_->isHidden()) paintBibleAdd();
+        Style::toast(this, t("New presentation: drag pictures or videos onto it, or add scripture from the Bible"));
+        return;
+    }
     auto r = Dialogs::editText(this, t(p ? "Presentation" : "New presentation"), p ? pj::str(*p, "title") : QString(), p ? pj::str(*p, "text") : QString(),
                                libList, lib, p != nullptr, t(!p && toPlaylist ? "Save and add to playlist" : "Save"));
     if (r.remove && p) return deletePres(presId);
@@ -954,7 +1035,7 @@ QWidget *ControlWindow::buildDrawer() {
     auto *btnImport = Style::button(QString::fromUtf8("⤓ ") + t("Import"), t("Import ChordPro (.cho, .chordpro) or text files"), songsBox);
     connect(btnImport, &QPushButton::clicked, this, &ControlWindow::importSongs);
     auto *btnNew = Style::button(QString::fromUtf8("＋ ") + t("New song"), QString(), songsBox, true);
-    connect(btnNew, &QPushButton::clicked, this, [this] { editSong(QString()); });
+    connect(btnNew, &QPushButton::clicked, this, [this] { newSong(); });
     sbar->addWidget(songSearch_, 1);
     sbar->addWidget(btnImport);
     sbar->addWidget(btnNew);
@@ -977,6 +1058,7 @@ QWidget *ControlWindow::buildDrawer() {
         m.addAction(QString::fromUtf8("▶  ") + t("Show"), this, [this, id] { openSong(id); goLive(0); });
         m.addAction(QString::fromUtf8("＋  ") + t("Add to playlist"), this, [this, id] { openSong(id); addCurToPlaylist(); });
         m.addAction(QString::fromUtf8("✎  ") + t("Edit…"), this, [this, id] { editSong(id); });
+        m.addAction(t("Rename…"), this, [this, id] { renameLibItem("song", id); });
         m.exec(songList_->viewport()->mapToGlobal(p));
     });
     sv->addWidget(songList_, 1);

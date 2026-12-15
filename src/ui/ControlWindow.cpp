@@ -15,6 +15,7 @@
 #include "remote/RemoteServer.h"
 #include "render/MediaLayer.h"
 #include "render/SlideRenderer.h"
+#include "render/ThumbCache.h"
 #include "render/SlideView.h"
 
 #include <QAbstractSpinBox>
@@ -557,7 +558,7 @@ void ControlWindow::buildMenus() {
     file->addAction(t("Open Playlist…"), QKeySequence("Ctrl+O"), this, &ControlWindow::openPlaylistDialog);
     file->addAction(t("Save Playlist As…"), QKeySequence("Ctrl+S"), this, &ControlWindow::savePlaylistFile);
     file->addSeparator();
-    file->addAction(t("New Song"), this, [this] { editSong(QString()); });
+    file->addAction(t("New Song"), this, [this] { newSong(); });
     file->addAction(t("New Presentation"), this, [this] { editPres(QString(), view_ == "playlist"); });
     file->addAction(t("Import songs (ChordPro or text)…"), this, &ControlWindow::importSongs);
 #ifdef Q_OS_WIN
@@ -1542,7 +1543,22 @@ void ControlWindow::editSlide(int i, bool insert) {
     const Slide &sl = insert || slides_.empty() ? empty : slides_[i];
     const int n = int(slides_.size()) + (insert ? 1 : 0);
     QString where = cur_.title + QString::fromUtf8(" · ") + t(QString("Slide %1 of %2").arg(insert ? i + 2 : i + 1).arg(n));
-    auto r = Dialogs::editSlide(this, t(insert ? "New slide" : "Edit slide"), where, sl.label, sl.text, sl.notes);
+    // The editor shows the slide as it will look: this item's theme, the slide's picture or video, and the background
+    Json item = curItem() ? *curItem() : Json();
+    const int at = insert ? std::min(i + 1, int(slides_.size())) : i;
+    Slide base = insert ? Slide() : sl;
+    Json media = base.hasMedia() ? base.media : pj::at(slideAction(item, at), "media");
+    const Json theme = themeForSlide(item, at), settings = previewSettings();
+    auto preview = [this, base, media, theme, settings, at](const QString &label, const QString &text, QSize px) {
+        Slide s = base;
+        s.label = label;
+        s.text = text;
+        Json payload = s.renderPayload(at);
+        payload["theme"] = theme;
+        ThumbCache::instance().beginPaint();
+        return ThumbCache::instance().get(payload, settings, media.is_object() ? media : Json(), px, true);
+    };
+    auto r = Dialogs::editSlide(this, t(insert ? "New slide" : "Edit slide"), where, sl.label, sl.text, sl.notes, preview);
     if (!r.ok) return;
     std::vector<Slide> slides = slideCopies();
     Slide v;
@@ -1585,8 +1601,9 @@ void ControlWindow::mediaDropped(int section, int index, bool insert, const QStr
         return;
     }
     if (!canInsert || !slideSource().obj) return;
-    const int at = index >= 0 ? index + 1 : int(slides_.size());
+    int at = index >= 0 ? index + 1 : int(slides_.size());
     std::vector<Slide> slides = slideCopies();
+    if (slides.size() == 1 && Slides::isBlank(slides[0])) { slides.clear(); at = 0; }   // a new presentation's empty slide
     Slide s;
     s.media = Slides::mediaForPath(path, false);
     slides.insert(slides.begin() + std::min(at, int(slides.size())), s);

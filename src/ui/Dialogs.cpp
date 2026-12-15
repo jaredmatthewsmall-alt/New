@@ -27,6 +27,8 @@
 #include <QScrollArea>
 #include <QShortcut>
 #include <QSlider>
+#include <QPixmap>
+#include <QTimer>
 #include <QSpinBox>
 #include <QStandardItemModel>
 #include <QStyle>
@@ -209,11 +211,11 @@ TextResult editText(QWidget *parent, const QString &head, const QString &title, 
 }
 
 SlideResult editSlide(QWidget *parent, const QString &head, const QString &where, const QString &label, const QString &text,
-                      const QString &notes) {
+                      const QString &notes, const std::function<QImage(const QString &, const QString &, QSize)> &preview) {
     SlideResult r;
     QDialog d(parent);
     d.setWindowTitle(head);
-    d.resize(600, 480);
+    d.resize(preview ? 760 : 600, preview ? 820 : 480);
     auto *v = new QVBoxLayout(&d);
     v->addWidget(heading(head, &d));
     auto *top = new QHBoxLayout;
@@ -222,10 +224,39 @@ SlideResult editSlide(QWidget *parent, const QString &head, const QString &where
     top->addWidget(le, 1);
     top->addWidget(hint(where, &d));
     v->addLayout(top);
+    // The slide itself, in its theme and background, redrawn as you type
+    QLabel *pic = nullptr;
+    if (preview) {
+        pic = new QLabel(&d);
+        pic->setObjectName("slidePreview");
+        pic->setAlignment(Qt::AlignCenter);
+        pic->setMinimumSize(320, 180);
+        pic->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        pic->setStyleSheet("background:#000;border:1px solid #333;");
+        v->addWidget(pic, 4);
+    }
     auto *te = new QPlainTextEdit(text, &d);
     te->setFont(monoish());
     te->setPlaceholderText(t("Slide text. Each line shows as its own line."));
     v->addWidget(te, 3);
+    QTimer redraw;
+    if (pic) {
+        redraw.setSingleShot(true);
+        redraw.setInterval(120);
+        QObject::connect(&redraw, &QTimer::timeout, &d, [&] {
+            const int w = std::max(320, pic->width() - 2);
+            const QSize sz(w, w * 9 / 16);
+            const qreal dpr = pic->devicePixelRatioF();
+            QImage img = preview(le->text().trimmed(), te->toPlainText(), (QSizeF(sz) * dpr).toSize());
+            if (img.isNull()) return;
+            img.setDevicePixelRatio(dpr);
+            pic->setMinimumHeight(sz.height() + 2);
+            pic->setPixmap(QPixmap::fromImage(img));
+        });
+        QObject::connect(te, &QPlainTextEdit::textChanged, &redraw, qOverload<>(&QTimer::start));
+        QObject::connect(le, &QLineEdit::textChanged, &redraw, qOverload<>(&QTimer::start));
+        QTimer::singleShot(0, &d, [&redraw] { redraw.start(0); });
+    }
     v->addWidget(sub(t("Stage note (only on the stage display)"), &d));
     auto *ne = new QPlainTextEdit(notes, &d);
     ne->setPlaceholderText(t("e.g. Band: soft, keys only"));

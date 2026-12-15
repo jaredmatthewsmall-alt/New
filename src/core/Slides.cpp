@@ -54,6 +54,7 @@ std::vector<Slide> parse(const QString &textIn) {
     static const QRegularExpression mediaPrefix(R"(^\s*@media\s+)", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression refLine(R"(^\s*@ref\s+\S)", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression refPrefix(R"(^\s*@ref\s+)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression blankLine1(R"(^\s*@blank\s*$)", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression noteLine(R"(^\s*//)");
     static const QRegularExpression notePrefix(R"(^\s*//\s?)");
 
@@ -79,11 +80,13 @@ std::vector<Slide> parse(const QString &textIn) {
         for (int i = 0; i < lines.size(); ++i)
             if (refLine.match(lines[i]).hasMatch()) { sref = lines.takeAt(i).remove(refPrefix).trimmed(); break; }
         QStringList notes, shown;
+        bool blank = false;   // "@blank": an empty slide (a new song or presentation starts with one)
         for (QString l : lines) {
-            if (noteLine.match(l).hasMatch()) notes << l.remove(notePrefix);
+            if (blankLine1.match(l).hasMatch()) blank = true;
+            else if (noteLine.match(l).hasMatch()) notes << l.remove(notePrefix);
             else shown << l;
         }
-        if (shown.isEmpty() && notes.isEmpty() && mpath.isEmpty()) { carry = label; continue; }
+        if (shown.isEmpty() && notes.isEmpty() && mpath.isEmpty() && !blank) { carry = label; continue; }
         carry.clear();
         Slide sl;
         sl.label = label;
@@ -96,6 +99,8 @@ std::vector<Slide> parse(const QString &textIn) {
     return slides;
 }
 
+bool isBlank(const Slide &s) { return s.text.isEmpty() && !s.hasMedia() && s.notes.isEmpty() && s.label.isEmpty() && s.reference.isEmpty(); }
+
 QString toText(const std::vector<Slide> &slides) {
     QStringList out;
     for (const Slide &s : slides) {
@@ -104,6 +109,7 @@ QString toText(const std::vector<Slide> &slides) {
         if (s.hasMedia() && pj::at(s.media, "inSlide") != Json(false)) lines << "@media " + pj::str(s.media, "path");
         if (s.ownRef && !s.reference.isEmpty()) lines << "@ref " + s.reference;
         if (!s.text.isEmpty()) lines << s.text;
+        else if (!(s.hasMedia() && pj::at(s.media, "inSlide") != Json(false))) lines << "@blank";   // keep an empty slide
         if (!s.notes.isEmpty())
             for (const QString &n : s.notes.split('\n')) lines << "// " + n;
         QString block = lines.join('\n').trimmed();
