@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -128,25 +129,41 @@ fun SlidesTab(vm: RemoteViewModel, s: RemoteState) {
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
             itemsIndexed(s.slides) { i, sl ->
                 val live = i == s.liveIdx
+                val groupColor = sl.color?.let { Color(it) }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).clip(RoundedCornerShape(8.dp))
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(8.dp))
                         .background(if (live) Color(0xFF223A72) else Panel)
                         .border(if (live) 2.dp else 1.dp, if (live) Accent else Line, RoundedCornerShape(8.dp))
                         .clickable { haptic.performHapticFeedback(HapticFeedbackType.LongPress); vm.goSlide(i) }
-                        .padding(12.dp)
                 ) {
-                    Text("${i + 1}", color = if (live) Accent else Muted, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.width(30.dp))
-                    Column(Modifier.weight(1f)) {
-                        if (sl.label.isNotBlank()) Text(sl.label, color = if (live) Accent else Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        if (sl.media != null) Text("🖼  ${sl.media}", fontSize = 15.sp)
-                        else Text(sl.text.ifBlank { "(blank)" }, fontSize = 15.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
-                        if (sl.notes.isNotBlank()) Text("✎ ${sl.notes}", color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // Group colour down the left edge, like the slide captions in Pillar
+                    Box(Modifier.width(5.dp).fillMaxHeight().background(groupColor ?: Color.Transparent))
+                    Row(Modifier.weight(1f).padding(start = 7.dp, top = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                        Text("${i + 1}", color = if (live) Accent else Muted, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.width(30.dp))
+                        Column(Modifier.weight(1f)) {
+                            val group = sl.group ?: sl.label.ifBlank { null }
+                            if (group != null || sl.tag != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (group != null) Text(group, color = groupColor?.let { lighten(it) } ?: if (live) Accent else Muted, fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                else Spacer(Modifier.weight(1f))
+                                if (sl.tag != null) Text(sl.tag, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(groupColor ?: Line).padding(horizontal = 6.dp, vertical = 1.dp))
+                            }
+                            if (sl.media != null) Text("🖼  ${sl.media}", fontSize = 15.sp)
+                            else Text(sl.text.ifBlank { "(blank)" }, fontSize = 15.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+                            if (sl.notes.isNotBlank()) Text("✎ ${sl.notes}", color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/** A group colour brightened enough to read as text on the dark panels. */
+private fun lighten(c: Color) = Color(
+    red = c.red + (1f - c.red) * 0.45f, green = c.green + (1f - c.green) * 0.45f, blue = c.blue + (1f - c.blue) * 0.45f,
+)
 
 // ================= PLAYLIST =================
 @Composable

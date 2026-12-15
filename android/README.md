@@ -1,14 +1,14 @@
 # Pillar Remote (Android)
 
-An Android app that controls [Pillar](../desktop/Pillar) over Wi-Fi.
+An Android app that controls [Pillar](https://github.com/jaredmatthewsmall-alt/pillar) over Wi-Fi. It works with the C++ Pillar (1.2 and newer) and with the older Electron version in [desktop/Pillar](../desktop/Pillar).
 
 ## Install
 
-Copy `releases/PillarRemote-1.0.0.apk` (at the top of this repository) to the phone and open it. Android asks you to allow installing apps from that source (Files, Chrome, Drive…) the first time. Android 7.0 or newer is needed.
+Copy `releases/PillarRemote-1.1.0.apk` (at the top of this repository) to the phone and open it. Android asks you to allow installing apps from that source (Files, Chrome, Drive…) the first time. Android 7.0 or newer is needed.
 
 ## Connect
 
-1. In Pillar on the computer, click **📱 Remote** and turn on **Allow phones to control Pillar**.
+1. In Pillar on the computer, click **Remote** in the toolbar and tick **Allow phones to control Pillar**. Pillar shows the address and the PIN (4 digits in the C++ version).
 2. Put the phone on the same Wi-Fi network as the computer.
 3. Open Pillar Remote, tap **Find** (or type the address shown in Pillar), enter the PIN, and tap **Connect**.
 
@@ -51,13 +51,15 @@ Plain HTTP on port 1789 (changeable), PIN in an `X-PIN` header:
 
 | | |
 |---|---|
-| `GET /api/info` | name and version (no PIN) |
+| `GET /api/hello` | name and port (no PIN; the Electron version answers `/api/info`) |
 | `GET /api/state` | everything the phone shows, as JSON |
 | `GET /api/events` | Server-Sent Events: a `state` event on every change |
 | `POST /api/cmd` | `{"cmd": "next"}`, `{"cmd": "slide", "i": 2}`, `{"cmd": "bibleRef", "q": "John 3:16"}`… |
 | `GET /api/preview.jpg?w=640` | picture of the live output |
 
-UDP port 1790 answers `PULPITSHOW_DISCOVER` for **Find**. The commands are listed in `desktop/Pillar/src/remote-control.js` (`runRemote`).
+UDP port 1790 answers `PULPITSHOW_DISCOVER` for **Find**. The commands are handled in Pillar's `src/ui/ControlWindow_Remote.cpp` (`runRemote`); the Electron version's are in `desktop/Pillar/src/remote-control.js`.
+
+Each slide in the state has `label`, `text`, `notes` and `media`. Pillar 1.2 also sends `group` (the group the slide is in), `color` (that group's caption colour, `#rrggbb`) and `tag` (a slide label such as "Repeat"). For older versions the app works out the group and uses Pillar's default colours.
 
 ## Code
 

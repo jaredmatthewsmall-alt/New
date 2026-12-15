@@ -83,7 +83,7 @@ fun ConnectScreen(vm: RemoteViewModel) {
 
         InfoCard {
             Text("1. On the computer", fontWeight = FontWeight.SemiBold)
-            Text("In Pillar, click 📱 Remote in the toolbar and turn on “Allow phones to control Pillar”. Keep this phone on the same Wi-Fi network as the computer.", color = Muted, fontSize = 14.sp)
+            Text("In Pillar, click Remote in the toolbar and turn on “Allow phones to control Pillar”. Keep this phone on the same Wi-Fi network as the computer.", color = Muted, fontSize = 14.sp)
         }
 
         InfoCard {

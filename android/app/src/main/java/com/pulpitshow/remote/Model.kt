@@ -7,7 +7,42 @@ import org.json.JSONObject
 
 data class LiveInfo(val key: String?, val label: String, val black: Boolean, val hidden: Boolean, val mediaName: String?, val mediaIsLogo: Boolean, val mediaType: String?)
 data class CurItem(val key: String, val kind: String, val title: String, val sub: String)
-data class Slide(val label: String, val text: String, val notes: String, val media: String?)
+/** One slide. [group] is the group the slide is in (carried from the last label), [color] its ARGB caption
+ *  colour, and [tag] a slide label such as "Repeat" — sent by Pillar 1.2+, worked out here for older versions. */
+data class Slide(
+    val label: String, val text: String, val notes: String, val media: String?,
+    val group: String? = null, val color: Long? = null, val tag: String? = null,
+)
+
+/** "#rrggbb" -> opaque ARGB, or null. */
+fun parseHexColor(hex: String?): Long? {
+    val h = hex?.trim()?.removePrefix("#") ?: return null
+    if (h.length != 6) return null
+    return h.toLongOrNull(16)?.let { 0xFF000000L or it }
+}
+
+/** Pillar's default caption colours, for versions that don't send one. */
+fun defaultGroupColor(label: String): Long? {
+    val l = label.lowercase()
+    return when {
+        Regex("pre-?chorus").containsMatchIn(l) -> 0xFFC0661C
+        "chorus" in l -> 0xFFB3302A
+        "bridge" in l -> 0xFF7440B0
+        "verse" in l || Regex("^\\d+$").matches(l) -> 0xFF2A5CB4
+        Regex("intro|outro|ending|tag").containsMatchIn(l) -> 0xFF24806A
+        else -> null
+    }
+}
+
+/** Fills in group and colour for each slide when the server didn't send them. */
+fun withGroups(slides: List<Slide>): List<Slide> {
+    var group: String? = null
+    var color: Long? = null
+    return slides.map { sl ->
+        if (sl.label.isNotBlank()) { group = sl.label; color = defaultGroupColor(sl.label) }
+        sl.copy(group = sl.group ?: group, color = sl.color ?: if (sl.group == null) color else null)
+    }
+}
 data class Playlist(val id: String, val name: String, val count: Int)
 data class PlaylistItem(val id: String, val title: String, val type: String)
 data class Song(val id: String, val title: String, val author: String)
@@ -62,7 +97,10 @@ data class RemoteState(
                     mediaName = md?.str("name"), mediaIsLogo = md?.optBoolean("logo") ?: false, mediaType = md?.str("type")
                 ),
                 cur = o.optJSONObject("cur")?.let { CurItem(it.str("key"), it.str("kind"), it.str("title"), it.str("sub")) },
-                slides = o.optJSONArray("slides").objects { Slide(it.str("label"), it.str("text"), it.str("notes"), it.optStringOrNull("media")) },
+                slides = withGroups(o.optJSONArray("slides").objects {
+                    Slide(it.str("label"), it.str("text"), it.str("notes"), it.optStringOrNull("media"),
+                        it.optStringOrNull("group"), parseHexColor(it.optStringOrNull("color")), it.optStringOrNull("tag"))
+                }),
                 liveIdx = o.optInt("liveIdx", -1),
                 playlists = o.optJSONArray("playlists").objects { Playlist(it.str("id"), it.str("name"), it.optInt("count")) },
                 plId = o.str("plId"),

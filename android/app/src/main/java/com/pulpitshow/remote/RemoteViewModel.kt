@@ -178,8 +178,11 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         val s = RemoteState.parse(o, SystemClock.elapsedRealtime())
         val prev = _state.value
         _state.value = s
-        if (_conn.value != Conn.Connected) _conn.value = Conn.Connected
-        prefs.edit().putBoolean("autoConnect", true).apply()
+        if (_conn.value != Conn.Connected) {
+            _conn.value = Conn.Connected
+            // Once per connection: Pillar sends state every half second while a timer runs
+            prefs.edit().putBoolean("autoConnect", true).apply()
+        }
         // The open Bible changed translation: the browser's verses are stale
         if (prev?.bible?.id != null && prev.bible.id != s.bible?.id) browse.value = BibleBrowse()
         val liveKey = "${s.live.key}|${s.liveIdx}|${s.live.black}|${s.live.hidden}|${s.live.mediaName}|${s.live.label}|${s.audienceOn}"

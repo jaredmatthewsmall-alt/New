@@ -46,4 +46,23 @@ class ModelTest {
         assertEquals("1:02:03", formatTime(3723))
         assertEquals("−0:30", formatTime(-30))
     }
+
+    @Test fun slideGroups() {
+        // Pillar 1.2 (C++) sends group, colour and tag
+        val cpp = RemoteState.parse(JSONObject("""{"slides":[
+            {"label":"Chorus","text":"a","notes":"","media":null,"group":"Chorus","color":"#b3302a","tag":null},
+            {"label":"","text":"b","notes":"","media":null,"group":"Chorus","color":"#b3302a","tag":"Repeat"},
+            {"label":"Ending","text":"c","notes":"","media":null,"group":"Ending","color":null,"tag":null}]}"""), 0)
+        assertEquals(0xFFB3302AL, cpp.slides[1].color)
+        assertEquals("Repeat", cpp.slides[1].tag)
+        assertEquals("Chorus", cpp.slides[1].group)
+        assertNull(cpp.slides[2].color)   // the computer said no colour: don't guess one
+        // Older versions send only labels: groups carry forward with Pillar's default colours
+        val old = RemoteState.parse(JSONObject("""{"slides":[
+            {"label":"Verse 1","text":"a","notes":""},{"label":"","text":"b","notes":""},{"label":"Bridge","text":"c","notes":""}]}"""), 0)
+        assertEquals("Verse 1", old.slides[1].group)
+        assertEquals(0xFF2A5CB4L, old.slides[1].color)
+        assertEquals(0xFF7440B0L, old.slides[2].color)
+        assertNull(old.slides[0].tag)
+    }
 }

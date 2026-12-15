@@ -126,6 +126,17 @@ class EndToEndTest {
         rule.onNodeWithText("Verse 1", substring = true).performClick()
         rule.waitUntil(5000) { serverState().optInt("liveIdx") == 0 && serverState().getJSONObject("live").optString("label").startsWith("Amazing Grace") }
         shot("4-song")
+        // Group colours and slide labels (Pillar 1.2): only if the test library has the song
+        if (rule.onAllNodesWithText("Songs").fetchSemanticsNodes().isNotEmpty() && serverState().optJSONArray("songs")?.toString()?.contains("Group Test") == true) {
+            rule.onNodeWithText("Songs").performClick()
+            waitText("Group Test")
+            rule.onNodeWithText("Group Test").performClick()
+            rule.waitUntil(5000) { serverState().optJSONObject("cur")?.optString("title") == "Group Test" }
+            waitText("Repeat")
+            rule.onNodeWithText("Chorus again").performClick()
+            rule.waitUntil(5000) { serverState().optInt("liveIdx") == 2 }
+            shot("4b-groups")
+        }
 
         // Stage: timers and a message
         rule.onNodeWithText("Stage").performScrollTo().performClick()
