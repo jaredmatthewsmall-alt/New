@@ -9,6 +9,7 @@
 #include <QTimer>
 #include <QWidget>
 
+class GpuScene;
 class MediaEngine;
 
 class SlideView : public QWidget {
@@ -30,6 +31,10 @@ public:
     QImage grabFrame(QSize maxSize = QSize(1920, 1080));
     // Size of the output being shown (from the resolution setting)
     QSize outputSize() const;
+    // True while this view is drawn by the GPU (see render/gpu/GpuScene.h)
+    bool gpuActive() const { return gpu_ != nullptr; }
+    // The GPU's picture read back (null when drawn on the CPU), for the self-test's comparison
+    QImage grabGpuFrame() const;
 
     QSize sizeHint() const override { return QSize(480, 270); }
     bool hasHeightForWidth() const override { return true; }
@@ -51,6 +56,11 @@ private:
     void prepare(Layer &l, QSize size);
     double progress() const;
     void tick();
+    // Redraw: hand the new state to the GPU scene, or repaint on the CPU
+    void refresh();
+    void startGpu();
+    void stopGpu();
+    void syncGpu();
 
     MediaEngine *engine_ = nullptr;
     Json settings_ = Json::object();
@@ -62,4 +72,5 @@ private:
     QElapsedTimer clock_;
     int transitionMs_ = 0;
     QTimer anim_;
+    GpuScene *gpu_ = nullptr;
 };

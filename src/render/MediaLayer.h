@@ -11,11 +11,11 @@
 #include <QObject>
 #include <QQueue>
 #include <QTimer>
+#include <QVideoFrame>
 
 class QMediaPlayer;
 class QAudioOutput;
 class QVideoSink;
-class QVideoFrame;
 
 class MediaEngine : public QObject {
     Q_OBJECT
@@ -31,13 +31,18 @@ public:
     // Only the Media Inspector settings changed: apply them without restarting the video
     void updateProps(const Json &props);
 
-    QImage frame() const { return frame_; }        // current picture of the media layer
+    // Current picture of the media layer. Video frames stay as decoded (on the GPU when hardware
+    // decoding is used) and are turned into a QImage only when a CPU-drawn view asks for one.
+    QImage frame() const;
+    // The decoded video frame for GPU views (invalid until the video's first frame arrives)
+    QVideoFrame videoFrame() const { return vframe_; }
+    QVideoFrame bgVideoFrame() const { return bgVframe_; }
     double opacity() const;                         // fade in/out of the media layer
     const Json &shownMedia() const { return shown_; }   // media being drawn (stays during a fade-out)
 
     // Background from Settings (colour, picture or looping video)
     void setBackground(const Json &bg);
-    QImage backgroundFrame() const { return bgFrame_; }
+    QImage backgroundFrame() const;
 
     // toggle (play/pause) or restart
     void control(const QString &cmd);
@@ -49,6 +54,9 @@ public:
 
 signals:
     void changed();   // a new frame or fade step: views repaint
+    // A new decoded frame (or an invalid frame when the video goes away), for GPU views
+    void videoFrameChanged(const QVideoFrame &f);
+    void bgVideoFrameChanged(const QVideoFrame &f);
 
 private:
     void onFrame(const QVideoFrame &f);
@@ -64,7 +72,11 @@ private:
     QVideoSink *bgSink_ = nullptr;
     Json media_, shown_, props_;
     QString key_, bgKey_;
-    QImage frame_, bgFrame_;
+    QVideoFrame vframe_, bgVframe_;
+    mutable QImage frame_, bgFrame_;   // stills, thumbnails, or the converted video frame
+    mutable bool frameStale_ = false, bgStale_ = false;
+    void setVideoFrame(const QVideoFrame &f);
+    void setBgVideoFrame(const QVideoFrame &f);
     QElapsedTimer fadeClock_;
     int fadeMs_ = 0;
     bool fadingIn_ = false, fadingOut_ = false;

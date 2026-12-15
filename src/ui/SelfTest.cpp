@@ -8,6 +8,9 @@
 #include "core/Store.h"
 #include "output/OutputWindow.h"
 #include "output/ScreenManager.h"
+#include "render/MediaLayer.h"
+#include "render/SlideView.h"
+#include "render/gpu/Gpu.h"
 #include "remote/RemoteServer.h"
 
 #include <QApplication>
@@ -41,6 +44,19 @@ void shootModal(const QString &file, const std::function<void()> &open, int sett
     open();
 }
 
+// Average difference per colour channel (0–255) between two pictures of the same size
+double meanDiff(const QImage &a0, const QImage &b0) {
+    if (a0.isNull() || b0.isNull() || a0.size() != b0.size()) return 255;
+    const QImage a = a0.convertToFormat(QImage::Format_RGB32), b = b0.convertToFormat(QImage::Format_RGB32);
+    double sum = 0;
+    for (int y = 0; y < a.height(); ++y) {
+        const QRgb *ra = reinterpret_cast<const QRgb *>(a.constScanLine(y)), *rb = reinterpret_cast<const QRgb *>(b.constScanLine(y));
+        for (int x = 0; x < a.width(); ++x)
+            sum += std::abs(qRed(ra[x]) - qRed(rb[x])) + std::abs(qGreen(ra[x]) - qGreen(rb[x])) + std::abs(qBlue(ra[x]) - qBlue(rb[x]));
+    }
+    return sum / (3.0 * a.width() * a.height());
+}
+
 }  // namespace
 
 void pillarSelfTest(ControlWindow *w, const QString &dir) {
@@ -55,6 +71,64 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         if (!ok) ++failures;
     };
     auto shot = [&](const QString &name) { w->grab().save(QDir(dir).filePath(name + ".png")); };
+
+    // Hardware acceleration: the projector is drawn by the GPU, and its picture matches the CPU
+    // renderer's picture of the same moment (media with filters, transforms, blur, and slide text).
+    auto gpuChecks = [&]() {
+        report << "INFO  drawing: " << (Gpu::enabled() ? "GPU, " : "CPU, ") << Gpu::describe() << "\n";
+        if (!Gpu::enabled()) return;
+        OutputWindow *out = w->screens()->firstAudience();
+        SlideView *sv = out ? out->slideView() : nullptr;
+        check(sv && sv->gpuActive(), "projector is drawn by the GPU");
+        if (!sv || !sv->gpuActive()) return;
+        int n = 0;
+        auto compare = [&](const QString &what, double limit) {
+            wait(700);
+            const QImage g = sv->grabGpuFrame();
+            const QImage c = sv->grabFrame(g.size());
+            const double d = meanDiff(g, c);
+            QImage pair(g.width() * 2 + 8, g.height(), QImage::Format_RGB32);
+            pair.fill(Qt::darkGray);
+            QPainter pp(&pair);
+            pp.drawImage(0, 0, g);
+            pp.drawImage(g.width() + 8, 0, c);
+            pp.end();
+            pair.save(QDir(dir).filePath(QString("20-gpu-vs-cpu-%1.png").arg(++n)));
+            check(d < limit, QString("GPU picture matches the CPU one: %1 (difference %2 of 255)").arg(what).arg(d, 0, 'f', 2));
+        };
+        MediaEngine *eng = w->engine();
+        const Json props0 = pj::at(eng->media(), "props");
+        compare("picture", 3);
+        eng->updateProps(Json{{"fit", "cover"}, {"scale", 80}, {"x", 10}, {"rotation", 12}, {"flipH", true}, {"bg", "#203040"},
+                              {"sepia", 60}, {"hue", 40}, {"brightness", 120}, {"contrast", 90}, {"opacity", 0.8}});
+        compare("colour filters, zoom, move, rotate, flip", 4);
+        eng->updateProps(Json{{"blur", 12}});
+        compare("blur", 8);
+        eng->updateProps(props0.is_object() ? props0 : Json::object());
+        // Video (optional: PILLAR_SELFTEST_VIDEO = a short video whose picture doesn't change)
+        const QString vid = qEnvironmentVariable("PILLAR_SELFTEST_VIDEO");
+        Json &mediaFolders = pj::arr(w->st(), "media");
+        if (!vid.isEmpty() && QFile::exists(vid) && !mediaFolders.empty()) {
+            w->addPathsToFolder({vid}, &mediaFolders[0]);
+            const Json &files = pj::at(mediaFolders[0], "files");
+            if (!files.empty()) {
+                w->triggerMedia(files[files.size() - 1], mediaFolders[0]);
+                wait(2500);
+                check(eng->isVideo() && eng->videoFrame().isValid(), "video plays: decoded frames reach the GPU views");
+                compare("video", 4);
+                eng->updateProps(Json{{"saturate", 30}, {"rotation", -8}, {"scale", 70}, {"fit", "cover"}});
+                compare("video with filters and transform", 5);
+                eng->updateProps(Json::object());
+            }
+        }
+        const Json &songList = pj::at(w->st(), "songs");
+        if (!songList.empty()) {
+            w->openSong(pj::str(songList[0], "id"));
+            w->goLive(0);
+            compare("slide text over the picture", 4);
+            w->clearAll();
+        }
+    };
 
     wait(800);
     shot("01-start");
@@ -147,6 +221,7 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
                 wait(600);
                 shot("08-media-live");
                 shootModal(QDir(dir).filePath("09-media-inspector.png"), [&] { w->openMediaInspector(Json{{"live", true}}); });
+                gpuChecks();
             }
         }
     }

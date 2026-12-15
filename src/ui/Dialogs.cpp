@@ -5,7 +5,9 @@
 #include "Style.h"
 #include "core/I18n.h"
 #include "core/Slides.h"
+#include "core/Store.h"
 #include "remote/RemoteServer.h"
+#include "render/gpu/Gpu.h"
 
 #include <QCheckBox>
 #include <QColorDialog>
@@ -260,7 +262,7 @@ SlideResult editSlide(QWidget *parent, const QString &head, const QString &where
 void ControlWindow::openSettings() {
     QDialog d(this);
     d.setWindowTitle(t("Settings"));
-    d.resize(640, 560);
+    d.resize(640, 640);
     auto *v = new QVBoxLayout(&d);
     v->addWidget(heading(t("Settings"), &d));
     auto *f = new QFormLayout;
@@ -415,6 +417,21 @@ void ControlWindow::openSettings() {
     connect(lic, &QLineEdit::textEdited, &d, [this](const QString &x) {
         S()["ccliLicense"] = ss(x.trimmed());
         pushSettings();
+    });
+
+    // Hardware acceleration: the graphics API is picked once at start-up, so a change waits for a restart
+    auto *gpu = new QCheckBox(t("Use the graphics card (GPU) for the live output"), &d);
+    gpu->setChecked(Gpu::available() && pj::boolean(Store::readPrefs(), "gpu", true));
+    gpu->setEnabled(Gpu::available());
+    f->addRow(t("Hardware acceleration"), gpu);
+    auto *gpuInfo = hint(Gpu::available() ? t("Now:") + " " + Gpu::describe() + "\n" + t("A change applies the next time Pillar starts.")
+                                          : t("This copy of Pillar was built without GPU drawing."), &d);
+    gpuInfo->setWordWrap(true);
+    f->addRow(QString(), gpuInfo);
+    connect(gpu, &QCheckBox::toggled, &d, [](bool on) {
+        Json prefs = Store::readPrefs();
+        prefs["gpu"] = on;
+        Store::writePrefs(prefs);
     });
 
     v->addStretch(1);

@@ -6,6 +6,7 @@
 #include "output/ScreenManager.h"
 #include "remote/RemoteServer.h"
 #include "render/MediaLayer.h"
+#include "render/gpu/Gpu.h"
 #include "ui/ControlWindow.h"
 #include "ui/Shortcuts.h"
 #include "ui/Style.h"
@@ -73,6 +74,12 @@ int main(int argc, char *argv[]) {
     store().load();
     store().migrate();
     I18n::setLang(pj::str(store().settings(), "lang", "en"));
+
+    // Hardware-accelerated drawing (Settings ▸ Hardware acceleration; PILLAR_GPU=0/1 overrides it).
+    // Decided once, before the first window, because the graphics API can't change afterwards.
+    bool gpu = pj::boolean(Store::readPrefs(), "gpu", true);
+    if (qEnvironmentVariableIsSet("PILLAR_GPU")) gpu = qEnvironmentVariable("PILLAR_GPU") != QLatin1String("0");
+    Gpu::init(gpu);
 
     MediaEngine engine;
     ScreenManager screens(&engine);

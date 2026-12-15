@@ -16,14 +16,14 @@ This is a **native C++17 / Qt 6 rewrite** of the original Electron (JavaScript) 
 ### Windows (MSVC)
 You need:
 - **Visual Studio 2022** with the *Desktop development with C++* workload. It includes CMake and Ninja.
-- **Qt 6.5 or newer** for MSVC 2022 64-bit, with the **Qt Multimedia** module. Qt 6.8 LTS is recommended.
+- **Qt 6.7 or newer** for MSVC 2022 64-bit, with the **Qt Multimedia** and **Qt Shader Tools** modules. Qt 6.8 LTS is recommended. (Qt Quick comes with every Qt install.) Without Shader Tools, or with Qt 6.4–6.6, Pillar still builds but draws everything on the CPU.
 - Optional: **NSIS 3** to build the installer.
 
 From a *x64 Native Tools Command Prompt for VS 2022*:
 ```
 powershell -ExecutionPolicy Bypass -File packaging\build-windows.ps1 -QtDir C:\Qt\6.8.1\msvc2022_64
 ```
-The script configures and builds, then runs the tests. Next it installs into `dist\Pillar` and runs `windeployqt` to add the Qt DLLs, plugins and VC++ runtime. Last, it makes `dist\Pillar-Setup-1.0.0.exe` with `packaging\installer.nsi` (skipped if NSIS is not installed).
+The script configures and builds, then runs the tests. Next it installs into `dist\Pillar` and runs `windeployqt` to add the Qt DLLs, plugins, QML modules and VC++ runtime. Add `-RequireGpu` to make the build stop if the GPU drawing can't be included. Last, it makes `dist\Pillar-Setup-1.0.0.exe` with `packaging\installer.nsi` (skipped if NSIS is not installed).
 
 To build by hand (or open the folder in Visual Studio or Qt Creator, which read `CMakeLists.txt` directly):
 ```
@@ -34,24 +34,29 @@ build\Pillar.exe
 ```
 While developing, the program finds the Bibles in the source tree's `bibles` folder. A build also copies them next to `Pillar.exe`.
 
-`.github/workflows/windows.yml` does the same build on GitHub Actions. It uploads the installer and the portable folder as a build artifact.
+`.github/workflows/windows.yml` does the same build on GitHub Actions. It then runs the end-to-end self-test on the packaged program with Direct3D 11. The runner has no graphics card, so Windows' software adapter stands in. It uploads the installer, the portable folder and the self-test report and screenshots as build artifacts.
 
 ### Linux / macOS (for development)
 The code is portable Qt. On Ubuntu 24.04:
 ```
-sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-multimedia-dev libqt6svg6-dev
+sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-multimedia-dev libqt6svg6-dev   # Qt 6.4: CPU drawing only
 cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
 QT_MEDIA_BACKEND=ffmpeg ./build/Pillar
 ```
-If video playback crashes or shows nothing on Linux, set `QT_MEDIA_BACKEND=ffmpeg`. Qt's GStreamer backend needs a full set of GStreamer plugins. Windows always uses Qt's FFmpeg backend. Desktop and Start-menu shortcuts are a Windows-only feature.
+For the GPU drawing on Linux, use Qt 6.7 or newer from the Qt installer (or conda-forge's `qt6-main` and `qt6-multimedia`). If video playback crashes or shows nothing on Linux, set `QT_MEDIA_BACKEND=ffmpeg`. Qt's GStreamer backend needs a full set of GStreamer plugins. Windows always uses Qt's FFmpeg backend. Desktop and Start-menu shortcuts are a Windows-only feature.
 
 ### Options and tests
-- CMake options: `-DPILLAR_BUILD_APP=OFF` builds only the core and slide-drawing libraries and the tests (needs only Qt Core and Gui). `-DPILLAR_BUILD_TESTS=OFF` skips the tests.
+- CMake options:
+  - `-DPILLAR_BUILD_APP=OFF` builds only the core and slide-drawing libraries and the tests (needs only Qt Core and Gui).
+  - `-DPILLAR_BUILD_TESTS=OFF` skips the tests.
+  - `-DPILLAR_GPU=OFF` leaves out the GPU drawing.
+  - `-DPILLAR_REQUIRE_GPU=ON` stops the build if the GPU drawing can't be included.
 - `ctest` runs `test_reference` (the Bible reference parser in English, Korean and Japanese, against the built-in Bibles) and `test_core` (the starter library, song parsing and arrangements, copyright lines, verse splitting, stage timers, translations and themes).
 - `render_samples <folder>` writes sample slides as PNGs, one for each theme, text effect and language.
 - **End-to-end self-test:** set `PILLAR_SELFTEST_DIR` to an empty folder and `PILLAR_DATA_DIR` to a throw-away data folder, then start Pillar. It drives the real UI on its own, saves screenshots and writes `report.txt`, then quits.
   - It covers songs, playlists, Bible reference and word search, the audience window, Black/Clear, media, the theme browser and editor, timers, macros, the stage display, screens and the media inspector.
   - It also checks the phone remote's HTTP API: PIN check, state, Bible command and preview picture.
+  - With GPU drawing on, it checks that the projector is drawn by the GPU. It also compares the GPU's picture with the CPU renderer's picture of the same moment: a picture, colour filters with zoom/move/rotate/flip, blur, and slide text over media. It saves each pair as `20-gpu-vs-cpu-*.png`. Set `PILLAR_SELFTEST_VIDEO` to a short video with a still picture to compare video frames too.
   ```
   set PILLAR_DATA_DIR=%TEMP%\pillar-test
   set PILLAR_SELFTEST_DIR=%TEMP%\pillar-selftest
@@ -168,6 +173,15 @@ Click **＋** next to the translation picker and choose a JSON file. Two formats
 
 Only import translations you're licensed to use. KJV, WEB, ASV, YLT, 개역한글 and 口語訳 are public domain. 개역개정, 新改訳 and 新共同訳 are copyrighted. NIV, ESV and NKJV are copyrighted.
 
+## Hardware acceleration
+The live views are drawn by the graphics card. These are the projector and stage windows, the Live preview and the Media Inspector preview. On Windows this uses **Direct3D 11** through Qt Quick, Qt's own GPU scene graph. It plays the role WPFDXInterop plays for WPF programs. On other systems Qt picks Vulkan, Metal or OpenGL.
+- **Video:** decoded by Qt Multimedia's FFmpeg backend, with hardware decoding (D3D11VA/DXVA on Windows) when the graphics driver offers it. Each decoded frame goes to every live view as is, and the GPU converts it to RGB. Before, the CPU converted every frame to a picture and composited it again for each view. That copy is now made only when something asks for a still picture: the phone remote's preview, twice a second.
+- **Compositing:** the GPU does the background, media layer, slide text and cross-fades, and the Black fade. It also does the Media Inspector's fit/zoom/position/rotation/flip/opacity, the colour filters (one colour matrix in a shader) and the blur (a two-pass Gaussian shader). It uses the same maths as the CPU renderer, and the self-test checks that the two pictures match.
+- **Slide text** is still laid out and drawn with QPainter, once per slide, then shown as a texture. It is not redrawn every frame.
+- **Text effects that look behind the text** (Text Invert/Blur, Background Invert/Blur) need the finished picture underneath. While a slide with one of these effects is showing, that view composites on the CPU, as before.
+- **Turning it off:** Settings ▸ *Hardware acceleration* shows what is in use (for example "Direct3D 11 · NVIDIA GeForce RTX 3060"). A change applies the next time Pillar starts. `PILLAR_GPU=0` (or `1`) overrides the setting for one run. `QSG_RHI_BACKEND=d3d12`, `vulkan` or `opengl` picks another graphics API. If the graphics device can't be used, or fails while running, the affected views go back to CPU drawing on their own.
+- **Video decoding device:** Qt's `QT_FFMPEG_DECODING_HW_DEVICE_TYPES` environment variable (for example `d3d11va` or `cuda`) chooses or limits the hardware decoders.
+
 ## Where your data lives
 Songs, playlists, themes and settings are stored in `%APPDATA%\Pillar\library.json` (`~/.local/share/Pillar` on Linux), in the same format as the Electron version. Imported Bibles are stored in `%APPDATA%\Pillar\bibles\`. Set `PILLAR_DATA_DIR` to use a different folder.
 
@@ -179,6 +193,8 @@ src/core/               no windows: data store + migration, Bible loading/search
                         slides from songs/text/scripture, themes, stage timers, translations (en/ko/ja)
 src/render/             slide renderer (1920×1080, auto-fit text, text effects, objects), image filters,
                         media playback layer, live slide view with fades, thumbnail cache
+src/render/gpu/         hardware-accelerated live views: Qt Quick scene (Scene.qml), colour-matrix and
+                        blur shaders, the C++ side that feeds it (GpuScene), the on/off switch (Gpu)
 src/output/             audience windows, stage display + custom layouts, screen/display manager
 src/remote/             phone remote: HTTP + server-sent events on 1789, UDP discovery on 1790
 src/ui/                 control window (split by area: _Library, _Bible, _Live, _Stage, _Remote),

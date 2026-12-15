@@ -2,6 +2,10 @@
 
 #include "MediaLayer.h"
 #include "SlideRenderer.h"
+#include "gpu/Gpu.h"
+#ifdef PILLAR_GPU
+#include "gpu/GpuScene.h"
+#endif
 
 #include <QPainter>
 #include <QResizeEvent>
@@ -11,9 +15,87 @@ SlideView::SlideView(MediaEngine *engine, QWidget *parent) : QWidget(parent), en
     setMinimumSize(32, 18);
     anim_.setInterval(16);
     connect(&anim_, &QTimer::timeout, this, &SlideView::tick);
-    if (engine_) connect(engine_, &MediaEngine::changed, this, qOverload<>(&QWidget::update));
-    connect(&VideoThumbs::instance(), &VideoThumbs::ready, this, qOverload<>(&QWidget::update));
+    if (engine_) connect(engine_, &MediaEngine::changed, this, &SlideView::refresh);
+    connect(&VideoThumbs::instance(), &VideoThumbs::ready, this, &SlideView::refresh);
     clock_.start();
+    // Live views (they show the engine's media) are drawn by the GPU when it's turned on
+    if (engine_ && Gpu::enabled()) startGpu();
+}
+
+void SlideView::startGpu() {
+#ifdef PILLAR_GPU
+    gpu_ = new GpuScene(engine_, this);
+    if (!gpu_->ok()) {
+        delete gpu_;
+        gpu_ = nullptr;
+        return;
+    }
+    gpu_->widget()->setGeometry(rect());
+    gpu_->widget()->show();
+    // The graphics device failed later (driver reset, no adapter): carry on drawing on the CPU
+    connect(gpu_, &GpuScene::failed, this, [this] { QTimer::singleShot(0, this, &SlideView::stopGpu); });
+    syncGpu();
+#endif
+}
+
+void SlideView::stopGpu() {
+#ifdef PILLAR_GPU
+    delete gpu_;
+    gpu_ = nullptr;
+    update();
+#endif
+}
+
+QImage SlideView::grabGpuFrame() const {
+#ifdef PILLAR_GPU
+    if (gpu_) return gpu_->grab();
+#endif
+    return QImage();
+}
+
+void SlideView::refresh() {
+    if (gpu_) syncGpu();
+    else update();
+}
+
+void SlideView::syncGpu() {
+#ifdef PILLAR_GPU
+    if (!gpu_) return;
+    GpuFrame f;
+    const QSize size = renderSize();
+    f.out = outputSize();
+    const double t = progress();
+    f.black = blackFrom_ + (blackTo_ - blackFrom_) * t;
+    bool backdrop = false;
+    for (Layer *l : {&prev_, &cur_})
+        if (l->payload.is_object()) {
+            prepare(*l, size);
+            backdrop = backdrop || l->backdrop;
+        }
+    if (backdrop) {   // text effects that look at what's behind them: composite this one on the CPU
+        f.overlay = compose(size);
+        gpu_->apply(f);
+        return;
+    }
+    const Json &bg = pj::at(settings_, "background");
+    const QString type = pj::str(bg, "type", "color");
+    f.bgColor = hexColor(pj::str(bg, "color", "#000000"));
+    f.bgPicture = type != "color";
+    f.bgDim = pj::num(bg, "dim", 0.35);
+    if (type == "video" && engine_->bgVideoFrame().isValid()) f.bgVideo = true;
+    else if (f.bgPicture) f.bgStill = engine_->backgroundFrame();
+    f.media = engine_->shownMedia();
+    f.mediaOpacity = engine_->opacity();
+    if (f.media.is_object()) {
+        if (pj::str(f.media, "type") == "video" && engine_->videoFrame().isValid()) f.mediaVideo = true;
+        else f.mediaStill = engine_->frame();
+    }
+    f.text[0] = prev_.img;
+    f.textAlpha[0] = prev_.payload.is_object() ? 1 - t : 0;
+    f.text[1] = cur_.img;
+    f.textAlpha[1] = cur_.payload.is_object() ? t : 0;
+    gpu_->apply(f);
+#endif
 }
 
 void SlideView::setSettings(const Json &s) {
@@ -21,7 +103,7 @@ void SlideView::setSettings(const Json &s) {
     // re-render the current slide at once (no fade)
     cur_.img = QImage();
     prev_ = Layer();
-    update();
+    refresh();
 }
 
 int SlideView::heightForWidth(int w) const {
@@ -54,12 +136,12 @@ void SlideView::showPayload(const Json &p) {
     clock_.restart();
     if (dur > 0) anim_.start();
     else { prev_ = Layer(); blackFrom_ = blackTo_; }
-    update();
+    refresh();
 }
 
 void SlideView::setStillMedia(const Json &m) {
     stillMedia_ = m;
-    update();
+    refresh();
 }
 
 double SlideView::progress() const {
@@ -73,7 +155,7 @@ void SlideView::tick() {
         prev_ = Layer();
         blackFrom_ = blackTo_;
     }
-    update();
+    refresh();
 }
 
 void SlideView::prepare(Layer &l, QSize size) {
@@ -153,10 +235,14 @@ QImage SlideView::grabFrame(QSize maxSize) {
 
 void SlideView::resizeEvent(QResizeEvent *e) {
     QWidget::resizeEvent(e);
-    update();
+#ifdef PILLAR_GPU
+    if (gpu_) gpu_->widget()->setGeometry(rect());
+#endif
+    refresh();
 }
 
 void SlideView::paintEvent(QPaintEvent *) {
+    if (gpu_) return;   // the GPU scene covers the view
     QPainter p(this);
     p.fillRect(rect(), Qt::black);
     const QSize rs = renderSize();

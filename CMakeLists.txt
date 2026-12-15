@@ -16,8 +16,30 @@ endif()
 option(PILLAR_BUILD_TESTS "Build the tests" ON)
 option(PILLAR_BUILD_APP "Build the Pillar program" ON)
 
+option(PILLAR_GPU "Hardware-accelerated drawing of the live views (Qt Quick: Direct3D 11 on Windows)" ON)
+option(PILLAR_REQUIRE_GPU "Stop with an error if the GPU drawing can't be built (release builds)" OFF)
+
 if(PILLAR_BUILD_APP)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network Multimedia Svg)
+    # The GPU path needs QQuickWidget on every graphics API (Qt 6.7+), Qt Quick and the shader compiler.
+    # Without them Pillar still builds and draws everything on the CPU.
+    if(PILLAR_GPU)
+        if(Qt6_VERSION VERSION_LESS 6.7)
+            message(STATUS "Pillar: GPU drawing off (needs Qt 6.7 or newer, found ${Qt6_VERSION})")
+            set(PILLAR_GPU OFF)
+        else()
+            find_package(Qt6 QUIET COMPONENTS Qml Quick QuickWidgets ShaderTools)
+            if(Qt6Quick_FOUND AND Qt6QuickWidgets_FOUND AND Qt6ShaderTools_FOUND)
+                message(STATUS "Pillar: GPU drawing on (Qt Quick ${Qt6_VERSION})")
+            else()
+                message(STATUS "Pillar: GPU drawing off (install the Qt Quick and Qt Shader Tools modules)")
+                set(PILLAR_GPU OFF)
+            endif()
+        endif()
+    endif()
+    if(PILLAR_REQUIRE_GPU AND NOT PILLAR_GPU)
+        message(FATAL_ERROR "PILLAR_REQUIRE_GPU is on but the GPU drawing can't be built (see above)")
+    endif()
 else()
     find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui)
 endif()
@@ -52,6 +74,7 @@ set(PILLAR_SOURCES
     src/main.cpp
     src/render/MediaLayer.h src/render/MediaLayer.cpp
     src/render/SlideView.h src/render/SlideView.cpp
+    src/render/gpu/Gpu.h src/render/gpu/Gpu.cpp
     src/render/ThumbCache.h src/render/ThumbCache.cpp
     src/output/ScreenManager.h src/output/ScreenManager.cpp
     src/output/OutputWindow.h src/output/OutputWindow.cpp
@@ -77,6 +100,9 @@ set(PILLAR_SOURCES
 if(WIN32)
     list(APPEND PILLAR_SOURCES resources/pillar.rc)
 endif()
+if(PILLAR_GPU)
+    list(APPEND PILLAR_SOURCES src/render/gpu/GpuScene.h src/render/gpu/GpuScene.cpp src/render/gpu/gpu.qrc)
+endif()
 
 qt_add_executable(Pillar WIN32 ${PILLAR_SOURCES})
 target_link_libraries(Pillar PRIVATE pillar_render Qt6::Widgets Qt6::Network Qt6::Multimedia Qt6::Svg)
@@ -85,6 +111,23 @@ if(WIN32)
 endif()
 set_target_properties(Pillar PROPERTIES OUTPUT_NAME "Pillar")
 target_compile_definitions(Pillar PRIVATE PILLAR_VERSION="${PROJECT_VERSION}")
+if(PILLAR_GPU)
+    target_link_libraries(Pillar PRIVATE Qt6::Qml Qt6::Quick Qt6::QuickWidgets)
+    target_compile_definitions(Pillar PRIVATE PILLAR_GPU)
+    # Optional: the graphics adapter's name for Settings (QRhi is reached through Qt's GuiPrivate target)
+    # (only the adapter name is read; the program always ships with the Qt it was built against)
+    set(QT_NO_PRIVATE_MODULE_WARNING ON)
+    find_package(Qt6 QUIET COMPONENTS GuiPrivate)
+    if(TARGET Qt6::GuiPrivate)
+        target_link_libraries(Pillar PRIVATE Qt6::GuiPrivate)
+        target_compile_definitions(Pillar PRIVATE PILLAR_HAS_RHI)
+    endif()
+    # Shaders are compiled at build time for every graphics API (HLSL for Direct3D, SPIR-V, GLSL, MSL)
+    qt_add_shaders(Pillar "pillar_shaders"
+        PREFIX "/pillar/shaders"
+        BASE src/render/gpu/shaders
+        FILES src/render/gpu/shaders/colorfx.frag src/render/gpu/shaders/blur.frag)
+endif()
 
 # The Bibles go next to the program
 add_custom_command(TARGET Pillar POST_BUILD

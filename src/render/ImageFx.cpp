@@ -74,8 +74,7 @@ bool hasColorFilter(const Json &P) {
            pj::num(P, "hue") != 0 || pj::num(P, "grayscale") != 0 || pj::num(P, "sepia") != 0 || pj::num(P, "invert") != 0;
 }
 
-QImage colorFiltered(const QImage &src, const Json &P) {
-    if (!hasColorFilter(P)) return src;
+std::array<double, 12> colorMatrix(const Json &P) {
     // Compose the CSS filters (each an affine colour transform) into one 3x4 matrix, in CSS order
     using M = std::array<double, 12>;   // rows: r, g, b = m[0..2]*rgb + m[3]
     M m = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
@@ -113,7 +112,12 @@ QImage colorFiltered(const QImage &src, const Json &P) {
                      0.131 + 0.869 * (1 - sp)));
     double inv = std::clamp(pj::num(P, "invert") / 100.0, 0.0, 1.0);
     if (inv) then(M{1 - 2 * inv, 0, 0, inv, 0, 1 - 2 * inv, 0, inv, 0, 0, 1 - 2 * inv, inv});
+    return m;
+}
 
+QImage colorFiltered(const QImage &src, const Json &P) {
+    if (!hasColorFilter(P)) return src;
+    const std::array<double, 12> m = colorMatrix(P);
     QImage img = src.convertToFormat(QImage::Format_ARGB32);
     // integer matrix for speed (fixed point, 1/1024)
     std::array<int, 12> k{};

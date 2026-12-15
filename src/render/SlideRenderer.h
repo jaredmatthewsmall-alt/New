@@ -36,6 +36,8 @@ void drawBackground(QPainter &p, QSize size, const Json &settings, const QImage 
 // opacity, colour filters, screen colour behind it). `layerOpacity` is the fade in/out.
 void drawMedia(QPainter &p, QSize size, const QImage &frame, const Json &media, double layerOpacity);
 
+// Where a picture of size `img` goes inside `target` for a fit mode (contain, cover, fill, none, scale-down)
+QRectF fitRect(const QRectF &target, QSizeF img, const QString &fit);
 // The Media Inspector settings of a media item with defaults filled in
 Json mediaProps(const Json &media);
 

@@ -3,6 +3,8 @@
 
 #include "core/Common.h"
 
+#include <array>
+
 #include <QImage>
 #include <QPainter>
 #include <QPainterPath>
@@ -18,6 +20,9 @@ QImage inverted(const QImage &img);
 // grayscale, sepia, invert (percent). Returns img unchanged when everything is at its default.
 QImage colorFiltered(const QImage &img, const Json &props);
 bool hasColorFilter(const Json &props);
+// The same filter chain as one colour matrix: rows r, g, b = m[0..2]·rgb + m[3] (values 0..1).
+// The GPU path passes it to a shader.
+std::array<double, 12> colorMatrix(const Json &props);
 
 // Draw a blurred, coloured copy of `path` (in the painter's current coordinates), offset by `offset`,
 // like CSS text-shadow / box-shadow. clipOut: leave the inside of clipOutPath clear (box-shadow).

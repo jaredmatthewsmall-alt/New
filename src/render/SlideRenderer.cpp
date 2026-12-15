@@ -17,6 +17,17 @@
 
 namespace SlideRenderer {
 
+QRectF fitRect(const QRectF &target, QSizeF img, const QString &fit) {
+    if (img.isEmpty()) return target;
+    if (fit == "fill") return target;
+    double s = std::min(target.width() / img.width(), target.height() / img.height());
+    if (fit == "cover") s = std::max(target.width() / img.width(), target.height() / img.height());
+    if (fit == "none") s = 1.0;
+    if (fit == "scale-down") s = std::min(1.0, s);
+    QSizeF sz(img.width() * s, img.height() * s);
+    return QRectF(target.center().x() - sz.width() / 2, target.center().y() - sz.height() / 2, sz.width(), sz.height());
+}
+
 namespace {
 
 const QStringList kFallbackFamilies = {"Segoe UI", "Malgun Gothic", QString::fromUtf8("맑은 고딕"), "Yu Gothic UI", "Yu Gothic", "Meiryo",
@@ -224,11 +235,7 @@ void drawFit(QPainter &p, const QRectF &target, const QImage &img, const QString
     if (img.isNull()) return;
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     if (fit == "cover") return drawCover(p, target, img);
-    if (fit == "fill") { p.drawImage(target, img); return; }
-    double s = fit == "none" ? 1.0 : std::min(target.width() / img.width(), target.height() / img.height());
-    if (fit == "scale-down") s = std::min(1.0, std::min(target.width() / img.width(), target.height() / img.height()));
-    QSizeF sz(img.width() * s, img.height() * s);
-    p.drawImage(QRectF(target.center().x() - sz.width() / 2, target.center().y() - sz.height() / 2, sz.width(), sz.height()), img);
+    p.drawImage(fitRect(target, QSizeF(img.size()), fit), img);
 }
 
 // Painting context: the target image and a painter on it. Effects that need what's already drawn

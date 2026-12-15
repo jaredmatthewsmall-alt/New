@@ -56,7 +56,7 @@ void MediaEngine::fadeStep() {
         if (fadingOut_) {   // finished fading out: unload
             fadingOut_ = false;
             shown_ = nullptr;
-            if (!media_.is_object()) { player_->stop(); player_->setSource(QUrl()); frame_ = QImage(); }
+            if (!media_.is_object()) { player_->stop(); player_->setSource(QUrl()); frame_ = QImage(); setVideoFrame(QVideoFrame()); }
         }
         fadingIn_ = false;
     }
@@ -108,6 +108,7 @@ void MediaEngine::setMedia(const Json &m, int transitionMs) {
         if (fadingIn_) fadeTimer_.start();
     }
     const QString path = pj::str(m, "path");
+    setVideoFrame(QVideoFrame());   // the old video's last frame must not show under the new media
     if (pj::str(m, "type") == "video") {
         frame_ = VideoThumbs::instance().get(path, std::max(0.0, pj::num(props_, "in")));   // something to show until playback starts
         player_->setSource(fileUrl(path));
@@ -148,19 +149,45 @@ void MediaEngine::endVideo() {
 }
 
 void MediaEngine::onFrame(const QVideoFrame &f) {
-    if (!f.isValid()) return;
-    QImage img = f.toImage();
-    if (img.isNull()) return;
-    frame_ = img;
+    if (!f.isValid()) return;   // frames keep coming while the layer fades out
+    setVideoFrame(f);
     emit changed();
 }
 
 void MediaEngine::onBgFrame(const QVideoFrame &f) {
     if (!f.isValid()) return;
-    QImage img = f.toImage();
-    if (img.isNull()) return;
-    bgFrame_ = img;
+    setBgVideoFrame(f);
     emit changed();
+}
+
+void MediaEngine::setVideoFrame(const QVideoFrame &f) {
+    vframe_ = f;
+    frameStale_ = f.isValid();
+    emit videoFrameChanged(f);
+}
+
+void MediaEngine::setBgVideoFrame(const QVideoFrame &f) {
+    bgVframe_ = f;
+    bgStale_ = f.isValid();
+    emit bgVideoFrameChanged(f);
+}
+
+QImage MediaEngine::frame() const {
+    if (frameStale_) {
+        frameStale_ = false;
+        QImage img = vframe_.toImage();
+        if (!img.isNull()) frame_ = img;
+    }
+    return frame_;
+}
+
+QImage MediaEngine::backgroundFrame() const {
+    if (bgStale_) {
+        bgStale_ = false;
+        QImage img = bgVframe_.toImage();
+        if (!img.isNull()) bgFrame_ = img;
+    }
+    return bgFrame_;
 }
 
 void MediaEngine::setBackground(const Json &bg) {
@@ -170,6 +197,7 @@ void MediaEngine::setBackground(const Json &bg) {
     bgKey_ = key;
     bgPlayer_->stop();
     bgFrame_ = QImage();
+    setBgVideoFrame(QVideoFrame());
     if (type == "image" && !file.isEmpty()) bgFrame_ = SlideRenderer::loadImage(file);
     if (type == "video" && !file.isEmpty()) {
         bgFrame_ = VideoThumbs::instance().get(file);
