@@ -427,7 +427,7 @@ QWidget *ControlWindow::buildHeader() {
         a->setCheckable(true);
         a->setChecked(stageOpen_);
         m.addAction(t("Screen configuration…"), this, &ControlWindow::openScreens);
-        m.addAction(t("NDI and Blackmagic outputs…"), this, &ControlWindow::openVideoOutputs);
+        m.addAction(t("NDI, Spout and Blackmagic outputs…"), this, &ControlWindow::openVideoOutputs);
         m.addAction(t("Stage layouts…"), this, &ControlWindow::openStageLayouts);
         m.addAction(t("Settings…"), this, &ControlWindow::openSettings);
         m.addAction(t("Reset panel sizes"), this, [this] {
@@ -557,7 +557,7 @@ void ControlWindow::buildMenus() {
 #endif
     file->addSeparator();
     file->addAction(t("Screen Configuration…"), this, &ControlWindow::openScreens);
-    file->addAction(t("NDI and Blackmagic outputs…"), this, &ControlWindow::openVideoOutputs);
+    file->addAction(t("NDI, Spout and Blackmagic outputs…"), this, &ControlWindow::openVideoOutputs);
     file->addAction(t("Settings…"), QKeySequence("Ctrl+,"), this, &ControlWindow::openSettings);
     langMenu_ = file->addMenu(t("Language"));
     for (auto [code, name] : {std::pair{"en", "English"}, std::pair{"ko", "한국어 (Korean)"}, std::pair{"ja", "日本語 (Japanese)"}}) {

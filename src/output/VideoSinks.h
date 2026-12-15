@@ -64,6 +64,34 @@ private:
     QString error_;
 };
 
+// ----- Spout (Windows): shares the frames as a DirectX 11 texture with programs on this computer -----
+namespace Spout {
+bool available(QString *why = nullptr);
+// One frame from a Spout sender on this computer (for the self-test); null when none arrived
+QImage receive(const QString &sender, int timeoutMs = 3000);
+}
+
+class SpoutSink : public FrameSink {
+public:
+    SpoutSink(const QString &name, QSize size, const QString &fps, bool alpha);
+    ~SpoutSink() override;
+    bool ok() const { return dx_ != nullptr; }
+    QString error() const { return error_; }
+    QSize frameSize() const override { return size_; }
+    int rateN() const override { return n_; }
+    int rateD() const override { return d_; }
+    void push(const QImage &frame) override;
+    QString status() const override;
+
+private:
+    void *dx_ = nullptr;   // spoutDX
+    QString name_, error_;
+    QSize size_;
+    int n_ = 30000, d_ = 1001;
+    bool alpha_ = false;
+    qint64 sent_ = 0;
+};
+
 // ----- Blackmagic DeckLink -----
 struct DeckLinkMode {
     QString name;            // "1080p29.97", "1080i59.94", …

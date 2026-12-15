@@ -93,3 +93,11 @@ from the SDK's interface (IDL / header) files; the licence is in
 DeckLink-SDK-BSL-1.0.txt. No Blackmagic library is shipped with Pillar: the
 card's driver, Blackmagic Desktop Video, is installed separately.
 DeckLink and UltraStudio are trademarks of Blackmagic Design Pty. Ltd.
+
+
+8. Spout SDK (SpoutDX)  —  Simplified BSD licence (BSD-2-Clause)
+------------------------------------------------------------------------------
+Copyright (C) 2014-2022 Lynn Jarvis. All rights reserved.
+Pillar's Spout output is built from the Spout SDK's SpoutDX source files
+(https://github.com/leadedge/Spout2). The full licence text is in
+Spout-SDK-BSD-2-Clause.txt.

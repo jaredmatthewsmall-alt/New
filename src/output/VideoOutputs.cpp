@@ -21,6 +21,7 @@ VideoOutputs::~VideoOutputs() {
 }
 
 Json VideoOutputs::defaults(const QString &kind) {
+    if (kind == "spout") return {{"kind", "spout"}, {"enabled", true}, {"resolution", "1920x1080"}, {"fps", "30"}, {"alpha", false}};
     if (kind == "decklink") return {{"kind", "decklink"}, {"enabled", true}, {"device", ""}, {"mode", "1080p29.97"}, {"key", "off"}};
     return {{"kind", "ndi"}, {"enabled", true}, {"resolution", "1920x1080"}, {"fps", "29.97"}, {"alpha", false}};
 }
@@ -83,12 +84,20 @@ void VideoOutputs::start(Feed &f) {
         QSize size(1920, 1080);
         const QRegularExpressionMatch m = QRegularExpression("^(\\d+)x(\\d+)$").match(pj::str(f.cfg, "resolution", "1920x1080"));
         if (m.hasMatch()) size = QSize(std::clamp(m.captured(1).toInt(), 160, 7680), std::clamp(m.captured(2).toInt(), 90, 4320));
-        QString name = pj::str(f.cfg, "ndiName").trimmed();
-        if (name.isEmpty()) name = "Pillar";
         f.transparent = pj::boolean(f.cfg, "alpha");
-        auto *ndi = new NdiSink(name, size, pj::str(f.cfg, "fps", "29.97"), f.transparent);
-        f.sink.reset(ndi);
-        if (!ndi->ok()) { f.error = ndi->error(); f.sink.reset(); return; }
+        if (kind == "spout") {
+            QString name = pj::str(f.cfg, "spoutName").trimmed();
+            if (name.isEmpty()) name = "Pillar";
+            auto *sp = new SpoutSink(name, size, pj::str(f.cfg, "fps", "30"), f.transparent);
+            f.sink.reset(sp);
+            if (!sp->ok()) { f.error = sp->error(); f.sink.reset(); return; }
+        } else {
+            QString name = pj::str(f.cfg, "ndiName").trimmed();
+            if (name.isEmpty()) name = "Pillar";
+            auto *ndi = new NdiSink(name, size, pj::str(f.cfg, "fps", "29.97"), f.transparent);
+            f.sink.reset(ndi);
+            if (!ndi->ok()) { f.error = ndi->error(); f.sink.reset(); return; }
+        }
     }
     f.size = f.sink->frameSize();
     f.view = new SlideView(engine_, nullptr, false);

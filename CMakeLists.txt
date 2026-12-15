@@ -20,6 +20,7 @@ option(PILLAR_GPU "Hardware-accelerated drawing of the live views (Qt Quick: Dir
 option(PILLAR_REQUIRE_GPU "Stop with an error if the GPU drawing can't be built (release builds)" OFF)
 option(PILLAR_DECKLINK "Blackmagic DeckLink output (the card's driver, Desktop Video, is needed at run time)" ON)
 option(PILLAR_REQUIRE_DECKLINK "Stop with an error if DeckLink support can't be built (release builds)" OFF)
+option(PILLAR_SPOUT "Spout output on Windows (shares the picture with other programs through the graphics card)" ON)
 
 if(PILLAR_BUILD_APP)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network Multimedia Svg)
@@ -81,7 +82,7 @@ set(PILLAR_SOURCES
     src/output/ScreenManager.h src/output/ScreenManager.cpp
     src/output/OutputWindow.h src/output/OutputWindow.cpp
     src/output/StageView.h src/output/StageView.cpp
-    src/output/VideoSinks.h src/output/NdiSink.cpp src/output/DeckLinkSink.cpp
+    src/output/VideoSinks.h src/output/NdiSink.cpp src/output/DeckLinkSink.cpp src/output/SpoutSink.cpp
     src/output/VideoOutputs.h src/output/VideoOutputs.cpp
     src/remote/RemoteServer.h src/remote/RemoteServer.cpp
     src/ui/Style.h src/ui/Style.cpp
@@ -148,7 +149,26 @@ if(PILLAR_REQUIRE_DECKLINK AND NOT PILLAR_DECKLINK)
     message(FATAL_ERROR "PILLAR_REQUIRE_DECKLINK is on but DeckLink support can't be built (see above)")
 endif()
 
+# Spout (BSD licence, third_party/spout): SpoutDX sends a Direct3D 11 texture other programs open by name
+if(PILLAR_SPOUT AND NOT WIN32)
+    set(PILLAR_SPOUT OFF)
+endif()
+if(PILLAR_SPOUT)
+    file(GLOB SPOUT_SOURCES ${CMAKE_SOURCE_DIR}/third_party/spout/*.cpp)
+    add_library(spoutdx STATIC ${SPOUT_SOURCES})
+    target_include_directories(spoutdx PUBLIC ${CMAKE_SOURCE_DIR}/third_party/spout)
+    target_compile_definitions(spoutdx PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    target_compile_definitions(spoutdx PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_MBCS>)
+    target_compile_options(spoutdx PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W0>)
+    target_link_libraries(spoutdx PUBLIC d3d9 d3d11 dxgi version winmm comctl32 advapi32 shell32 shlwapi ole32 oleaut32 uuid)
+    message(STATUS "Pillar: Spout output on")
+endif()
+
 qt_add_executable(Pillar WIN32 ${PILLAR_SOURCES})
+if(PILLAR_SPOUT)
+    target_compile_definitions(Pillar PRIVATE PILLAR_SPOUT)
+    target_link_libraries(Pillar PRIVATE spoutdx)
+endif()
 # NDI: the SDK's headers (MIT licence) are in third_party/ndi; the runtime is loaded when an output starts
 target_include_directories(Pillar PRIVATE ${CMAKE_SOURCE_DIR}/third_party/ndi)
 if(PILLAR_DECKLINK)
@@ -202,6 +222,7 @@ install(FILES ${CMAKE_BINARY_DIR}/THIRD-PARTY-NOTICES.txt
               packaging/licenses/LGPL-2.1.txt packaging/licenses/nlohmann-json-MIT.txt
         DESTINATION licenses)
 install(FILES third_party/decklink/LICENSE.txt DESTINATION licenses RENAME DeckLink-SDK-BSL-1.0.txt)
+install(FILES third_party/spout/LICENSE.txt DESTINATION licenses RENAME Spout-SDK-BSD-2-Clause.txt)
 endif()
 
 # ---------- tests ----------

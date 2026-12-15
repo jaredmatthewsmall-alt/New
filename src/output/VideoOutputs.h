@@ -1,9 +1,9 @@
-// Video feeds of the live output: NDI sources on the network (for OBS, vMix, …) and Blackmagic
-// DeckLink card outputs. Each feed draws the audience picture off screen at its own size and
+// Video feeds of the live output: NDI sources on the network (for OBS, vMix, …), Spout senders
+// on this computer (Windows) and Blackmagic DeckLink card outputs. Each feed draws the audience picture off screen at its own size and
 // frame rate, optionally with a transparent background for keying over cameras.
 //
-// settings.videoOutputs = [{ id, name, enabled, kind: "ndi" | "decklink",
-//     resolution: "1920x1080", fps: "29.97", alpha: bool,           (NDI)
+// settings.videoOutputs = [{ id, name, enabled, kind: "ndi" | "spout" | "decklink",
+//     ndiName / spoutName, resolution: "1920x1080", fps: "29.97", alpha: bool,   (NDI, Spout)
 //     device: "DeckLink Mini Monitor", mode: "1080i59.94", key: "off" | "external" | "internal" }]   (DeckLink)
 #pragma once
 

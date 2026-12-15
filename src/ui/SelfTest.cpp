@@ -291,7 +291,7 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         if (jpg.open(QIODevice::WriteOnly)) jpg.write(b5);
     }
 
-    // NDI and Blackmagic outputs: each feed draws what's live at its own size, with a transparent
+    // NDI, Spout and Blackmagic outputs: each feed draws what's live at its own size, with a transparent
     // background when asked; without the NDI Runtime or Blackmagic's driver they say what's missing
     {
         VideoOutputs *vo = w->screens()->videoOutputs();
@@ -299,7 +299,8 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             {{"id", "st-ndi"}, {"name", "NDI test"}, {"enabled", true}, {"kind", "ndi"}, {"ndiName", "Pillar Test"}, {"resolution", "1280x720"}, {"fps", "30"}, {"alpha", false}},
             {{"id", "st-ndia"}, {"name", "NDI alpha test"}, {"enabled", true}, {"kind", "ndi"}, {"ndiName", "Pillar Test Alpha"}, {"resolution", "1920x1080"}, {"fps", "29.97"}, {"alpha", true}},
             {{"id", "st-dl"}, {"name", "DeckLink test"}, {"enabled", true}, {"kind", "decklink"}, {"device", ""}, {"mode", "720p59.94"}, {"key", "external"}},
-            {{"id", "st-dl2"}, {"name", "DeckLink off"}, {"enabled", false}, {"kind", "decklink"}, {"device", ""}, {"mode", "1080p29.97"}, {"key", "off"}}});
+            {{"id", "st-dl2"}, {"name", "DeckLink off"}, {"enabled", false}, {"kind", "decklink"}, {"device", ""}, {"mode", "1080p29.97"}, {"key", "off"}},
+            {{"id", "st-sp"}, {"name", "Spout test"}, {"enabled", true}, {"kind", "spout"}, {"spoutName", "Pillar Self-Test"}, {"resolution", "1280x720"}, {"fps", "30"}, {"alpha", false}}});
         w->pushSettings();
         wait(2000);
         QString why;
@@ -335,6 +336,16 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             report << "INFO  DeckLink: " << why << "\n";
             check(!vo->running("st-dl") && !vo->status("st-dl").isEmpty(), "without a Blackmagic card, the DeckLink output says why: " + vo->status("st-dl"));
         }
+        if (Spout::available(&why)) {
+            check(vo->running("st-sp") && vo->framesSent("st-sp") >= 30, QString("Spout output sends frames (%1 in 2 s): %2").arg(vo->framesSent("st-sp")).arg(vo->status("st-sp")));
+            const QImage got = Spout::receive("Pillar Self-Test");
+            const QImage sent = vo->lastFrame("st-sp");
+            const double dd = got.isNull() ? 255 : meanDiff(got.convertToFormat(QImage::Format_RGB32), sent.convertToFormat(QImage::Format_RGB32));
+            check(got.size() == QSize(1280, 720) && dd < 3, QString("a Spout receiver gets the live picture (%1×%2, difference %3 of 255)").arg(got.width()).arg(got.height()).arg(dd, 0, 'f', 2));
+        } else {
+            report << "INFO  Spout: " << why << "\n";
+            check(!vo->running("st-sp") && !vo->status("st-sp").isEmpty(), "where Spout can't run, the Spout output says why: " + vo->status("st-sp"));
+        }
         shootModal(QDir(dir).filePath("22-video-outputs.png"), [&] { w->openVideoOutputs(); }, 1200);
         // the Blackmagic page (only DeckLink outputs left, so it's the one shown)
         Json &outs = w->S()["videoOutputs"];
@@ -342,10 +353,14 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         w->pushSettings();
         wait(400);
         shootModal(QDir(dir).filePath("23-video-outputs-blackmagic.png"), [&] { w->openVideoOutputs(); }, 1000);
+        outs.erase(outs.begin(), outs.begin() + 2);   // the Spout page
+        w->pushSettings();
+        wait(400);
+        shootModal(QDir(dir).filePath("24-video-outputs-spout.png"), [&] { w->openVideoOutputs(); }, 1000);
         w->S()["videoOutputs"] = Json::array();
         w->pushSettings();
         wait(300);
-        check(!vo->running("st-ndi") && !vo->running("st-dl"), "removed outputs stop");
+        check(!vo->running("st-ndi") && !vo->running("st-dl") && !vo->running("st-sp"), "removed outputs stop");
     }
 
     // language switch rebuilds the window
