@@ -9,7 +9,7 @@
 
 param(
     [string]$QtDir = $env:QTDIR,
-    [string]$Version = "1.1.2",
+    [string]$Version = "1.2.0",
     [string]$Config = "Release",
     [switch]$RequireGpu,
     [switch]$RequireDeckLink,

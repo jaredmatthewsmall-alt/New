@@ -1,6 +1,6 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
-## What's new since 1.1.2
+## What's new in 1.2
 - **Motion backgrounds keep going** when you go to the next slide and back, as in ProPresenter. This applies to a video on a slide, a video slide, or a video dropped onto a slide as its background. A video starts again only after it has finished or been cleared.
 - **Groups, group colours and slide labels**, as in ProPresenter. Right-click a slide:
   - **Group ▸** puts it in Verse, Chorus, Bridge, Tag, … or a group you name.
