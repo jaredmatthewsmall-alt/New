@@ -1,5 +1,8 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
+## What's new since 1.2.1
+- **Installed fonts are found by themselves:** a font installed while Pillar is open (including one installed only for your user) shows up in Shape & Text's font list without restarting, and slides that use it are redrawn in it. **↻** next to the font list looks again; **＋** adds a font file to Pillar's own fonts folder without installing it. The editor says when a theme's font isn't on this computer.
+
 ## What's new in 1.2.1
 - **Companion and Stream Deck** (File ▸ Companion and Stream Deck…), both ways:
   - **Stream Deck buttons for Pillar:** the Pillar module for Bitfocus Companion is included (in the `companion` folder, and as a separate download). It has actions for slides, song groups, playlists, Clear, Black and Logo, macros, timers, stage messages and screens. Buttons can show the live slide's words, the next slide, timers and macro names, coloured like Pillar's groups, and light up while live.

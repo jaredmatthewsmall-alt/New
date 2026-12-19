@@ -148,7 +148,7 @@ The control window is laid out like ProPresenter:
     - Technical: HTTP on port 1789 (changeable) and UDP 1790 for Find; `/api/state`, `/api/events`, `/api/cmd`, `/api/preview.jpg` with an `X-PIN` header.
 24. **Default theme:** the Shape & Text editor, like ProPresenter's.
    - **Shape:** position, size (with aspect lock), rotation, opacity, corner radius, padding, fill, stroke, shadow, feathering, background blur and visibility. You can also drag and resize the box on the canvas.
-   - **Text:** font (lists your installed fonts), weight, size, bold, italic, underline and strikethrough, capitalization, text colour, gradient or image fill, scaling, horizontal and vertical alignment, line and letter spacing, stroke, shadow, and where the scripture reference goes.
+   - **Text:** font (lists your installed fonts: see *Fonts*), weight, size, bold, italic, underline and strikethrough, capitalization, text colour, gradient or image fill, scaling, horizontal and vertical alignment, line and letter spacing, stroke, shadow, and where the scripture reference goes.
    - Presets are included: full screen, lower third, top third, left half and centred card. **Copy Style / Paste Style** copies a look between songs.
    - A style can apply to everything (the default theme), to one song, or to one playlist item.
 
@@ -187,6 +187,13 @@ Presentation clickers send PgUp/PgDn, so they work too.
 
 ### Settings (⚙)
 Screens are set up in **🖥 Screens**. Resolution choices per audience screen are 720p, 1080p, 1440p, 4K UHD, DCI 4K, 16:10 and 4:3 sizes, or match the display. Settings also has font, weight, colour, maximum text size, alignment, shadow, scripture reference on/off and position, **lower-third mode** for livestream overlays, transition speed, and a background (solid colour, image, or looping video) with a darken slider.
+
+## Fonts
+The font list in **Shape & Text ▸ Text** (used by themes, layouts and a slide's own style) shows every font on the computer, and Pillar keeps looking:
+- **Fonts installed while Pillar is open** appear by themselves a moment later, with a note saying which. That includes fonts installed *for this user only* (Windows' "Install" without "for all users"), which some programs don't see until you sign out.
+- **↻** next to the font list looks again straight away.
+- **＋** adds a font file (`.ttf`, `.otf`, `.ttc`, `.otc`) without installing it in Windows: Pillar copies it into its own **fonts** folder (`%APPDATA%\Pillar\fonts`) and loads it every time it starts. Use this for a font that should go with a portable copy, or when you can't install fonts on the computer.
+- If a theme names a font this computer doesn't have (it came from another computer), the editor says so. Pillar draws the slide in a similar font until that font is installed or added, then redraws the slides and the live screen in it.
 
 ## Adding other translations
 Click **＋** next to the translation picker and choose a JSON file. Two formats are accepted:
@@ -332,7 +339,8 @@ CMakeLists.txt
 src/main.cpp            start-up, single instance (a second launch hands its .pillar file to the first)
 src/core/               no windows: data store + migration, Bible loading/search, reference parser,
                         slides from songs/text/scripture, themes, stage timers, translations (en/ko/ja),
-                        ProPresenter importer (.pro/.pro6/.proBundle) with its own unzip
+                        ProPresenter importer (.pro/.pro6/.proBundle) with its own unzip,
+                        font finder (reads font files' names, watches the font folders)
 src/render/             slide renderer (1920×1080, auto-fit text, text effects, objects), image filters,
                         media playback layer, live slide view with fades, thumbnail cache
 src/render/gpu/         hardware-accelerated live views: Qt Quick scene (Scene.qml), colour-matrix and

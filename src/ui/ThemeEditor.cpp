@@ -15,6 +15,7 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFontComboBox>
+#include <QPointer>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -31,6 +32,8 @@
 #include <QSplitter>
 #include <QTabWidget>
 #include <QVBoxLayout>
+
+#include "core/FontLibrary.h"
 
 using I18n::t;
 
@@ -503,15 +506,81 @@ ThemeEditor::ThemeEditor(ControlWindow *w, std::vector<Scope> scopes, const QStr
     tv->setSpacing(6);
     {
         auto *font = new QFontComboBox(textInner);
+        font->setObjectName("fontCombo");
         font->setEditable(true);
-        binds_.push_back({"text.font", [this, font] {
+        font->setMinimumWidth(200);
+        // A font the theme names that this computer doesn't have (made on another computer, or a font
+        // since removed): say so, since Pillar draws the text in a similar font instead
+        auto *missing = new QLabel(textInner);
+        missing->setObjectName("fontMissing");
+        missing->setWordWrap(true);
+        missing->setStyleSheet("color:#e0a040;");
+        missing->hide();
+        auto showMissing = [missing](const QString &fam) {
+            const bool gone = !fam.trimmed().isEmpty() && !Fonts::isAvailable(fam);
+            missing->setText(gone ? t("“%1” isn't installed on this computer; Pillar shows a similar font instead.").arg(fam.trimmed()) : QString());
+            missing->setVisible(gone);
+        };
+        binds_.push_back({"text.font", [this, font, showMissing] {
                               QSignalBlocker b(font);
-                              font->setCurrentText(pj::toQString(pj::path(T(), "text.font")));
+                              const QString fam = pj::toQString(pj::path(T(), "text.font"));
+                              font->setCurrentText(fam);
+                              showMissing(fam);
                           }});
-        connect(font, &QFontComboBox::currentTextChanged, this, [setVal](const QString &s) {
-            if (!s.trimmed().isEmpty()) setVal("text.font", ss(s.trimmed()));
+        // Only the user's own choice changes the theme: picked from the list, or typed. (The combo also
+        // changes its text by itself when the font list is rebuilt after fonts are added.)
+        auto pick = [this, setVal, showMissing](const QString &s) {
+            const QString f = s.trimmed();
+            if (f.isEmpty() || f == pj::toQString(pj::path(T(), "text.font"))) return;
+            setVal("text.font", ss(f));
+            showMissing(f);
+        };
+        connect(font, &QComboBox::textActivated, this, pick);
+        connect(font->lineEdit(), &QLineEdit::editingFinished, this, [font, pick] { pick(font->currentText()); });
+        auto *findFonts = Style::button(QString::fromUtf8("↻"), nm("Look for newly installed fonts"), textInner);
+        findFonts->setObjectName("fontRescan");
+        findFonts->setFixedWidth(34);
+        connect(findFonts, &QPushButton::clicked, this, [this, findFonts] {
+            findFonts->setEnabled(false);
+            QPointer<QPushButton> btn(findFonts);
+            QPointer<ThemeEditor> self(this);
+            FontLibrary::instance().rescan([self, btn](const QStringList &fams) {
+                if (btn) btn->setEnabled(true);
+                if (!self) return;
+                if (fams.isEmpty())
+                    Style::toast(self, t("No new fonts found. Fonts installed on this computer are all in the list."));
+                else
+                    Style::toast(self, t("Found %1 new fonts: %2").arg(fams.size()).arg(fams.join(", ")));
+            });
         });
-        tv->addWidget(font);
+        auto *addFont = Style::button(QString::fromUtf8("＋"), nm("Add a font file…"), textInner);
+        addFont->setObjectName("fontAdd");
+        addFont->setFixedWidth(34);
+        connect(addFont, &QPushButton::clicked, this, [this, font, pick] {
+            const QStringList files = QFileDialog::getOpenFileNames(this, t("Add a font file…"), QString(),
+                                                                    nm("Fonts (*.ttf *.otf *.ttc *.otc)"));
+            if (files.isEmpty()) return;
+            QString err;
+            const QStringList fams = FontLibrary::instance().addFiles(files, &err);
+            if (!err.isEmpty()) Style::toast(this, t(err));
+            if (fams.isEmpty()) return;
+            font->setCurrentText(fams.first());
+            pick(fams.first());
+            Style::toast(this, t("Added font: %1").arg(fams.join(", ")));
+        });
+        tv->addWidget(rowOf(textInner, {font, findFonts, addFont}, false));
+        tv->addWidget(missing);
+        // Fonts found while the editor is open (installed meanwhile, or by the buttons above): the combo
+        // lists them by itself; the warning and the picture need doing again
+        connect(&FontLibrary::instance(), &FontLibrary::fontsAdded, this, [this, font, showMissing] {
+            const QString fam = pj::toQString(pj::path(T(), "text.font"));
+            {
+                QSignalBlocker b(font);
+                font->setCurrentText(fam);
+            }
+            showMissing(fam);
+            canvas_->refresh();
+        });
         tv->addWidget(rowOf(textInner, {combo("text.weight", {{"100", "Thin"}, {"300", "Light"}, {"400", "Regular"}, {"500", "Medium"}, {"600", "Semibold"},
                                                                {"700", "Bold"}, {"800", "Extra bold"}, {"900", "Black"}},
                                               true, textInner),

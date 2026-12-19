@@ -51,6 +51,12 @@
 #include <QMenu>
 #include <QScreen>
 #include "SlideGrid.h"
+#include "SelfTestFont.h"
+#include "core/FontLibrary.h"
+#include "core/Themes.h"
+#include "render/SlideRenderer.h"
+#include <QFontComboBox>
+#include <QFontDatabase>
 
 namespace {
 
@@ -869,6 +875,80 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         w->renderMacros();
         w->S().erase("companion");
         w->pushSettings();
+    }
+
+    // Fonts: a font that turns up while Pillar runs (here: put in Pillar's fonts folder, as a font
+    // installed for this user only, or a portable copy's font, would be) is found without restarting,
+    // joins the theme editor's font list, and slides that name it are drawn in it
+    {
+        auto chk = [&](bool ok, const QString &what, const QString &got) { check(ok, what + (ok ? QString() : " -> " + got)); };
+        const QString fam = "Pillar Test Font";
+        const QString file = QDir(Fonts::pillarFolder()).filePath("PillarTestFont.ttf");
+        QFile::remove(file);
+        chk(!Fonts::isAvailable(fam), "the test font isn't there to begin with", QString());
+        Json theme = Themes::normTheme(pj::at(w->S(), "theme"));
+        pj::setPath(theme, "text.font", ss(fam));
+        Json payload = Themes::sampleFor(ss("lyrics"));
+        payload["idx"] = 0;
+        payload["theme"] = theme;
+        Json rs = w->previewSettings();
+        rs["transition"] = 0;
+        const QImage before = SlideRenderer::renderImage(QSize(640, 360), payload, rs);
+
+        const Json savedTheme = pj::at(w->S(), "theme");
+        w->S()["theme"] = theme;   // the default theme names the font, which isn't installed yet
+        QStringList got;
+        bool gotFirst = true;
+        auto conn = QObject::connect(&FontLibrary::instance(), &FontLibrary::fontsAdded, w, [&](const QStringList &l, bool first) {
+            got += l;
+            gotFirst = first;
+        });
+        bool warnBefore = false, warnAfter = true, listed = false, inListBefore = true;
+        QString warnText;
+        QTimer::singleShot(1200, qApp, [&] {
+            QWidget *m = QApplication::activeModalWidget();
+            if (!m) return;
+            auto *combo = m->findChild<QFontComboBox *>("fontCombo");
+            auto *warn = m->findChild<QLabel *>("fontMissing");
+            if (combo) inListBefore = combo->findText(fam) >= 0;
+            if (warn) { warnBefore = warn->isVisible(); warnText = warn->text(); }
+            m->grab().save(QDir(dir).filePath("38-font-missing.png"));
+            // the font arrives while the editor is open: the folder watcher finds it by itself
+            QFile f(file);
+            if (f.open(QIODevice::WriteOnly)) f.write(QByteArray::fromBase64(kSelfTestFontBase64));
+            f.close();
+            for (int i = 0; i < 100 && !got.contains(fam); ++i) wait(100);
+            wait(300);
+            if (combo) listed = combo->findText(fam) >= 0 && combo->currentText() == fam;
+            if (warn) warnAfter = warn->isVisible();
+            m->grab().save(QDir(dir).filePath("39-font-found.png"));
+            m->close();
+        });
+        w->openThemeEditor("default", QString(), Json(), true);
+        QObject::disconnect(conn);
+        const QString kept = pj::toQString(pj::path(pj::at(w->S(), "theme"), "text.font"));
+        chk(kept == fam, "the theme keeps its font while the font list is rebuilt", kept);
+        chk(!inListBefore && warnBefore && warnText.contains(fam), "the theme editor says when the theme's font isn't installed", warnText);
+        chk(got.contains(fam) && !gotFirst, "a font put in a font folder while Pillar runs is found by itself", got.join(", "));
+        chk(Fonts::isAvailable(fam) && QFontDatabase::families().contains(fam), "the found font can be drawn with", QString());
+        chk(listed && !warnAfter, "the new font is in the theme editor's font list, and the warning goes", QString("listed %1 warning %2").arg(listed).arg(warnAfter));
+        const QImage after = SlideRenderer::renderImage(QSize(640, 360), payload, rs);
+        const double d = meanDiff(before, after);
+        chk(d > 1.0, QString("a slide in the new font is drawn in it (difference %1 of 255)").arg(d, 0, 'f', 2), QString::number(d));
+        after.save(QDir(dir).filePath("40-font-slide.png"));
+        QStringList again = {"?"};
+        bool done = false;
+        FontLibrary::instance().rescan([&](const QStringList &l) { again = l; done = true; });
+        for (int i = 0; i < 100 && !done; ++i) wait(100);
+        chk(done && again.isEmpty(), "looking again finds nothing new", again.join(", "));
+        QString err;
+        const QStringList viaAdd = FontLibrary::instance().addFiles({file}, &err);
+        chk(viaAdd == QStringList{fam} && err.isEmpty(), "Add a font file gives the font's family", viaAdd.join(", ") + " " + err);
+        QString err2;
+        chk(FontLibrary::instance().addFiles({QDir(dir).filePath("report.txt")}, &err2).isEmpty() && !err2.isEmpty(), "a file that isn't a font is refused", err2);
+        w->S()["theme"] = savedTheme;
+        w->pushSettings();
+        QFile::remove(file);
     }
 
     // ProPresenter: a ProPresenter 7 song becomes a song (groups, arrangement, CCLI), and a bundle a

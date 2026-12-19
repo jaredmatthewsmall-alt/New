@@ -63,6 +63,7 @@ add_library(pillar_core STATIC
     src/core/Slides.h src/core/Slides.cpp
     src/core/Zip.h src/core/Zip.cpp
     src/core/ProPresenter.h src/core/ProPresenter.cpp
+    src/core/FontLibrary.h src/core/FontLibrary.cpp
     resources/pillar.qrc
 )
 target_include_directories(pillar_core PUBLIC src third_party)

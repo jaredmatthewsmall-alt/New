@@ -1,4 +1,5 @@
 // Checks of the core logic ported from the control window: slides, songs, timers, translations, store.
+#include "core/FontLibrary.h"
 #include "core/I18n.h"
 #include "core/ProPresenter.h"
 #include "core/Slides.h"
@@ -98,6 +99,13 @@ int main(int argc, char **argv) {
         QStringList srcs;
         for (const Slide &x : Slides::forSong(arrSong)) srcs << QString::number(x.src);
         check(srcs.join(",") == "1,0,1", "arranged slides know their place in the lyrics", srcs.join(","));
+    }
+    {   // font files: the family names come from the name table, in every language it holds
+        const QString f = QStringLiteral(PILLAR_TEST_DATA) + "/fonts/PillarTestFont.ttf";
+        const QStringList fams = Fonts::familiesInFile(f);
+        check(fams.contains("Pillar Test Font") && fams.contains(QString::fromUtf8("필라 테스트")), "font file family names", fams.join(" | "));
+        check(Fonts::familiesInFile(QStringLiteral(PILLAR_TEST_DATA) + "/propresenter/Amazing Grace.pro").isEmpty(), "a file that isn't a font has no families");
+        check(Fonts::folders().contains(Fonts::pillarFolder()), "Pillar's own fonts folder is searched", Fonts::folders().join(" | "));
     }
     {   // ProPresenter documents (tests/data/propresenter: made for these checks)
         const QString dir = QStringLiteral(PILLAR_TEST_DATA) + "/propresenter";

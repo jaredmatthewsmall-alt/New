@@ -17,6 +17,7 @@
 #include "render/MediaLayer.h"
 #include "render/SlideRenderer.h"
 #include "render/ThumbCache.h"
+#include "core/FontLibrary.h"
 #include "core/ProPresenter.h"
 #include "render/SlideView.h"
 
@@ -236,6 +237,20 @@ ControlWindow::ControlWindow(MediaEngine *engine, ScreenManager *screens, Remote
     });
     buildUi();
     buildMenus();
+
+    // Fonts installed while Pillar runs, put in Pillar's fonts folder, or installed only for this user:
+    // once found, draw the slides again (a slide that names one was drawn in a stand-in font)
+    connect(&FontLibrary::instance(), &FontLibrary::fontsAdded, this, [this](const QStringList &fams, bool firstScan) {
+        ThumbCache::instance().clear();
+        rebuildCur();
+        if (!liveKey_.isEmpty() && cur_.on && liveKey_ == cur_.key) {
+            noSlideMacro_ = true;
+            goLive(liveIdx_);
+            noSlideMacro_ = false;
+        }
+        if (!firstScan) Style::toast(this, t("New fonts: %1").arg(fams.join(", ")));
+    });
+    FontLibrary::instance().start();
 
     connect(screens_, &ScreenManager::groupChanged, this, [this](const QString &kind, bool on) {
         if (kind == "stage") {
