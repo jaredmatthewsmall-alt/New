@@ -1,6 +1,6 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
-## What's new since 1.2.1
+## What's new in 1.3
 - **Advanced Edit** (toolbar ✎ Edit, Ctrl+E, or right-click a slide), like ProPresenter's editor. Every slide of a song or presentation is shown with its words and style:
   - **Text:** font, size, weight, bold/italic/underline/strikethrough, colour, alignment, capitals, line and letter spacing, outline and shadow, for one slide or all slides, on top of the theme.
   - **Media:** a picture or video slide (or a slide's background) can be fit, filled or **stretched**, **scaled**, moved, rotated and flipped, with **blur, saturation, brightness, contrast, hue**, black & white, sepia and invert, and for videos **volume**, mute, speed and start/end points. These are kept per slide.
