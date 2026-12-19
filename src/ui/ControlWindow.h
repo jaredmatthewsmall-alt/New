@@ -6,6 +6,7 @@
 #include "SlideGrid.h"
 #include "core/Bible.h"
 #include "core/Common.h"
+#include "core/Pack.h"
 #include "core/Slides.h"
 
 #include <QHash>
@@ -140,6 +141,8 @@ public:
     void renderMedia();
     void renderSongList();
     void openPlaylistFile(const QString &path);
+    // A file double-clicked or passed on the command line: a playlist, a .pillarpack, ProPresenter or media
+    void openFile(const QString &path);
     void importSongs();
     void importProPresenter();
     void importProPresenterFiles(const QStringList &files);
@@ -161,6 +164,12 @@ public:
     void toggleThemeBrowser(int slide = -2);
     Json *scopeTarget(const QString &scope);
     void openMediaInspector(const Json &ref);   // { fileId } / { item } / { live: true }
+    // Advanced Edit: every slide of the open song or presentation, with its words, text style and media settings
+    void openAdvancedEdit(int slide = -1);
+    // Sharing with other Pillar users (.pillarpack): export the ticked songs, presentations and themes;
+    // import one (toFile / clashChoice: for the self-test, no file dialog or question)
+    void exportPack(const Pack::Selection &preselect = {}, const QString &toFile = QString());
+    void importPack(const QString &file = QString(), int clashChoice = -1);
 
     // ----- stage, timers, messages, macros, screens -----
     Json screensCfg();
@@ -284,7 +293,6 @@ private:
     void mediaContextMenu(const QString &fileId, const QPoint &pos);
     void addUpscaleActions(QMenu &menu, const QString &fileId);
     void upscaleFinished(const QString &id);
-    void openFile(const QString &path);
     QImage mediaThumb(const Json &file, const Json &folder, QSize size);
     void addFolderFileToPlaylist(const QString &fileId);
 
@@ -411,5 +419,7 @@ private:
     QWidget *macroBox_ = nullptr;
     QVBoxLayout *macroLayout_ = nullptr;
     QPointer<ThemeBrowser> themeBrowser_;
+    QString lastExport_;
+    Pack::MergeResult lastImport_;
     QMenu *langMenu_ = nullptr;
 };

@@ -336,6 +336,11 @@ QWidget *ControlWindow::buildLeft() {
                 else editPres(id, false);
             });
             m.addAction(t("Rename…"), this, [this, k, id] { renameLibItem(k, id); });
+            m.addAction(QString::fromUtf8("⤒  ") + t("Export…"), this, [this, k, id] {
+                Pack::Selection s;
+                (k == "song" ? s.songs : s.presentations) << id;
+                exportPack(s);
+            });
             if (k == "pres") m.addAction(QString::fromUtf8("✕  ") + t("Delete presentation"), this, [this, id] { deletePres(id); });
             else m.addAction(QString::fromUtf8("✕  ") + t("Delete song"), this, [this, id] {
                 if (!ask("Delete this song from the library?")) return;
@@ -1143,6 +1148,11 @@ QWidget *ControlWindow::buildDrawer() {
         m.addAction(QString::fromUtf8("＋  ") + t("Add to playlist"), this, [this, id] { openSong(id); addCurToPlaylist(); });
         m.addAction(QString::fromUtf8("✎  ") + t("Edit…"), this, [this, id] { editSong(id); });
         m.addAction(t("Rename…"), this, [this, id] { renameLibItem("song", id); });
+        m.addAction(QString::fromUtf8("⤒  ") + t("Export…"), this, [this, id] {
+            Pack::Selection s;
+            s.songs << id;
+            exportPack(s);
+        });
         m.exec(songList_->viewport()->mapToGlobal(p));
     });
     sv->addWidget(songList_, 1);

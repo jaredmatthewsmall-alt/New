@@ -90,7 +90,7 @@ The control window is laid out like ProPresenter:
 7. **Playlists:** click **＋ Add to playlist** on anything you open. Drag items to reorder them, and double-click a playlist to rename it. Use ⤓ / ⤒ to save a playlist to a `.pillar` file or open one.
 8. **Right-click a slide** to show it, edit it (**F2** edits the live slide), insert a slide after it, duplicate or delete it, edit the whole song, or open its Shape & Text style. Changes save into the song or text item. Bible slides can be restyled but not reworded.
 9. **Drag image or video files** from File Explorer onto the Media drawer to add them to the open folder, or onto a media folder on the left to add them there. Dropping a `.pillar` file opens that playlist.
-10. **Media Inspector (⚙):** right-click any image or video, or click ⚙ on it or on the live media bar.
+10. **Media Inspector (⚙):** right-click any image or video, or click ⚙ on it or on the live media bar. It changes the file everywhere it's used; to change it on one slide only, use **Advanced Edit** (21l).
     - **Size:** fit, fill, stretch or actual size; zoom, position, rotation, flip, opacity and the screen colour behind it.
     - **Color:** brightness, contrast, saturation, hue, blur, black & white, sepia, invert, plus quick presets such as Dim (for text).
     - **Video & Audio:** mute, volume, speed, start and end points, and when it ends (stay on the last frame, loop, or clear).
@@ -135,6 +135,11 @@ The control window is laid out like ProPresenter:
 21j. **Slides:** right-click ▸ *Disable slide* so Next/Previous skip it. Type a slide number to jump to it.
 21j2. **Motion backgrounds:** a video on a slide (or dropped onto it as its background) keeps playing when you go to another slide and come back to it; it starts again only after it has finished or been cleared.
 21j3. **Slide macros:** right-click a slide ▸ **⚡ Run macro when shown** runs a macro each time that slide is shown (lights, Companion buttons, timers, stage layouts). See *Companion and Stream Deck*.
+21l. **Advanced Edit (toolbar ✎ Edit, Ctrl+E, or right-click a slide ▸ Advanced edit…)**, like ProPresenter's editor: the open song or presentation's slides down the left, the selected slide large in the middle, and on the right:
+    - **Text:** the slide's words, and its **font** (↻ finds newly installed fonts), **size**, weight, **B / I / U / S**, colour, alignment (left, centre, right, justify; top, middle, bottom), capitals, scaling, line and letter spacing, outline and shadow. *Style changes apply to* **This slide** or **All slides**. A change to all slides wins over one slide's own. Changes are laid over the slide's theme, so switching themes keeps them; **Reset text to the theme** removes them.
+    - **Media:** for a picture or video on the slide, or the slide's background: **Fit, Fill, Stretch** or actual size, zoom, position, rotation, flip and opacity; **brightness, contrast, saturation, hue, blur**, black & white, sepia and invert, with quick presets; and for videos **mute, volume**, speed, start and end points and what happens at the end. These settings are for that slide only, so the same video can be dimmed on one slide and full brightness on another. The media bin's *Media properties* still changes a file everywhere. **Choose background…** puts a picture or video behind a slide.
+    - Changes show straight away on the slide thumbnails and, if the item is live, on the screens (video settings change without restarting the video). **Shape, box & objects…** opens the full Shape & Text editor.
+21m. **Share with other Pillar users:** **File ▸ Export songs, presentations and themes…** (or right-click a song, presentation or theme ▸ **Export…**) saves a `.pillarpack` file. Tick what to share. The file also carries the themes they use, the pictures and videos they show, and fonts you added to Pillar or installed for your user only, so they look the same on the other computer (fonts that came with Windows aren't included). The other person opens it with **File ▸ Import a Pillar file**, the ⤓ button in the theme browser, a double-click (installed copies), or by dragging it onto Pillar. They tick what to bring in and choose what happens when something is already in their library: **Keep both** (adds a copy), **Replace mine** or **Skip it**. Its pictures, videos and fonts are kept in `%APPDATA%\Pillar\imported`.
 21k. **Groups and slide labels** (right-click a song's or presentation's slide, as in ProPresenter):
     - **Group ▸** puts that one slide in Verse 1–4, Pre-Chorus, Chorus, Bridge, Tag, Intro, Outro, Ending, Interlude, Instrumental, or a group you name (*New group…*, remembered for next time). *No group* joins it to the group before. In a song with an arrangement, the arrangement follows the change; a slide in the middle of a group can't be moved on its own there (use Reflow).
     - **Group colour ▸** picks the colour of that group's caption, from a palette or any colour. It applies to the group's name in every song; *Default colour* goes back to Pillar's (Verse blue, Chorus red, …).
@@ -340,7 +345,8 @@ src/main.cpp            start-up, single instance (a second launch hands its .pi
 src/core/               no windows: data store + migration, Bible loading/search, reference parser,
                         slides from songs/text/scripture, themes, stage timers, translations (en/ko/ja),
                         ProPresenter importer (.pro/.pro6/.proBundle) with its own unzip,
-                        font finder (reads font files' names, watches the font folders)
+                        font finder (reads font files' names, watches the font folders),
+                        .pillarpack sharing (export, import, merge) with its own zip writer
 src/render/             slide renderer (1920×1080, auto-fit text, text effects, objects), image filters,
                         media playback layer, live slide view with fades, thumbnail cache
 src/render/gpu/         hardware-accelerated live views: Qt Quick scene (Scene.qml), colour-matrix and

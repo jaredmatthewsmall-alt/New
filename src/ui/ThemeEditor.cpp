@@ -724,7 +724,7 @@ ThemeEditor::ThemeEditor(ControlWindow *w, std::vector<Scope> scopes, const QStr
             changed(true);
         } else {
             commitTimer_.stop();
-            if (Json *tg = w_->scopeTarget(scope_)) tg->erase("theme");
+            if (Json *tg = w_->scopeTarget(scope_)) { tg->erase("theme"); tg->erase("textStyle"); }
             w_->refreshAfterTheme();
             theme_ = loadScope(scope_);
             changed(true);
@@ -812,6 +812,11 @@ Json ThemeEditor::loadScope(const QString &scope) {
     if (scope != "default")
         if (Json *tg = w_->scopeTarget(scope); tg && pj::at(*tg, "theme").is_object()) src = pj::at(*tg, "theme");
     Json th = Themes::normTheme(src);
+    // Advanced Edit's text changes for the whole song/presentation/item: shown here, and made part of
+    // its style when saved (so what you change here isn't hidden under them)
+    if (scope != "default")
+        if (Json *tg = w_->scopeTarget(scope); tg && pj::at(*tg, "textStyle").is_object())
+            th["text"] = pj::merge(pj::at(th, "text"), pj::at(*tg, "textStyle"));
     Json objs = Json::array();
     for (const auto &o : pj::at(th, "objects")) objs.push_back(pj::str(o, "id") == "main" ? Json{{"id", "main"}} : Themes::normObject(o));
     th["objects"] = objs;
@@ -884,6 +889,7 @@ void ThemeEditor::commit() {
         Json *tg = w_->scopeTarget(scope_);
         if (!tg) return;
         (*tg)["theme"] = th;
+        tg->erase("textStyle");   // now part of the theme (see loadScope)
         w_->refreshAfterTheme();
     }
 }

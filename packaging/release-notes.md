@@ -1,6 +1,10 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
 ## What's new since 1.2.1
+- **Advanced Edit** (toolbar ✎ Edit, Ctrl+E, or right-click a slide), like ProPresenter's editor. Every slide of a song or presentation is shown with its words and style:
+  - **Text:** font, size, weight, bold/italic/underline/strikethrough, colour, alignment, capitals, line and letter spacing, outline and shadow, for one slide or all slides, on top of the theme.
+  - **Media:** a picture or video slide (or a slide's background) can be fit, filled or **stretched**, **scaled**, moved, rotated and flipped, with **blur, saturation, brightness, contrast, hue**, black & white, sepia and invert, and for videos **volume**, mute, speed and start/end points. These are kept per slide.
+- **Share songs, presentations and themes with other Pillar users:** File ▸ Export… makes a `.pillarpack` file with their themes, pictures, videos and added fonts; File ▸ Import a Pillar file (or a double-click, or dragging it onto Pillar) brings it in, keeping both, replacing or skipping what's already there.
 - **Installed fonts are found by themselves:** a font installed while Pillar is open (including one installed only for your user) shows up in Shape & Text's font list without restarting, and slides that use it are redrawn in it. **↻** next to the font list looks again; **＋** adds a font file to Pillar's own fonts folder without installing it. The editor says when a theme's font isn't on this computer.
 
 ## What's new in 1.2.1

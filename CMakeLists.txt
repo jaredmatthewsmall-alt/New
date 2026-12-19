@@ -64,6 +64,7 @@ add_library(pillar_core STATIC
     src/core/Zip.h src/core/Zip.cpp
     src/core/ProPresenter.h src/core/ProPresenter.cpp
     src/core/FontLibrary.h src/core/FontLibrary.cpp
+    src/core/Pack.h src/core/Pack.cpp
     resources/pillar.qrc
 )
 target_include_directories(pillar_core PUBLIC src third_party)
@@ -109,6 +110,9 @@ set(PILLAR_SOURCES
     src/ui/ThemeBrowser.h src/ui/ThemeBrowser.cpp
     src/ui/StageLayoutEditor.cpp
     src/ui/MediaInspector.cpp
+    src/ui/MediaPropsEditor.h src/ui/MediaPropsEditor.cpp
+    src/ui/AdvancedEdit.cpp
+    src/ui/ShareDialog.cpp
     src/ui/ScreensDialog.cpp
     src/ui/VideoOutputsDialog.cpp
     src/ui/AudioDialog.cpp

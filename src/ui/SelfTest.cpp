@@ -56,6 +56,12 @@
 #include "core/Themes.h"
 #include "render/SlideRenderer.h"
 #include <QFontComboBox>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QRadioButton>
+#include <QSpinBox>
+#include "core/Pack.h"
 #include <QFontDatabase>
 
 namespace {
@@ -949,6 +955,184 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         w->S()["theme"] = savedTheme;
         w->pushSettings();
         QFile::remove(file);
+    }
+
+    // Advanced Edit (like ProPresenter's editor): a slide's own font and size, a change to every
+    // slide, the words, and a picture slide's own stretch and colour settings; then sharing: export a
+    // song (with its theme, media and font) and import it back as another Pillar user would
+    {
+        auto chk = [&](bool ok, const QString &what, const QString &got) { check(ok, what + (ok ? QString() : " -> " + got)); };
+        const QString fam = "Pillar Test Font";
+        const QString fontFile = QDir(Fonts::pillarFolder()).filePath("PillarTestFont.ttf");
+        { QFile f(fontFile); if (f.open(QIODevice::WriteOnly)) f.write(QByteArray::fromBase64(kSelfTestFontBase64)); }
+        FontLibrary::instance().addFiles({fontFile});
+        // a picture to put on a presentation slide
+        const QString pic = QDir(dir).filePath("ae-picture.png");
+        {
+            QImage img(640, 360, QImage::Format_RGB32);
+            for (int y = 0; y < img.height(); ++y)
+                for (int x = 0; x < img.width(); ++x) img.setPixel(x, y, qRgb(40 + x / 4, 90 + y / 3, 200 - x / 5));
+            img.save(pic);
+        }
+        const QString sid = qs(uid()), pid = qs(uid());
+        pj::arr(w->st(), "songs").push_back({{"id", ss(sid)}, {"title", "Advanced Edit test"},
+                                             {"lyrics", "[Verse 1]\nFirst slide words\n\n[Chorus]\nSecond slide words\n\n[Bridge]\nThird slide words"}});
+        Json &libs = pj::arr(w->st(), "libraries");
+        pj::arr(w->st(), "presentations").push_back({{"id", ss(pid)}, {"libId", libs.empty() ? Json("") : libs[0]["id"]}, {"title", "Advanced Edit pictures"},
+                                                     {"text", ss("@media " + pic + "\n\nWelcome")}});
+        w->openSong(sid);
+        wait(200);
+        auto songJ = [&]() -> Json & { return *w->findSong(sid); };
+        auto textOf = [&](int i) { return pj::at(Themes::normTheme(w->themeForSlide(*w->curItem(), i)), "text"); };
+        const double size0 = pj::num(textOf(0), "size");
+
+        QString wordsAfter;
+        double sizeOn1 = 0, sizeOn0 = 0;
+        bool boldAll = false, fontOn1 = false, perSlideGone = false;
+        QImage before1, after1;
+        QTimer::singleShot(900, qApp, [&] {
+            QWidget *m = QApplication::activeModalWidget();
+            if (!m || m->objectName() != "advancedEdit") return;
+            auto *list = m->findChild<QListWidget *>("aeSlides");
+            auto *sizeBox = m->findChild<QSpinBox *>("aeSize");
+            auto *font = m->findChild<QFontComboBox *>("aeFont");
+            auto *words = m->findChild<QPlainTextEdit *>("aeWords");
+            auto *all = m->findChild<QRadioButton *>("aeScopeAll");
+            auto *one = m->findChild<QRadioButton *>("aeScopeSlide");
+            auto *bold = m->findChild<QPushButton *>("ae_bold");
+            auto *preview = m->findChild<QLabel *>("aePreview");
+            if (!list || !sizeBox || !font || !words || !all || !one || !bold || !preview) return;
+            before1 = preview->pixmap().toImage();
+            // slide 2 only: font and size
+            sizeBox->setValue(60);
+            emit font->textActivated(fam);
+            wait(300);
+            sizeOn1 = pj::num(textOf(1), "size");
+            sizeOn0 = pj::num(textOf(0), "size");
+            fontOn1 = pj::str(textOf(1), "font") == fam && pj::str(textOf(0), "font") != fam;
+            after1 = preview->pixmap().toImage();
+            m->grab().save(QDir(dir).filePath("41-advanced-edit-text.png"));
+            // every slide: bold
+            all->setChecked(true);
+            bold->click();
+            wait(200);
+            boldAll = pj::boolean(textOf(0), "bold") && pj::boolean(textOf(2), "bold");
+            // every slide: a size, which wins over slide 2's own
+            sizeBox->setValue(80);
+            wait(200);
+            perSlideGone = pj::num(textOf(1), "size") == 80 && pj::num(textOf(0), "size") == 80;
+            one->setChecked(true);
+            // the words of slide 2
+            words->setFocus();
+            words->setPlainText("Second slide, new words");
+            wait(1200);
+            wordsAfter = pj::str(songJ(), "lyrics");
+            m->close();
+        });
+        w->openAdvancedEdit(1);
+        chk(sizeOn1 == 60 && sizeOn0 == size0 && fontOn1, "Advanced Edit: one slide's font and size", QString("%1 %2 %3").arg(sizeOn1).arg(sizeOn0).arg(fontOn1));
+        chk(meanDiff(before1, after1) > 1.0, "the editor's picture of the slide changes with it", QString::number(meanDiff(before1, after1)));
+        chk(boldAll, "a change to all slides applies to every slide", QString::fromStdString(pj::at(songJ(), "textStyle").dump()));
+        chk(perSlideGone, "a change to all slides wins over one slide's own", QString::fromStdString(songJ().dump()).left(300));
+        chk(wordsAfter.contains("Second slide, new words") && wordsAfter.contains("First slide words"), "the words typed in Advanced Edit are saved in the song", wordsAfter);
+        // the live screen follows: slide 2 drawn in the song's style
+        w->goLive(1);
+        wait(300);
+        chk(pj::num(pj::at(pj::at(w->lastPayload_, "theme"), "text"), "size") == 80, "the live slide has the edited size", QString::fromStdString(pj::at(w->lastPayload_, "theme").dump()).left(200));
+
+        // a picture slide: stretched and more saturated on this slide only
+        w->openPres(pid);
+        wait(200);
+        auto thumbOf = [&](int i) {
+            const Slide &sl = w->slides_[i];
+            Json payload = sl.hasMedia() && sl.text.isEmpty() ? Json{{"text", ""}} : sl.renderPayload(i);
+            payload["theme"] = w->themeForSlide(*w->curItem(), i);
+            return SlideRenderer::renderImage(QSize(320, 180), payload, w->previewSettings(), QImage(), SlideRenderer::loadImage(pj::str(sl.media, "path")), sl.media);
+        };
+        QString fitAfter;
+        double satAfter = 0;
+        bool videoTabHidden = false;
+        QImage thumbBefore = thumbOf(0), thumbAfter;
+        QTimer::singleShot(900, qApp, [&] {
+            QWidget *m = QApplication::activeModalWidget();
+            if (!m || m->objectName() != "advancedEdit") return;
+            auto *tabs = m->findChild<QTabWidget *>("aeTabs");
+            auto *fit = m->findChild<QComboBox *>("mp_fit");
+            auto *sat = m->findChild<QDoubleSpinBox *>("mpn_saturate");
+            auto *mute = m->findChild<QCheckBox *>("mp_mute");
+            if (!tabs || !fit || !sat) return;
+            tabs->setCurrentIndex(1);
+            fit->setCurrentIndex(fit->findData("fill"));
+            emit fit->activated(fit->currentIndex());
+            sat->setValue(250);
+            wait(400);
+            const Json a = w->slideAction(*w->curItem(), 0);
+            fitAfter = pj::str(pj::at(a, "mediaProps"), "fit");
+            satAfter = pj::num(pj::at(a, "mediaProps"), "saturate");
+            videoTabHidden = mute && !mute->isVisibleTo(m);
+            m->grab().save(QDir(dir).filePath("42-advanced-edit-media.png"));
+            m->close();
+        });
+        w->openAdvancedEdit(0);
+        wait(200);
+        thumbAfter = thumbOf(0);
+        chk(fitAfter == "fill" && satAfter == 250, "Advanced Edit: a picture slide's own stretch and saturation", fitAfter + " " + QString::number(satAfter));
+        chk(pj::str(pj::at(w->slides_[0].media, "props"), "fit") == "fill", "the slide shows the picture with its own settings", QString::fromStdString(w->slides_[0].media.dump()).left(200));
+        chk(meanDiff(thumbBefore, thumbAfter) > 2.0, "the slide's thumbnail changes", QString::number(meanDiff(thumbBefore, thumbAfter)));
+        chk(videoTabHidden, "a picture has no video and audio settings to change", QString());
+
+        // ---- sharing ----
+        pj::setPath(songJ(), "textStyle.font", ss(fam));   // the song uses the added font
+        const QString packFile = QDir(dir).filePath("Advanced Edit test.pillarpack");
+        QFile::remove(packFile);
+        QTimer::singleShot(700, qApp, [&] {
+            QWidget *m = QApplication::activeModalWidget();
+            if (!m || m->objectName() != "exportPack") return;
+            m->grab().save(QDir(dir).filePath("43-export.png"));
+            if (auto *b = m->findChild<QPushButton *>("packSave")) b->click();
+        });
+        Pack::Selection sel;
+        sel.songs << sid;
+        sel.presentations << pid;
+        w->exportPack(sel, packFile);
+        const Pack::ReadResult rd = Pack::read(packFile, QDir(dir).filePath("pack-check"));
+        chk(rd.ok && pj::at(rd.manifest, "songs").size() == 1 && pj::at(rd.manifest, "presentations").size() == 1 && rd.fonts.size() == 1,
+            "Export makes a .pillarpack with the song, the presentation and the font", rd.error + " " + QString::fromStdString(rd.manifest.dump()).left(200));
+        chk(pj::str(pj::at(rd.manifest, "presentations")[0], "text").contains("pack-check/media/"), "the presentation's picture is in the file", pj::str(pj::at(rd.manifest, "presentations")[0], "text"));
+
+        const size_t songsBefore = pj::at(w->st(), "songs").size();
+        QTimer::singleShot(700, qApp, [&] {
+            QWidget *m = QApplication::activeModalWidget();
+            if (!m || m->objectName() != "importPack") return;
+            m->grab().save(QDir(dir).filePath("44-import.png"));
+            if (auto *b = m->findChild<QPushButton *>("packImport")) b->click();
+        });
+        w->importPack(packFile);
+        bool copyFound = false;
+        QString copyFont;
+        for (const auto &x : pj::at(w->st(), "songs"))
+            if (pj::str(x, "title") == "Advanced Edit test (2)") { copyFound = true; copyFont = pj::str(pj::at(x, "textStyle"), "font"); }
+        chk(w->lastImport_.songs == 1 && w->lastImport_.presentations == 1 && pj::at(w->st(), "songs").size() == songsBefore + 1 && copyFound && copyFont == fam,
+            "Import adds the shared song and presentation alongside (Keep both)", QString("%1 %2 %3").arg(w->lastImport_.songs).arg(w->lastImport_.presentations).arg(copyFound));
+        w->importPack(packFile, int(Pack::Clash::Skip));
+        chk(w->lastImport_.skipped == 2 && pj::at(w->st(), "songs").size() == songsBefore + 1, "Import again with Skip leaves the library as it is", QString::number(w->lastImport_.skipped));
+        pj::setPath(songJ(), "lyrics", "changed here");
+        w->importPack(packFile, int(Pack::Clash::Replace));
+        chk(w->lastImport_.replaced >= 1 && pj::str(songJ(), "lyrics").contains("Second slide, new words"), "Import with Replace updates the song in place", pj::str(songJ(), "lyrics"));
+
+        // tidy up
+        w->clearAll();
+        for (const char *k : {"songs", "presentations"}) {
+            Json &arr = pj::arr(w->st(), k);
+            for (auto i = arr.begin(); i != arr.end();)
+                if (pj::str(*i, "title").startsWith("Advanced Edit")) i = arr.erase(i);
+                else ++i;
+        }
+        w->cur_ = ControlWindow::Cur();
+        w->slides_.clear();
+        w->renderSlides();
+        w->renderItems();
+        QFile::remove(fontFile);
     }
 
     // ProPresenter: a ProPresenter 7 song becomes a song (groups, arrangement, CCLI), and a bundle a

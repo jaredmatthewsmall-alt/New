@@ -1,5 +1,5 @@
 ; Pillar installer: installs for the current user (no admin needed), makes Desktop and
-; Start menu shortcuts with the Pillar icon, registers .pillar playlists, adds an uninstaller.
+; Start menu shortcuts with the Pillar icon, registers .pillar playlists and .pillarpack files, adds an uninstaller.
 ; Build:  makensis -DVERSION=1.2.1 packaging\installer.nsi   (after build-windows.ps1 has filled dist\Pillar)
 
 Unicode true
@@ -77,6 +77,11 @@ Section "Pillar" SecMain
   WriteRegStr HKCU "Software\Classes\Pillar.Playlist" "" "Pillar playlist"
   WriteRegStr HKCU "Software\Classes\Pillar.Playlist\DefaultIcon" "" "$INSTDIR\Pillar.ico,0"
   WriteRegStr HKCU "Software\Classes\Pillar.Playlist\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  ; .pillarpack files (songs, presentations and themes shared by another Pillar user) open in Pillar too
+  WriteRegStr HKCU "Software\Classes\.pillarpack" "" "Pillar.Pack"
+  WriteRegStr HKCU "Software\Classes\Pillar.Pack" "" "Pillar songs and themes"
+  WriteRegStr HKCU "Software\Classes\Pillar.Pack\DefaultIcon" "" "$INSTDIR\Pillar.ico,0"
+  WriteRegStr HKCU "Software\Classes\Pillar.Pack\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
 
   ; Apps & features entry
   WriteUninstaller "$INSTDIR\Uninstall Pillar.exe"
@@ -102,6 +107,10 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\Pillar.lnk"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "Software\Classes\Pillar.Playlist"
+  DeleteRegKey HKCU "Software\Classes\Pillar.Pack"
+  ReadRegStr $0 HKCU "Software\Classes\.pillarpack" ""
+  StrCmp $0 "Pillar.Pack" 0 +2
+    DeleteRegKey HKCU "Software\Classes\.pillarpack"
   ReadRegStr $0 HKCU "Software\Classes\.pillar" ""
   StrCmp $0 "Pillar.Playlist" 0 +2
     DeleteRegKey HKCU "Software\Classes\.pillar"

@@ -41,5 +41,32 @@ private:
     QList<Entry> entries_;
 };
 
+// Writing zip archives (Pillar's .pillarpack files): text is deflated, pictures and videos (already
+// compressed) are stored. Files over 4 GB aren't supported.
+class ZipWriter {
+public:
+    explicit ZipWriter(const QString &path);
+    ~ZipWriter();
+    bool isOpen() const { return ok_; }
+    QString error() const { return err_; }
+    bool addData(const QString &name, const QByteArray &data, bool compress = true);
+    bool addFile(const QString &name, const QString &path);   // copied in pieces, never all in memory
+    bool close();
+
+private:
+    struct Written {
+        QByteArray name;
+        quint32 crc = 0, packed = 0, size = 0, offset = 0;
+        quint16 method = 0;
+    };
+    bool writeLocal(const QByteArray &name, quint16 method, quint32 crc, quint32 packed, quint32 size);
+    QFile *f_ = nullptr;
+    bool ok_ = false;
+    QString err_;
+    QList<Written> done_;
+};
+
+quint32 crc32Update(quint32 crc, const char *data, qint64 n);
+
 // Raw deflate (RFC 1951) from `in` (exactly `packed` bytes) to `out`; false on damaged data
 bool inflateRaw(QIODevice *in, quint64 packed, QIODevice *out);

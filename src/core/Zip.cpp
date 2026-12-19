@@ -320,3 +320,139 @@ QStringList ZipReader::extractAll(const QString &dir) {
     }
     return files;
 }
+
+// =====================================================================================
+// writing
+// =====================================================================================
+quint32 crc32Update(quint32 crc, const char *data, qint64 n) {
+    static quint32 table[256];
+    static bool made = false;
+    if (!made) {
+        for (quint32 i = 0; i < 256; ++i) {
+            quint32 c = i;
+            for (int k = 0; k < 8; ++k) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            table[i] = c;
+        }
+        made = true;
+    }
+    crc = ~crc;
+    for (qint64 i = 0; i < n; ++i) crc = table[(crc ^ quint8(data[i])) & 0xff] ^ (crc >> 8);
+    return ~crc;
+}
+
+namespace {
+void le16(QByteArray &b, quint16 v) { b.append(char(v & 0xff)).append(char(v >> 8)); }
+void le32(QByteArray &b, quint32 v) { for (int i = 0; i < 4; ++i) b.append(char((v >> (8 * i)) & 0xff)); }
+}  // namespace
+
+ZipWriter::ZipWriter(const QString &path) : f_(new QFile(path)) {
+    ok_ = f_->open(QIODevice::WriteOnly | QIODevice::Truncate);
+    if (!ok_) err_ = f_->errorString();
+}
+
+ZipWriter::~ZipWriter() {
+    if (ok_) close();
+    delete f_;
+}
+
+bool ZipWriter::writeLocal(const QByteArray &name, quint16 method, quint32 crc, quint32 packed, quint32 size) {
+    QByteArray h;
+    le32(h, 0x04034b50);
+    le16(h, 20);          // version needed
+    le16(h, 0x0800);      // names are UTF-8
+    le16(h, method);
+    le16(h, 0);           // time
+    le16(h, 0x21);        // date: 1980-01-01
+    le32(h, crc);
+    le32(h, packed);
+    le32(h, size);
+    le16(h, quint16(name.size()));
+    le16(h, 0);
+    h += name;
+    return f_->write(h) == h.size();
+}
+
+bool ZipWriter::addData(const QString &nameIn, const QByteArray &data, bool compress) {
+    if (!ok_) return false;
+    Written w;
+    w.name = nameIn.toUtf8();
+    w.size = quint32(data.size());
+    w.crc = crc32Update(0, data.constData(), data.size());
+    w.offset = quint32(f_->pos());
+    QByteArray body = data;
+    w.method = 0;
+    if (compress && data.size() > 64) {
+        // qCompress gives a 4-byte length, then a zlib stream: 2-byte header, raw deflate, 4-byte Adler-32
+        const QByteArray z = qCompress(data, 9);
+        if (z.size() > 10 && z.size() - 10 < data.size()) {
+            body = z.mid(6, z.size() - 10);
+            w.method = 8;
+        }
+    }
+    w.packed = quint32(body.size());
+    if (!writeLocal(w.name, w.method, w.crc, w.packed, w.size) || f_->write(body) != body.size()) { err_ = f_->errorString(); return ok_ = false; }
+    done_ << w;
+    return true;
+}
+
+bool ZipWriter::addFile(const QString &name, const QString &path) {
+    if (!ok_) return false;
+    QFile in(path);
+    if (!in.open(QIODevice::ReadOnly)) { err_ = in.errorString(); return false; }
+    if (in.size() >= 0xffffffffLL) { err_ = "too large"; return false; }
+    // CRC first (stored entries need it in the header before the data)
+    quint32 crc = 0;
+    QByteArray buf;
+    while (!(buf = in.read(1 << 20)).isEmpty()) crc = crc32Update(crc, buf.constData(), buf.size());
+    Written w;
+    w.name = name.toUtf8();
+    w.crc = crc;
+    w.size = w.packed = quint32(in.size());
+    w.offset = quint32(f_->pos());
+    if (!writeLocal(w.name, 0, w.crc, w.packed, w.size)) { err_ = f_->errorString(); return ok_ = false; }
+    in.seek(0);
+    while (!(buf = in.read(1 << 20)).isEmpty())
+        if (f_->write(buf) != buf.size()) { err_ = f_->errorString(); return ok_ = false; }
+    done_ << w;
+    return true;
+}
+
+bool ZipWriter::close() {
+    if (!ok_) return false;
+    const quint32 start = quint32(f_->pos());
+    QByteArray c;
+    for (const Written &w : done_) {
+        le32(c, 0x02014b50);
+        le16(c, 20);
+        le16(c, 20);
+        le16(c, 0x0800);
+        le16(c, w.method);
+        le16(c, 0);
+        le16(c, 0x21);
+        le32(c, w.crc);
+        le32(c, w.packed);
+        le32(c, w.size);
+        le16(c, quint16(w.name.size()));
+        le16(c, 0);
+        le16(c, 0);
+        le16(c, 0);
+        le16(c, 0);
+        le32(c, 0);
+        le32(c, w.offset);
+        c += w.name;
+    }
+    const quint32 dirSize = quint32(c.size());
+    le32(c, 0x06054b50);
+    le16(c, 0);
+    le16(c, 0);
+    le16(c, quint16(done_.size()));
+    le16(c, quint16(done_.size()));
+    le32(c, dirSize);
+    le32(c, start);
+    le16(c, 0);
+    const bool good = f_->write(c) == c.size() && f_->flush();
+    if (!good) err_ = f_->errorString();
+    f_->close();
+    ok_ = false;
+    return good;
+}

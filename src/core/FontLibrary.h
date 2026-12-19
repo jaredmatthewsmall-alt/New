@@ -39,6 +39,9 @@ public:
     // Families added this session (not ones Qt already listed)
     QStringList added() const { return added_; }
     bool scanning() const { return busy_; }
+    // The file holding this family, if it's one that may travel with an export: a font added to
+    // Pillar's fonts folder or installed for this user only (not the computer's own fonts). "" if none.
+    QString shareableFile(const QString &family) const;
     // Extra folders to search (for tests)
     void addFolder(const QString &dir);
 
@@ -58,6 +61,7 @@ private:
     void watch();
 
     QHash<QString, qint64> seen_;   // path -> size+time of the version looked at
+    QHash<QString, QStringList> fams_;   // path -> the families in it
     QStringList added_, extra_;
     QList<std::function<void(const QStringList &)>> waiting_;
     QFileSystemWatcher *watcher_ = nullptr;

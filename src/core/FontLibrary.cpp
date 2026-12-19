@@ -197,6 +197,7 @@ void FontLibrary::apply(const QList<Found> &found) {
     for (const Found &f : found) {
         seen_.insert(f.path, f.stamp);
         if (f.families.isEmpty()) continue;
+        fams_.insert(f.path, f.families);
         bool have = false;
         for (const QString &fam : f.families) have = have || known.contains(fam.toLower());
         if (have) continue;
@@ -244,6 +245,7 @@ QStringList FontLibrary::addFiles(const QStringList &files, QString *error) {
                 if (!added_.contains(fam)) added_ << fam;
             }
         }
+        fams_.insert(QFileInfo(dst).filePath(), fams);
         const QFileInfo di(dst);
         seen_.insert(di.filePath(), di.size() ^ (di.lastModified().toMSecsSinceEpoch() << 20));
         families << fams.first();
@@ -251,4 +253,20 @@ QStringList FontLibrary::addFiles(const QStringList &files, QString *error) {
     if (error) *error = bad.isEmpty() ? QString() : "Not a font Pillar can use: " + bad.join(", ");
     if (!families.isEmpty()) emit fontsAdded(families, false);
     return families;
+}
+
+QString FontLibrary::shareableFile(const QString &family) const {
+    const QString want = family.trimmed();
+    if (want.isEmpty()) return {};
+    const QString mine = QDir::cleanPath(Fonts::pillarFolder()) + "/", home = QDir::cleanPath(QDir::homePath()) + "/";
+    QString best;
+    for (auto it = fams_.cbegin(); it != fams_.cend(); ++it) {
+        bool has = false;
+        for (const QString &f : it.value()) has = has || f.compare(want, Qt::CaseInsensitive) == 0;
+        if (!has || !QFileInfo::exists(it.key())) continue;
+        const QString p = QDir::cleanPath(it.key());
+        if (p.startsWith(mine)) return p;   // Pillar's own copy first
+        if (p.startsWith(home) && best.isEmpty()) best = p;
+    }
+    return best;
 }

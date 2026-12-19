@@ -39,9 +39,12 @@ ThemeBrowser::ThemeBrowser(ControlWindow *w) : QFrame(w, Qt::Tool | Qt::Frameles
         render();
     });
     connect(add_, &QPushButton::clicked, this, &ThemeBrowser::addTheme);
+    auto *imp = Style::iconButton(QString::fromUtf8("⤓"), t("Import themes from another Pillar (.pillarpack)"), this);
+    connect(imp, &QPushButton::clicked, this, [this] { w_->importPack(); });
     connect(close, &QPushButton::clicked, this, &QWidget::close);
     head->addWidget(back_);
     head->addWidget(title_, 1);
+    head->addWidget(imp);
     head->addWidget(add_);
     head->addWidget(close);
     v->addLayout(head);
@@ -262,6 +265,11 @@ void ThemeBrowser::layoutMenu(const QString &ref, const QPoint &pos) {
         w_->saveSoon();
         render();
     });
+    m.addAction(QString::fromUtf8("⤒  ") + t("Export theme…"), this, [this, tid] {
+        Pack::Selection s;
+        s.themes << tid;
+        w_->exportPack(s);
+    });
     m.addAction(QString::fromUtf8("✕  ") + t("Delete"), this, [this, tid, lid] {
         Json *l = w_->findLayout(tid + "/" + lid);
         if (!l || !w_->ask(QString::fromUtf8("Delete the layout “%1”?").arg(pj::str(*l, "name")))) return;
@@ -311,6 +319,11 @@ void ThemeBrowser::themeMenu(const QString &id, const QPoint &pos) {
         }
         w_->saveSoon();
         render();
+    });
+    m.addAction(QString::fromUtf8("⤒  ") + t("Export theme…"), this, [this, id] {
+        Pack::Selection s;
+        s.themes << id;
+        w_->exportPack(s);
     });
     m.addAction(QString::fromUtf8("✕  ") + t("Delete"), this, [this, id] {
         Json &list = pj::arr(w_->st(), "themes");

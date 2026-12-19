@@ -1,6 +1,8 @@
 // Checks of the core logic ported from the control window: slides, songs, timers, translations, store.
 #include "core/FontLibrary.h"
 #include "core/I18n.h"
+#include "core/Pack.h"
+#include "core/Zip.h"
 #include "core/ProPresenter.h"
 #include "core/Slides.h"
 #include "core/StageTimer.h"
@@ -106,6 +108,71 @@ int main(int argc, char **argv) {
         check(fams.contains("Pillar Test Font") && fams.contains(QString::fromUtf8("필라 테스트")), "font file family names", fams.join(" | "));
         check(Fonts::familiesInFile(QStringLiteral(PILLAR_TEST_DATA) + "/propresenter/Amazing Grace.pro").isEmpty(), "a file that isn't a font has no families");
         check(Fonts::folders().contains(Fonts::pillarFolder()), "Pillar's own fonts folder is searched", Fonts::folders().join(" | "));
+    }
+    {   // sharing: a .pillarpack holds songs, presentations and themes with their media and fonts
+        QTemporaryDir tmp;
+        const QString pic = tmp.filePath("bg pic.png"), vid = tmp.filePath("clip.mp4");
+        { QFile f(pic); f.open(QIODevice::WriteOnly); f.write(QByteArray(5000, 'p')); }
+        { QFile f(vid); f.open(QIODevice::WriteOnly); f.write(QByteArray(9000, 'v')); }
+        const QString fontF = QStringLiteral(PILLAR_TEST_DATA) + "/fonts/PillarTestFont.ttf";
+        Json store = {
+            {"songs", Json::array({Json{{"id", "s1"}, {"title", "Grace"}, {"lyrics", "[Verse 1]\nAmazing"}, {"themeRef", "th1/l1"},
+                                        {"textStyle", {{"font", "Pillar Test Font"}, {"size", 90}}},
+                                        {"slideActions", {{"0", {{"media", {{"path", ss(vid)}, {"type", "video"}}}, {"mediaProps", {{"blur", 4}}}}}}}}})},
+            {"presentations", Json::array({Json{{"id", "p1"}, {"title", "Notices"}, {"libId", "lib-a"}, {"text", ss("[Point]\nHello\n\n@media " + pic)}}})},
+            {"libraries", Json::array({Json{{"id", "lib-a"}, {"name", "Announcements"}}})},
+            {"themes", Json::array({Json{{"id", "th1"}, {"name", "Navy"}, {"slides", Json::array({Json{{"id", "l1"}, {"name", "Lyrics"},
+                                     {"theme", {{"objects", Json::array({Json{{"id", "o1"}, {"type", "image"}, {"src", ss(pic)}}})}}}}})}},
+                                    Json{{"id", "th2"}, {"name", "Other"}, {"slides", Json::array()}}})}};
+        check(Pack::mediaPaths(store).size() == 2, "the media a song, presentation and theme name", Pack::mediaPaths(store).join(" | "));
+        const QString pack = tmp.filePath("share.pillarpack");
+        Pack::Selection sel;
+        sel.songs = {"s1"};
+        sel.presentations = {"p1"};
+        auto w = Pack::write(pack, store, sel, [&](const QString &fam) { return fam == "Pillar Test Font" ? fontF : QString(); });
+        check(w.ok && w.songs == 1 && w.presentations == 1 && w.themes == 1 && w.media == 2 && w.fonts == 1,
+              "export: a song brings the theme it uses, its media and its font", QString("%1 %2 %3 %4 %5 %6").arg(w.ok).arg(w.songs).arg(w.presentations).arg(w.themes).arg(w.media).arg(w.fonts) + w.error);
+        {   // a zip any unzip tool reads: our own reader, entry by entry
+            ZipReader z(pack);
+            QStringList names;
+            for (const auto &e : z.entries()) names << e.name;
+            check(z.isOpen() && names.contains("pillar.json") && names.filter("media/").size() == 2 && names.contains("fonts/PillarTestFont.ttf"), "the pack is a zip with pillar.json, media and fonts", names.join(", "));
+        }
+        auto rd = Pack::read(pack, tmp.filePath("in"));
+        check(rd.ok && rd.fonts.size() == 1 && QFileInfo(rd.fonts[0]).size() == QFileInfo(fontF).size(), "import: the font comes out whole", rd.error);
+        const QString text = pj::str(pj::at(rd.manifest, "presentations")[0], "text");
+        const QString newPic = text.section("@media ", 1).trimmed();
+        check(newPic.startsWith(tmp.filePath("in")) && QFileInfo(newPic).size() == 5000, "import: media paths point at the unpacked copies", newPic);
+        check(pj::str(pj::at(pj::at(pj::at(rd.manifest, "songs")[0], "slideActions"), "0")["media"], "path").startsWith(tmp.filePath("in")), "import: a slide background's path too");
+
+        Json other = {{"songs", Json::array({Json{{"id", "s1"}, {"title", "Grace"}, {"lyrics", "old words"}}})},
+                      {"themes", Json::array({Json{{"id", "th1"}, {"name", "Navy"}, {"slides", Json::array()}}})},
+                      {"libraries", Json::array()}, {"presentations", Json::array()}};
+        Pack::Selection all;
+        all.songs = {"s1"};
+        all.presentations = {"p1"};
+        Json a = other;
+        auto mr = Pack::merge(a, rd.manifest, all, Pack::Clash::KeepBoth);
+        check(mr.songs == 1 && a["songs"].size() == 2 && pj::str(a["songs"][1], "title") == "Grace (2)" && pj::str(a["songs"][1], "id") != "s1",
+              "keep both: a copy with its own id and name", QString::fromStdString(a["songs"].dump()).left(200));
+        check(pj::str(a["songs"][1], "themeRef") == "th1/l1" && a["themes"].size() == 1, "a theme that came only with a song uses the one already here");
+        check(a["libraries"].size() == 1 && pj::str(a["presentations"][0], "libId") == pj::str(a["libraries"][0], "id"), "a presentation brings its library");
+        Json b = other;
+        Pack::merge(b, rd.manifest, all, Pack::Clash::Replace);
+        check(b["songs"].size() == 1 && pj::str(b["songs"][0], "lyrics").contains("Amazing") && pj::str(b["songs"][0], "id") == "s1", "replace: the song is updated in place");
+        Json c = other;
+        Pack::Selection th;
+        th.themes = {"th1"};
+        auto tr = Pack::merge(c, rd.manifest, th, Pack::Clash::KeepBoth);
+        check(tr.themes == 1 && c["themes"].size() == 2 && pj::str(c["themes"][1], "name") == "Navy (2)" && pj::str(c["themes"][1], "id") != "th1", "a theme asked for is added alongside");
+        Json e = other;
+        auto sr = Pack::merge(e, rd.manifest, all, Pack::Clash::Skip);
+        check(sr.skipped == 1 && sr.presentations == 1 && pj::str(e["songs"][0], "lyrics") == "old words", "skip: what's here stays");
+        QFile junk(tmp.filePath("junk.pillarpack"));
+        junk.open(QIODevice::WriteOnly);
+        junk.write("not a zip");
+        junk.close();
+        check(!Pack::read(junk.fileName(), tmp.filePath("j")).ok, "a damaged file is refused");
     }
     {   // ProPresenter documents (tests/data/propresenter: made for these checks)
         const QString dir = QStringLiteral(PILLAR_TEST_DATA) + "/propresenter";

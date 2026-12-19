@@ -24,11 +24,12 @@ void pillarSelfTest(ControlWindow *w, const QString &dir);
 
 namespace {
 
-// A .pillar (or old .pulpit) file passed on the command line, e.g. by double-clicking it
+// A .pillar (or old .pulpit) playlist or a .pillarpack passed on the command line, e.g. by double-clicking it
 QString playlistArg(const QStringList &args) {
     for (int i = 1; i < args.size(); ++i) {
         const QString &a = args[i];
-        if ((a.endsWith(".pillar", Qt::CaseInsensitive) || a.endsWith(".pulpit", Qt::CaseInsensitive)) && QFileInfo::exists(a))
+        if ((a.endsWith(".pillar", Qt::CaseInsensitive) || a.endsWith(".pulpit", Qt::CaseInsensitive) || a.endsWith(".pillarpack", Qt::CaseInsensitive)) &&
+            QFileInfo::exists(a))
             return QFileInfo(a).absoluteFilePath();
     }
     return QString();
@@ -94,13 +95,13 @@ int main(int argc, char *argv[]) {
                 if (w.isMinimized()) w.showNormal();
                 w.raise();
                 w.activateWindow();
-                if (msg.startsWith("open ")) w.openPlaylistFile(msg.mid(5));
+                if (msg.startsWith("open ")) w.openFile(msg.mid(5));
             });
             QObject::connect(c, &QLocalSocket::disconnected, c, &QObject::deleteLater);
         }
     });
 
-    if (!startFile.isEmpty()) QTimer::singleShot(600, &w, [&w, startFile] { w.openPlaylistFile(startFile); });
+    if (!startFile.isEmpty()) QTimer::singleShot(600, &w, [&w, startFile] { w.openFile(startFile); });
     if (qEnvironmentVariableIsSet("PILLAR_SELFTEST_DIR")) {
         const QString dir = qEnvironmentVariable("PILLAR_SELFTEST_DIR");
         QTimer::singleShot(0, &w, [&w, dir] { pillarSelfTest(&w, dir); });

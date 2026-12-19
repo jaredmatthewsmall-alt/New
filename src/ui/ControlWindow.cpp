@@ -437,8 +437,11 @@ QWidget *ControlWindow::buildHeader() {
     btnOutput_ = toolButton(QString::fromUtf8("▶"), t("Show"), t("Projector output on/off (F5)"), h);
     btnOutput_->setObjectName("showButton");
     connect(btnOutput_, &QToolButton::clicked, this, [this] { setGroup("audience", !outputOpen_); });
-    auto *bEdit = toolButton(QString::fromUtf8("✎"), t("Edit"), t("Edit slides: shape, text and objects"), h);
-    connect(bEdit, &QToolButton::clicked, this, [this] { openThemeEditor(cur_.on ? "item" : "default"); });
+    auto *bEdit = toolButton(QString::fromUtf8("✎"), t("Edit"), t("Advanced Edit: words, font, size and media of each slide (Ctrl+E)"), h);
+    connect(bEdit, &QToolButton::clicked, this, [this] {
+        if (cur_.on && !slides_.empty() && curItem() && themeSource(*curItem())) openAdvancedEdit();
+        else openThemeEditor(cur_.on ? "item" : "default");
+    });
     l->addWidget(btnOutput_);
     l->addWidget(bEdit);
     sep();
@@ -592,6 +595,16 @@ void ControlWindow::buildMenus() {
     file->addAction(t("New Presentation"), this, [this] { editPres(QString(), view_ == "playlist"); });
     file->addAction(t("Import songs (ChordPro or text)…"), this, &ControlWindow::importSongs);
     file->addAction(t("Import from ProPresenter…"), this, &ControlWindow::importProPresenter);
+    file->addSeparator();
+    file->addAction(t("Export songs, presentations and themes…"), this, [this] {
+        Pack::Selection pre;   // the open song or presentation, ticked to start with
+        if (cur_.on && curItem()) {
+            if (cur_.kind == "song") pre.songs << pj::str(*curItem(), "songId");
+            if (pj::str(*curItem(), "type") == "pres") pre.presentations << pj::str(*curItem(), "presId");
+        }
+        exportPack(pre);
+    });
+    file->addAction(t("Import a Pillar file (.pillarpack)…"), this, [this] { importPack(); });
 #ifdef Q_OS_WIN
     file->addSeparator();
     file->addAction(t("Create desktop and Start menu shortcuts"), this, [this] { pillarCreateShortcuts(this); });
@@ -616,6 +629,7 @@ void ControlWindow::buildMenus() {
     view->addAction(t("Stage screens on/off"), this, [this] { setGroup("stage", !stageOpen_); });
     view->addSeparator();
     view->addAction(t("Bible") + "\tCtrl+F", this, [this] { showBible(biblePanel_->isHidden()); });
+    view->addAction(t("Advanced Edit…"), QKeySequence("Ctrl+E"), this, [this] { openAdvancedEdit(); });
     view->addAction(Style::amp(t(QString::fromUtf8("Shape & Text…"))), this, [this] { openThemeEditor(); });
     view->addAction(t("Stage layouts…"), this, &ControlWindow::openStageLayouts);
     view->addSeparator();
@@ -797,11 +811,22 @@ QString ControlWindow::libName(const QString &id) const {
 }
 
 std::vector<Slide> ControlWindow::slidesFor(const Json &it) {
-    return Slides::forItem(it, [this](const QString &id) {
+    std::vector<Slide> out = Slides::forItem(it, [this](const QString &id) {
         if (bible_ && (id.isEmpty() || bible_->id == id)) return bible_;
         auto b = bibleLib_.load(id);
         return b ? b : bible_;
     });
+    // A picture or video on a presentation slide can have its own size, colour and sound settings
+    // (Advanced Edit), so the same file can look different on different slides
+    if (const Json *src = themeSource(it)) {
+        const Json &acts = pj::at(*src, "slideActions");
+        if (acts.is_object())
+            for (int i = 0; i < int(out.size()); ++i) {
+                const Json &a = pj::at(acts, std::to_string(i).c_str());
+                if (out[i].hasMedia() && pj::at(a, "mediaProps").is_object()) out[i].media["props"] = pj::at(a, "mediaProps");
+            }
+    }
+    return out;
 }
 
 QString ControlWindow::itemTitle(const Json &it) {
@@ -1363,6 +1388,17 @@ Json ControlWindow::themeForSlide(const Json &it, int i) {
         Json base = Themes::normTheme(th.is_object() ? th : pj::at(S(), "theme"));
         th = pj::merge(base, {{"ref", rp == "none" ? Json{{"show", false}} : Json{{"show", true}, {"position", ss(rp)}}}});
     }
+    // Advanced Edit's text changes (font, size, colour, …) for the whole song or presentation, then for
+    // this slide: laid over whichever theme the slide uses, so changing the theme keeps them
+    const Json *src = themeSource(it);
+    Json over = src ? pj::at(*src, "textStyle") : Json();
+    const Json own = pj::at(slideAction(it, i), "textStyle");
+    if (own.is_object()) over = pj::merge(over.is_object() ? over : Json::object(), own);
+    if (over.is_object() && !over.empty()) {
+        Json base = Themes::normTheme(th.is_object() ? th : pj::at(S(), "theme"));
+        base["text"] = pj::merge(pj::at(base, "text"), over);
+        th = base;
+    }
     return th;
 }
 
@@ -1603,6 +1639,7 @@ void ControlWindow::slideMenu(int section, int i, const QPoint &pos) {
         act->setData(a);
     };
     add("show", QString::fromUtf8("▶"), "Show", "Click");
+    if (themeSource(*it)) add("adv", QString::fromUtf8("✎"), "Advanced edit…", "Ctrl+E");
     if (src.obj) {
         add("edit", QString::fromUtf8("✎"), "Edit slide…", "F2");
         if (sl.src >= 0) {
@@ -1788,6 +1825,7 @@ void ControlWindow::slideCtxAction(const QString &a, int i) {
     std::vector<Slide> slides = slideCopies();
     if (a == "show") return goLive(i);
     if (a == "edit") return editSlide(i, false);
+    if (a == "adv") return openAdvancedEdit(i);
     if (a == "insert") return editSlide(i, true);
     if (a == "dup") {
         Slide c = slides[i];
@@ -1953,6 +1991,7 @@ void ControlWindow::dropEvent(QDropEvent *e) {
         if (!u.isLocalFile()) continue;
         const QString p = u.toLocalFile();
         if (p.endsWith(".pillar", Qt::CaseInsensitive) || p.endsWith(".pulpit", Qt::CaseInsensitive)) openPlaylistFile(p);
+        else if (Pack::isPack(p)) importPack(p);
         else if (ProPresenter::isProPresenterFile(p)) pro << p;
         else media << p;
     }
@@ -1962,6 +2001,7 @@ void ControlWindow::dropEvent(QDropEvent *e) {
 
 void ControlWindow::openFile(const QString &path) {
     if (path.endsWith(".pillar", Qt::CaseInsensitive) || path.endsWith(".pulpit", Qt::CaseInsensitive)) openPlaylistFile(path);
+    else if (Pack::isPack(path)) importPack(path);
     else if (ProPresenter::isProPresenterFile(path)) importProPresenterFiles({path});
     else addPathsToFolder({path}, folder());
 }
