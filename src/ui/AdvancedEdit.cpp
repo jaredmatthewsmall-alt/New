@@ -46,6 +46,9 @@
 #include <QSplitter>
 #include <QStyle>
 #include <QTabWidget>
+#include <QTextBlock>
+#include <QTextCursor>
+#include <QTextEdit>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -65,6 +68,14 @@ void erasePath(Json &j, const std::string &path) {
     if (j[head].is_object() && j[head].empty()) j.erase(head);
 }
 
+// Calls a function for each event of the widget it watches (return true to stop the event)
+class EventHook : public QObject {
+public:
+    std::function<bool(QEvent *)> fn;
+    using QObject::QObject;
+    bool eventFilter(QObject *, QEvent *e) override { return fn && fn(e); }
+};
+
 // The preview picture, scaled to the label's size. The slide's own text boxes (Objects) are outlined on
 // it and can be picked, dragged and resized with the mouse, nudged with the arrow keys and deleted.
 class Preview : public QLabel {
@@ -74,7 +85,9 @@ public:
     int sel = -1;
     std::function<void(int)> onSelect;                    // -1: none
     std::function<void(int, const QRectF &, bool)> onMove;  // while dragging (done = false), and when let go
-    std::function<void(int)> onOpen;                      // double-click: type in it
+    std::function<void(int)> onOpen;                      // double-click a box: type in it, on the slide
+    std::function<void()> onOpenWords;                    // double-click the slide, not on a box: type its words on it
+    std::function<void()> onLayout;                       // the picture moved or changed size
     std::function<void(int)> onDelete;
 
     void setImage(const QImage &img) {
@@ -182,7 +195,11 @@ protected:
     }
     void mouseDoubleClickEvent(QMouseEvent *e) override {
         const int i = boxAt(e->position());
-        if (i >= 0 && onOpen) onOpen(i);
+        if (i >= 0) {
+            if (onOpen) onOpen(i);
+        } else if (slideRect().contains(e->position()) && onOpenWords) {
+            onOpenWords();
+        }
     }
     void keyPressEvent(QKeyEvent *e) override {
         if (sel < 0 || sel >= int(boxes.size())) return QLabel::keyPressEvent(e);
@@ -214,6 +231,7 @@ private:
         QPixmap pm = QPixmap::fromImage(img_.scaled(s * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation));
         pm.setDevicePixelRatio(dpr);
         setPixmap(pm);
+        if (onLayout) onLayout();
     }
     QImage img_;
     bool dragging_ = false, moved_ = false;
@@ -326,11 +344,18 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         Json *it = item();
         return it ? pj::at(slideAction(*it, i), "media") : Json();
     };
+    int inlTarget = -2, inlSlide = -1;   // typing on the slide: a text box (0, 1 …) or the slide's words (-1); -2 not typing
     auto render = [&](int i, QSize px) {
         Json *it = item();
         if (!it || i < 0 || i >= int(slides_.size())) return QImage();
         const Slide &sl = slides_[i];
         Json payload = sl.hasMedia() && sl.text.isEmpty() && !sl.boxes.is_array() ? Json{{"text", ""}} : sl.renderPayload(i);
+        if (i == inlSlide && inlTarget >= 0 && pj::at(payload, "boxes").is_array() && inlTarget < int(payload["boxes"].size()))
+            payload["boxes"][inlTarget]["content"] = " ";   // the editor on top shows it while typing
+        if (i == inlSlide && inlTarget == -1 && pj::truthy(pj::at(payload, "text"))) {
+            payload["text"] = " ";
+            payload.erase("parts");
+        }
         payload["theme"] = themeForSlide(*it, i);
         const Json m = slideMedia(i);
         ThumbCache::instance().beginPaint();
@@ -731,7 +756,7 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     auto *ov = new QVBoxLayout(objW);
     ov->setSpacing(6);
     ov->addWidget(new QLabel("<b>" + t("Text boxes on this slide") + "</b>", objW));
-    auto *objHint = new QLabel(t("Add text on top of the slide, such as names for a prayer list. Drag a box on the slide to move it, drag a corner to resize it. Arrow keys nudge it; Delete removes it."), objW);
+    auto *objHint = new QLabel(t("Add text on top of the slide, such as names for a prayer list. Double-click a box on the slide to type in it; drag it to move it, drag a corner to resize it. Arrow keys nudge it; Delete removes it."), objW);
     objHint->setProperty("hint", true);
     objHint->setWordWrap(true);
     ov->addWidget(objHint);
@@ -1010,13 +1035,6 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         }
         boxesChanged(true);
     };
-    preview->onOpen = [&](int i) {
-        selBox = i;
-        tabs->setCurrentWidget(objScroll);
-        fillBoxes();
-        boxText->setFocus();
-        boxText->selectAll();
-    };
     preview->onDelete = deleteBox;
     connect(addBoxTop, &QPushButton::clicked, &d, addTextBox);
 
@@ -1150,8 +1168,147 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     connect(words, &QPlainTextEdit::textChanged, &d, [&] { if (!filling) wordsLater.start(); });
     connect(&wordsLater, &QTimer::timeout, &d, saveWords);
 
+    // Typing on the slide itself (double-click a text box, or the slide's words): an editor laid over the
+    // picture in the slide's own font, size, colour and alignment. It keeps the side panel in step.
+    auto *inl = new QTextEdit(preview);
+    inl->setObjectName("aeInline");
+    inl->setAcceptRichText(false);
+    inl->setFrameShape(QFrame::NoFrame);
+    inl->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    inl->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    inl->viewport()->setAutoFillBackground(false);
+    inl->document()->setDocumentMargin(0);
+    inl->hide();
+    QString inlValign = "middle";
+    Qt::Alignment inlAlign = Qt::AlignHCenter;
+    QRectF inlPc;   // where it is, in percent of the slide
+    double inlSize = 60;
+    auto placeInline = [&] {
+        if (inlTarget == -2) return;
+        if (inlTarget >= 0 && inlTarget < int(preview->boxes.size())) inlPc = preview->boxes[inlTarget];
+        const QRectF r = preview->toWidget(inlPc);
+        if (r.width() < 4) return;
+        QFont f = inl->font();
+        f.setPixelSize(std::max(6, int(std::lround(inlSize * preview->slideRect().height() / 1080.0))));
+        inl->setFont(f);
+        inl->document()->setTextWidth(r.width());
+        // like the slide ("fit"), longer text gets smaller so it stays inside the box
+        while (inl->document()->size().height() > r.height() && f.pixelSize() > 8) {
+            f.setPixelSize(std::max(8, int(f.pixelSize() * 0.92)));
+            inl->setFont(f);
+            inl->document()->setTextWidth(r.width());
+        }
+        const double h = std::min(r.height(), inl->document()->size().height() + 2);
+        const double y = inlValign == "top" ? r.top() : inlValign == "bottom" ? r.bottom() - h : r.center().y() - h / 2;
+        inl->setGeometry(QRectF(r.left(), y, r.width(), h).toAlignedRect());
+    };
+    auto alignInline = [&] {
+        QTextOption o = inl->document()->defaultTextOption();
+        o.setAlignment(inlAlign);
+        inl->document()->setDefaultTextOption(o);
+        QTextCursor c(inl->document());
+        c.select(QTextCursor::Document);
+        QTextBlockFormat bf;
+        bf.setAlignment(inlAlign);
+        c.mergeBlockFormat(bf);
+    };
+    auto finishInline = [&] {
+        if (inlTarget == -2) return;
+        inlTarget = -2;
+        inlSlide = -1;
+        inl->hide();
+        if (wordsLater.isActive()) saveWords();
+        preview->setImage(render(cur, QSize(1280, 720)));
+    };
+    auto openInline = [&](int target) {   // target: a text box, or -1 for the slide's words
+        finishInline();
+        Json *it = item();
+        if (!it || cur >= int(slides_.size())) return;
+        QString text, font = "Segoe UI", color = "#ffffff", align = "center";
+        double weight = 600;
+        if (target >= 0) {
+            if (target >= boxCount(cur)) return;
+            selBox = target;
+            tabs->setCurrentWidget(objScroll);
+            fillBoxes();
+            const Json B = Themes::normObject(boxesOf(cur)[target]);
+            const Json &tx = pj::at(B, "text");
+            text = pj::str(B, "content");
+            font = pj::str(tx, "font", font);
+            color = pj::str(tx, "color", color);
+            align = pj::str(tx, "align", align);
+            inlValign = pj::str(tx, "valign", "middle");
+            inlSize = pj::num(tx, "size", 60);
+            weight = pj::boolean(tx, "bold") ? 700 : pj::num(tx, "weight", 600);
+        } else {
+            if (words->isReadOnly()) {
+                Style::toast(&d, t("This slide's words are changed in the song's lyrics."));
+                return;
+            }
+            tabs->setCurrentWidget(textScroll);
+            const Json T = Themes::normTheme(themeForSlide(*it, cur));
+            const Json &tx = pj::at(T, "text"), &bx = pj::at(T, "box");
+            text = words->toPlainText();
+            font = pj::str(tx, "font", font);
+            color = pj::str(tx, "color", color);
+            align = pj::str(tx, "align", align);
+            inlValign = pj::str(tx, "valign", "middle");
+            inlSize = pj::num(tx, "size", 72);
+            weight = pj::num(tx, "weight", 700);
+            inlPc = QRectF(pj::num(bx, "x", 5.73), pj::num(bx, "y", 8.33), pj::num(bx, "w", 88.54), pj::num(bx, "h", 77.78));
+        }
+        inlAlign = align == "left" ? Qt::AlignLeft : align == "right" ? Qt::AlignRight : align == "justify" ? Qt::AlignJustify : Qt::AlignHCenter;
+        inlTarget = target;
+        inlSlide = cur;
+        QFont f(font);
+        f.setWeight(QFont::Weight(std::clamp(int(weight), 100, 900)));
+        inl->setFont(f);
+        inl->setStyleSheet(QString("QTextEdit{background:transparent; border:none; color:%1; selection-background-color:#3d6fd9; selection-color:#ffffff;}").arg(color));
+        {
+            QSignalBlocker b(inl);
+            inl->setPlainText(text);
+            alignInline();
+        }
+        preview->setImage(render(cur, QSize(1280, 720)));   // the drawn text goes; the editor shows it
+        placeInline();
+        inl->show();
+        inl->raise();
+        inl->setFocus();
+        inl->moveCursor(QTextCursor::End);
+    };
+    connect(inl, &QTextEdit::textChanged, &d, [&] {
+        if (inlTarget == -2) return;
+        const QString txt = inl->toPlainText();
+        if (inlTarget >= 0) {
+            if (selBox != inlTarget) { selBox = inlTarget; fillBoxes(); }
+            boxText->setPlainText(txt);   // saves it, like typing in the side panel
+        } else {
+            words->setPlainText(txt);
+        }
+        placeInline();
+    });
+    auto *inlHook = new EventHook(inl);
+    inlHook->fn = [&](QEvent *e) {
+        if (e->type() == QEvent::KeyPress) {
+            auto *k = static_cast<QKeyEvent *>(e);
+            if (k->key() == Qt::Key_Escape || ((k->key() == Qt::Key_Return || k->key() == Qt::Key_Enter) && (k->modifiers() & Qt::ControlModifier))) {
+                finishInline();
+                preview->setFocus();
+                return true;
+            }
+        } else if (e->type() == QEvent::FocusOut) {
+            QTimer::singleShot(0, &d, [&] { if (!inl->hasFocus()) finishInline(); });
+        }
+        return false;
+    };
+    inl->installEventFilter(inlHook);
+    preview->onOpen = [&](int i) { openInline(i); };
+    preview->onOpenWords = [&] { openInline(-1); };
+    preview->onLayout = [&] { placeInline(); };
+
     connect(list, &QListWidget::currentRowChanged, &d, [&](int r) {
         if (r < 0 || r == cur) return;
+        finishInline();
         if (wordsLater.isActive()) saveWords();
         cur = r;
         selBox = -1;

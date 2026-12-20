@@ -44,6 +44,8 @@
 #include <QDir>
 #include <QCryptographicHash>
 #include <QTextBrowser>
+#include <QTextEdit>
+#include <QTextCursor>
 #include <QEventLoop>
 #include <QFile>
 #include <QLineEdit>
@@ -1153,6 +1155,8 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             QString typed;
             double xBefore = -1, xAfter = -1;
             bool editorBoxShown = false;
+            bool inlineShown = false, inlineClosed = false, wordsInline = false;
+            QString inlineTyped, wordsTyped;
             QImage aeBefore, aeAfter;
             QTimer::singleShot(1200, qApp, [&] {
                 QWidget *m = QApplication::activeModalWidget();
@@ -1187,6 +1191,41 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
                 wait(300);
                 xAfter = pj::num(pj::at(boxesAt(0)[0], "box"), "x");
                 m->grab().save(QDir(dir).filePath("45-text-boxes.png"));
+                // typing on the slide itself: double-click the box, then the slide's words
+                auto dbl = [&](QPointF at) {
+                    QMouseEvent ev(QEvent::MouseButtonDblClick, at, preview->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                    QApplication::sendEvent(preview, &ev);
+                };
+                auto esc = [&](QWidget *wgt) {
+                    QKeyEvent k(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+                    QApplication::sendEvent(wgt, &k);
+                };
+                dbl(to);
+                wait(200);
+                auto *inl = m->findChild<QTextEdit *>("aeInline");
+                inlineShown = inl && inl->isVisible() && inl->toPlainText() == "Jim Smith\nMary Jones";
+                if (inl) {
+                    inl->moveCursor(QTextCursor::End);
+                    inl->insertPlainText("\nAnn Lee");
+                }
+                wait(900);
+                inlineTyped = pj::str(boxesAt(0)[0], "content");
+                m->grab().save(QDir(dir).filePath("45b-typing-on-slide.png"));
+                if (inl) esc(inl);
+                wait(200);
+                inlineClosed = inl && !inl->isVisible();
+                dbl(QPointF(sr.left() + sr.width() * 0.12, sr.top() + sr.height() * 0.12));
+                wait(200);
+                const QString origWords = inl ? inl->toPlainText() : QString();
+                wordsInline = inl && inl->isVisible();
+                if (inl) inl->setPlainText("Welcome everyone");
+                wait(1200);
+                wordsTyped = w->slides_.empty() ? QString() : w->slides_[0].text;
+                if (inl) {
+                    inl->setPlainText(origWords);
+                    wait(1000);
+                    esc(inl);
+                }
                 m->close();
             });
             w->openAdvancedEdit(0, true);
@@ -1194,6 +1233,9 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             chk(typed == "Jim Smith\nMary Jones" && editorBoxShown, "Advanced Edit: a text box typed into is kept with the slide", typed);
             chk(meanDiff(aeBefore, aeAfter) > 0.3, "the editor's picture shows the typed names", QString::number(meanDiff(aeBefore, aeAfter)));
             chk(xAfter > xBefore + 15 && xAfter < xBefore + 25, "a text box can be dragged to a new place", QString("%1 -> %2").arg(xBefore).arg(xAfter));
+            chk(inlineShown, "double-clicking a text box opens it for typing on the slide", QString());
+            chk(inlineTyped == "Jim Smith\nMary Jones\nAnn Lee" && inlineClosed, "typed on the slide, the box keeps it; Esc finishes", inlineTyped);
+            chk(wordsInline && wordsTyped == "Welcome everyone", "double-clicking the slide types its own words on it", wordsTyped);
             chk(boxesAt(1).empty() && w->slides_[0].boxes.size() == 1 && w->slides_[1].boxes.empty(), "the text box is on that slide only", QString());
             // live: the box is drawn over the slide
             w->goLive(0);
