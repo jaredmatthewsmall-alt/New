@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Pillar VERSION 1.3.3 DESCRIPTION "Church presentation software with a built-in searchable Bible" LANGUAGES CXX)
+project(Pillar VERSION 2.0.0 DESCRIPTION "Church presentation software with a built-in searchable Bible" LANGUAGES CXX)
 
 if(APPLE)
     enable_language(C)
