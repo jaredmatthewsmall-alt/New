@@ -1,7 +1,8 @@
 // Blackmagic DeckLink / UltraStudio output with scheduled playback: the card's own clock asks for
 // each frame, and gets the newest picture Pillar has drawn. Optional fill and key (8-bit BGRA).
-// On Windows the driver is reached through COM (Desktop Video installs it); on Linux through
-// libDeckLinkAPI.so. Nothing from Blackmagic is shipped with Pillar beyond the SDK's headers.
+// On Windows the driver is reached through COM (Desktop Video installs it); on Linux and macOS
+// the SDK dispatch source loads the installed driver. Nothing from Blackmagic is shipped here
+// beyond the SDK's interface files.
 #include "VideoSinks.h"
 
 #include <QCoreApplication>
@@ -47,6 +48,20 @@ static QString takeString(BSTR s) {
     return r;
 }
 static bool sameIid(REFIID a, const IID &b) { return IsEqualIID(a, b); }
+#elif defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreFoundation/CFPlugInCOM.h>
+#include <DeckLinkAPI.h>
+#define IID_IUnknown CFUUIDGetUUIDBytes(IUnknownUUID)
+using DLBool = bool;
+using DLString = CFStringRef;
+static QString takeString(CFStringRef s) {
+    if (!s) return QString();
+    QString r = QString::fromCFString(s);
+    CFRelease(s);
+    return r;
+}
+static bool sameIid(REFIID a, REFIID b) { return std::memcmp(&a, &b, sizeof(REFIID)) == 0; }
 #else
 #include <DeckLinkAPI.h>
 using DLBool = bool;
@@ -95,6 +110,9 @@ public:
         if (!ppv) return E_POINTER;
 #ifdef _WIN32
         const bool unk = sameIid(iid, IID_IUnknown);
+#elif defined(__APPLE__)
+        const REFIID iu = CFUUIDGetUUIDBytes(IUnknownUUID);
+        const bool unk = sameIid(iid, iu);
 #else
         const REFIID iu = IID_IUnknown;
         const bool unk = sameIid(iid, iu);
@@ -356,7 +374,15 @@ void DeckLinkSink::frameDone(void *frame, int result) {
 void DeckLinkSink::fill(void *frame) {
     auto *f = static_cast<IDeckLinkVideoFrame *>(frame);
     void *bytes = nullptr;
+#ifdef __APPLE__
+    IDeckLinkVideoBuffer *videoBuffer = nullptr;
+    if (f->QueryInterface(IID_IDeckLinkVideoBuffer, reinterpret_cast<void **>(&videoBuffer)) != S_OK || !videoBuffer) return;
+    const HRESULT getBytes = videoBuffer->GetBytes(&bytes);
+    videoBuffer->Release();
+    if (getBytes != S_OK || !bytes) return;
+#else
     if (f->GetBytes(&bytes) != S_OK || !bytes) return;
+#endif
     const int w = int(f->GetWidth()), h = int(f->GetHeight());
     const long rowBytes = f->GetRowBytes();
     QImage img;

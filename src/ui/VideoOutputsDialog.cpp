@@ -56,18 +56,18 @@ QPixmap previewOf(const QImage &frame, QSize box) {
 
 void ControlWindow::openVideoOutputs() {
     QDialog d(this);
-    d.setWindowTitle(t("NDI, Spout and Blackmagic outputs"));
+    d.setWindowTitle(t("NDI, Spout, Syphon and Blackmagic outputs"));
     d.resize(940, 620);
     auto *v = new QVBoxLayout(&d);
     auto *head = new QHBoxLayout;
-    auto *h2 = new QLabel(t("NDI, Spout and Blackmagic outputs"), &d);
+    auto *h2 = new QLabel(t("NDI, Spout, Syphon and Blackmagic outputs"), &d);
     h2->setStyleSheet("font-size:14pt; font-weight:700;");
     auto *done = Style::button(t("Done"), QString(), &d, true);
     head->addWidget(h2);
     head->addStretch(1);
     head->addWidget(done);
     v->addLayout(head);
-    auto *intro = new QLabel(t("Each output sends what's live on the main projector, at its own size. Use NDI for OBS and other video programs on your network, Spout for programs on this computer, or a Blackmagic DeckLink card for SDI and HDMI."), &d);
+    auto *intro = new QLabel(t("Each output sends what's live on the main projector, at its own size. Use NDI for OBS and other video programs on your network, Spout on Windows or Syphon on Mac for programs on this computer, or a Blackmagic DeckLink card for SDI and HDMI."), &d);
     intro->setProperty("hint", true);
     intro->setWordWrap(true);
     v->addWidget(intro);
@@ -79,11 +79,17 @@ void ControlWindow::openVideoOutputs() {
     auto *list = new QListWidget(&d);
     auto *addNdi = Style::button(QString::fromUtf8("＋ NDI"), t("Add an NDI output (for OBS, vMix, …)"), &d);
     auto *addSp = Style::button(QString::fromUtf8("＋ Spout"), t("Add a Spout output (shares the picture with programs on this computer)"), &d);
+#ifdef PILLAR_SYPHON
+    auto *addSyphon = Style::button(QString::fromUtf8("＋ Syphon"), t("Add a Syphon output for local Mac apps"), &d);
+#endif
     auto *addDl = Style::button(QString::fromUtf8("＋ Blackmagic"), t("Add a Blackmagic DeckLink output"), &d);
     auto *addRow = new QHBoxLayout;
     addRow->setSpacing(4);
     addRow->addWidget(addNdi);
     addRow->addWidget(addSp);
+#ifdef PILLAR_SYPHON
+    addRow->addWidget(addSyphon);
+#endif
     addRow->addWidget(addDl);
     left->addLayout(addRow);
     left->addWidget(list, 1);
@@ -94,7 +100,7 @@ void ControlWindow::openVideoOutputs() {
 
     // right: the selected output
     auto *rightStack = new QStackedWidget(&d);
-    auto *empty = new QLabel(t("Add an output with ＋ NDI, ＋ Spout or ＋ Blackmagic."), rightStack);
+    auto *empty = new QLabel(t("Add an output with ＋ NDI, ＋ Spout, ＋ Syphon or ＋ Blackmagic."), rightStack);
     empty->setAlignment(Qt::AlignCenter);
     empty->setProperty("hint", true);
     rightStack->addWidget(empty);
@@ -192,6 +198,7 @@ void ControlWindow::openVideoOutputs() {
             const QString kind = pj::str(o, "kind", "ndi");
             const QString sub = kind == "decklink" ? (pj::str(o, "device").isEmpty() ? t("Blackmagic") : pj::str(o, "device")) + QString::fromUtf8(" · ") + pj::str(o, "mode", "1080p29.97")
                               : kind == "spout"    ? QString("Spout · %1 · %2").arg(pj::str(o, "spoutName", "Pillar"), pj::str(o, "resolution", "1920x1080"))
+                              : kind == "syphon"   ? QString("Syphon · %1 · %2").arg(pj::str(o, "syphonName", "Pillar"), pj::str(o, "resolution", "1920x1080"))
                                                    : QString("NDI · %1 · %2").arg(pj::str(o, "ndiName", "Pillar"), pj::str(o, "resolution", "1920x1080"));
             auto *it = new QListWidgetItem(pj::str(o, "name") + "\n" + sub);
             it->setData(Qt::UserRole, id);
@@ -202,23 +209,35 @@ void ControlWindow::openVideoOutputs() {
         rightStack->setCurrentIndex(o ? 1 : 0);
         if (!o) { filling = false; return; }
         const QString kind = pj::str(*o, "kind", "ndi");
-        const bool dl = kind == "decklink", spout = kind == "spout";
+        const bool dl = kind == "decklink", spout = kind == "spout", syphon = kind == "syphon";
         on->setChecked(pj::boolean(*o, "enabled", true));
         name->setText(pj::str(*o, "name"));
         for (QWidget *w : {static_cast<QWidget *>(ndiName), static_cast<QWidget *>(res), static_cast<QWidget *>(fps), static_cast<QWidget *>(alpha)}) form->setRowVisible(w, !dl);
         for (QWidget *w : {static_cast<QWidget *>(device), static_cast<QWidget *>(mode), static_cast<QWidget *>(key)}) form->setRowVisible(w, dl);
-        if (auto *nl = qobject_cast<QLabel *>(form->labelForField(ndiName))) nl->setText(spout ? t("Spout name") : t("NDI name"));
-        if (spout) {
-            ndiName->setText(pj::str(*o, "spoutName"));
+        if (auto *nl = qobject_cast<QLabel *>(form->labelForField(ndiName))) nl->setText(spout ? t("Spout name") : syphon ? t("Syphon name") : t("NDI name"));
+        if (spout || syphon) {
+            ndiName->setText(pj::str(*o, spout ? "spoutName" : "syphonName"));
             res->setCurrentIndex(std::max(0, res->findData(pj::str(*o, "resolution", "1920x1080"))));
             fps->setCurrentIndex(std::max(0, fps->findData(pj::str(*o, "fps", "30"))));
             alpha->setChecked(pj::boolean(*o, "alpha"));
-            QString swhy;
-            const bool have = Spout::available(&swhy);
-            help->setText((have ? QString() : "<b>" + t(swhy).toHtmlEscaped() + "</b><br>") +
-                          t("Spout shares the picture through the graphics card with programs on this computer, with no delay and no network. In OBS: install the Spout2 plugin, then add a source ▸ Spout2 Capture and pick the name above. Resolume, TouchDesigner and MadMapper read it too, transparency included.") +
-                          QString::fromUtf8("<br><a style='color:#8fb4ff' href='https://spout.zeal.co'>spout.zeal.co</a> · "
-                                            "<a style='color:#8fb4ff' href='https://github.com/Off-World-Live/obs-spout2-plugin'>OBS Spout2 plugin</a>"));
+            if (spout) {
+                QString swhy;
+                const bool have = Spout::available(&swhy);
+                help->setText((have ? QString() : "<b>" + t(swhy).toHtmlEscaped() + "</b><br>") +
+                              t("Spout shares the picture through the graphics card with programs on this computer, with no delay and no network. In OBS: install the Spout2 plugin, then add a source ▸ Spout2 Capture and pick the name above. Resolume, TouchDesigner and MadMapper read it too, transparency included.") +
+                              QString::fromUtf8("<br><a style='color:#8fb4ff' href='https://spout.zeal.co'>spout.zeal.co</a> · "
+                                                "<a style='color:#8fb4ff' href='https://github.com/Off-World-Live/obs-spout2-plugin'>OBS Spout2 plugin</a>"));
+            } else {
+#ifdef PILLAR_SYPHON
+                QString swhy;
+                const bool have = Syphon::available(&swhy);
+                help->setText((have ? QString() : "<b>" + t(swhy).toHtmlEscaped() + "</b><br>") +
+                              t("Syphon shares the picture with apps on this Mac. In OBS, add a Syphon Client source and choose the server name above. Transparency is preserved.") +
+                              QString::fromUtf8("<br><a style='color:#8fb4ff' href='https://syphon.info/'>syphon.info</a>"));
+#else
+                help->setText(t("Syphon output is only available on macOS."));
+#endif
+            }
         } else if (!dl) {
             ndiName->setText(pj::str(*o, "ndiName"));
             res->setCurrentIndex(std::max(0, res->findData(pj::str(*o, "resolution", "1920x1080"))));
@@ -280,6 +299,7 @@ void ControlWindow::openVideoOutputs() {
         o["name"] = ss(QString("%1 %2").arg(kind == "ndi" ? "NDI" : kind == "spout" ? "Spout" : "Blackmagic").arg(n));
         if (kind == "ndi") o["ndiName"] = ss(n == 1 ? QString("Pillar") : QString("Pillar %1").arg(n));
         else if (kind == "spout") o["spoutName"] = ss(n == 1 ? QString("Pillar") : QString("Pillar %1").arg(n));
+        else if (kind == "syphon") o["syphonName"] = ss(n == 1 ? QString("Pillar") : QString("Pillar %1").arg(n));
         else if (!cards.isEmpty()) o["device"] = ss(cards[0].name);
         outputs().push_back(o);
         sel = qs(id);
@@ -288,6 +308,9 @@ void ControlWindow::openVideoOutputs() {
     connect(addNdi, &QPushButton::clicked, &d, [&] { add("ndi"); });
     connect(addDl, &QPushButton::clicked, &d, [&] { add("decklink"); });
     connect(addSp, &QPushButton::clicked, &d, [&] { add("spout"); });
+#ifdef PILLAR_SYPHON
+    connect(addSyphon, &QPushButton::clicked, &d, [&] { add("syphon"); });
+#endif
     connect(list, &QListWidget::currentItemChanged, &d, [&](QListWidgetItem *it) {
         if (filling || !it) return;
         sel = it->data(Qt::UserRole).toString();
@@ -300,7 +323,8 @@ void ControlWindow::openVideoOutputs() {
     });
     connect(ndiName, &QLineEdit::editingFinished, &d, [&] {
         Json *o = find(sel);
-        edit(o && pj::str(*o, "kind") == "spout" ? "spoutName" : "ndiName", ss(ndiName->text().trimmed()));
+        const QString kind = o ? pj::str(*o, "kind") : QString();
+        edit(kind == "spout" ? "spoutName" : kind == "syphon" ? "syphonName" : "ndiName", ss(ndiName->text().trimmed()));
     });
     connect(res, &QComboBox::activated, &d, [&] { edit("resolution", ss(res->currentData().toString())); });
     connect(fps, &QComboBox::activated, &d, [&] { edit("fps", ss(fps->currentData().toString())); });

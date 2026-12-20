@@ -86,13 +86,22 @@ NDI® is a registered trademark of Vizrt NDI AB. https://ndi.video
     SOFTWARE.
 
 
-7. Blackmagic DeckLink SDK 12.0 interface files  —  Boost Software License 1.0
+7. Blackmagic DeckLink SDK 12.0 interface files (Windows and Linux)  —  Boost Software License 1.0
 ------------------------------------------------------------------------------
 Copyright (c) 2020-2021 Blackmagic Design. Pillar's DeckLink output is built
 from the SDK's interface (IDL / header) files; the licence is in
 DeckLink-SDK-BSL-1.0.txt. No Blackmagic library is shipped with Pillar: the
 card's driver, Blackmagic Desktop Video, is installed separately.
 DeckLink and UltraStudio are trademarks of Blackmagic Design Pty. Ltd.
+
+7a. Blackmagic DeckLink SDK Mac interface files  —  Blackmagic Design licence
+------------------------------------------------------------------------------
+Copyright (c) 2026 Blackmagic Design. The macOS build includes interface
+headers and the dispatch source from the Mac/Include folder of Blackmagic's
+DeckLink SDK. The licence notice from those files is reproduced in
+DeckLink-Mac-SDK-LICENSE.txt; see the SDK EULA at
+https://www.blackmagicdesign.com/EULA/DeckLinkSDK. The separately installed
+Blackmagic Desktop Video driver is not included.
 
 
 8. Spout SDK (SpoutDX)  —  Simplified BSD licence (BSD-2-Clause)
@@ -161,3 +170,10 @@ Copyright (c) Bitfocus AS. The Pillar module for Companion
 includes it, with the libraries it uses; the LICENSE file inside the package
 lists each one with its licence text. Bitfocus Companion is made by Bitfocus
 AS; Pillar is not affiliated with Bitfocus.
+
+15. Syphon Framework  —  BSD-style licence
+------------------------------------------------------------------------------
+Copyright 2010 bangnoise (Tom Butterworth) & vade (Anton Marini).
+Pillar's macOS Syphon output uses source files from the Syphon Framework
+(https://github.com/Syphon/Syphon-Framework). The full licence text is in
+Syphon-Framework-BSD-3-Clause.txt.

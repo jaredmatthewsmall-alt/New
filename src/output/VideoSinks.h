@@ -92,6 +92,31 @@ private:
     qint64 sent_ = 0;
 };
 
+// ----- Syphon (macOS): shares frames with local applications through OpenGL/IOSurface -----
+namespace Syphon {
+bool available(QString *why = nullptr);
+}
+
+class SyphonSink : public FrameSink {
+public:
+    SyphonSink(const QString &name, QSize size, const QString &fps, bool alpha);
+    ~SyphonSink() override;
+    bool ok() const { return publisher_ != nullptr; }
+    QString error() const { return error_; }
+    QSize frameSize() const override { return size_; }
+    int rateN() const override { return n_; }
+    int rateD() const override { return d_; }
+    void push(const QImage &frame) override;
+    QString status() const override;
+
+private:
+    void *publisher_ = nullptr;
+    QString name_, error_;
+    QSize size_;
+    int n_ = 30, d_ = 1;
+    bool alpha_ = false;
+};
+
 // ----- Blackmagic DeckLink -----
 struct DeckLinkMode {
     QString name;            // "1080p29.97", "1080i59.94", …
