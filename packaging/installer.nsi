@@ -54,12 +54,12 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" ""
 !insertmacro MUI_LANGUAGE "Japanese"
 !insertmacro MUI_RESERVEFILE_LANGDLL
 
-LangString SecRvaName ${LANG_ENGLISH} "Spanish Bible: Reina-Valera Antigua (1909)"
-LangString SecRvaName ${LANG_KOREAN} "스페인어 성경: Reina-Valera Antigua (1909)"
-LangString SecRvaName ${LANG_JAPANESE} "スペイン語聖書: Reina-Valera Antigua (1909)"
-LangString SecRvaDesc ${LANG_ENGLISH} "Adds the Reina-Valera Antigua (1909, public domain) to Pillar's Bible translations. Run Setup again to add or remove it later."
-LangString SecRvaDesc ${LANG_KOREAN} "Pillar 성경 번역본에 Reina-Valera Antigua(1909, 퍼블릭 도메인)를 추가합니다. 나중에 Setup을 다시 실행해 추가하거나 뺄 수 있습니다."
-LangString SecRvaDesc ${LANG_JAPANESE} "Pillar の聖書翻訳に Reina-Valera Antigua(1909 年、パブリックドメイン)を追加します。あとで Setup を再実行して追加・削除できます。"
+LangString SecMoreBibles ${LANG_ENGLISH} "More Bibles"
+LangString SecMoreBibles ${LANG_KOREAN} "추가 성경"
+LangString SecMoreBibles ${LANG_JAPANESE} "その他の聖書"
+LangString SecMoreBiblesDesc ${LANG_ENGLISH} "Public-domain and openly licensed translations in English, Spanish, Portuguese, Latin and other languages. Tick the ones you want; you can also add them later in Pillar (Bible panel ▸ translation list ▸ Get more Bibles…)."
+LangString SecMoreBiblesDesc ${LANG_KOREAN} "영어, 스페인어, 포르투갈어, 라틴어 등의 퍼블릭 도메인 및 공개 라이선스 번역본입니다. 원하는 것을 선택하세요. 나중에 Pillar에서도 추가할 수 있습니다 (성경 패널 ▸ 번역본 목록 ▸ 성경 더 받기…)."
+LangString SecMoreBiblesDesc ${LANG_JAPANESE} "英語、スペイン語、ポルトガル語、ラテン語などのパブリックドメインおよびオープンライセンスの翻訳です。必要なものを選んでください。あとで Pillar からも追加できます(聖書パネル ▸ 翻訳の一覧 ▸ ほかの聖書を入手…)。"
 LangString SecMainDesc ${LANG_ENGLISH} "Pillar with the KJV, Korean (개역한글) and Japanese (口語訳) Bibles."
 LangString SecMainDesc ${LANG_KOREAN} "Pillar와 KJV, 개역한글, 口語訳 성경."
 LangString SecMainDesc ${LANG_JAPANESE} "Pillar と KJV、개역한글、口語訳の聖書。"
@@ -74,7 +74,7 @@ Section "Pillar" SecMain
   nsExec::Exec 'taskkill /F /IM "${EXE}" /T'
   Sleep 500
   SetOutPath "$INSTDIR"
-  File /r /x RVA.json "${SRC}\*.*"
+  File /r /x optional "${SRC}\*.*"
   File "/oname=Pillar.ico" "..\resources\icon.ico"
 
   ; Shortcuts with the Pillar icon
@@ -109,30 +109,23 @@ Section "Pillar" SecMain
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
-; Optional: the Spanish Bible (unticked removes it from an existing copy)
-Section /o "$(SecRvaName)" SecRVA
-  SetOutPath "$INSTDIR\bibles"
-  File "${SRC}\bibles\RVA.json"
-SectionEnd
+; Optional Bibles, each a tick box under "More Bibles" (unticked removes it from an existing copy)
+!include "optional-bibles.nsh"
 
 ; (after the sections, so it knows their names)
 Function .onInit
   !insertmacro MUI_LANGDLL_DISPLAY
-  ; Updating a copy that has the Spanish Bible keeps it ticked
-  IfFileExists "$INSTDIR\bibles\RVA.json" 0 +2
-    SectionSetFlags ${SecRVA} ${SF_SELECTED}
+  ; Updating a copy keeps the Bibles it has ticked
+  !insertmacro OptionalBiblesInit
 FunctionEnd
 
 Function .onInstSuccess
-  SectionGetFlags ${SecRVA} $0
-  IntOp $0 $0 & ${SF_SELECTED}
-  StrCmp $0 ${SF_SELECTED} +2 0
-    Delete "$INSTDIR\bibles\RVA.json"
+  !insertmacro OptionalBiblesDone
 FunctionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} $(SecMainDesc)
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecRVA} $(SecRvaDesc)
+  !insertmacro OptionalBiblesDescriptions
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"

@@ -1,4 +1,6 @@
 // Port of the original test/reference.test.js: the Bible reference parser against the KJV.
+#include <QCryptographicHash>
+#include <QFile>
 #include "core/Bible.h"
 #include "core/BibleRef.h"
 
@@ -63,7 +65,7 @@ int main(int argc, char **argv) {
         std::printf("%s %s -> %s %d:%d\n", ok ? "ok  " : "FAIL", c.q, r.book >= 0 ? qPrintable(BibleRef::books()[r.book]) : "null", r.chapter, r.start);
     }
     // The Spanish Bible, when it's there: its own book names, and accent-free word search
-    if (auto rva = lib.load("RVA")) {
+    if (auto rva = BibleLibrary::loadFile(BibleLibrary::optionalDir() + "/RVA.json")) {
         bool ok = rva->books.size() == 66 && rva->books[42].name == "Juan" && rva->verse(42, 3, 16) && rva->verse(42, 3, 16)->startsWith("Porque de tal manera");
         SearchResult sr = searchBible(*rva, "jehova pastor", 20);
         bool found = false;
@@ -73,6 +75,41 @@ int main(int argc, char **argv) {
         std::printf("%s Reina-Valera Antigua: Juan 3:16, and \"jehova pastor\" finds Salmos 23:1\n", ok ? "ok  " : "FAIL");
     } else {
         std::printf("skip Reina-Valera Antigua is not installed\n");
+    }
+    // The optional Bibles (Get more Bibles…, and the installer's More Bibles): each one whole and readable,
+    // as the catalogue says, and its own book names can be typed
+    {
+        QFile cf(BibleLibrary::optionalDir() + "/catalog.json");
+        Json cat = cf.open(QIODevice::ReadOnly) ? Json::parse(cf.readAll().toStdString(), nullptr, false) : Json();
+        int n = 0;
+        for (const auto &c : pj::at(cat, "bibles")) {
+            const QString file = BibleLibrary::optionalDir() + "/" + pj::str(c, "file");
+            BibleInfo head;
+            auto b = BibleLibrary::loadFile(file);
+            QFile f(file);
+            const QByteArray raw = f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+            const bool ok = b && b->books.size() == 66 && b->verse(42, 3, 16) && !b->verse(42, 3, 16)->isEmpty() &&
+                            BibleLibrary::readHeader(file, head) && head.id == pj::str(c, "id") && head.name == pj::str(c, "name") &&
+                            QCryptographicHash::hash(raw, QCryptographicHash::Sha256).toHex() == pj::str(c, "sha256").toLatin1();
+            if (!ok) {
+                ++fail;
+                std::printf("FAIL optional Bible %s\n", qPrintable(pj::str(c, "id")));
+            }
+            ++n;
+        }
+        std::printf("%s %d optional Bibles read, with the catalogue's id, name and checksum\n", n >= 20 ? "ok  " : "FAIL", n);
+        if (n < 20) ++fail;
+        if (auto bkr = BibleLibrary::loadFile(BibleLibrary::optionalDir() + "/BKR.json")) {
+            QStringList names;
+            for (const auto &bk : bkr->books) names << bk.name;
+            BibleRef::setLocalBookNames(names);
+            BibleRef::Ref r1, r2;
+            const bool ok = BibleRef::parse("Jan 3:16", r1) && r1.book == 42 && BibleRef::parse(QString::fromUtf8("Žalmy 23"), r2) && r2.book == 18 &&
+                            BibleRef::parse("John 3:16", r1) && r1.book == 42;
+            if (!ok) ++fail;
+            std::printf("%s the open Bible's own book names can be typed (Czech: Jan 3:16, Žalmy 23)\n", ok ? "ok  " : "FAIL");
+            BibleRef::setLocalBookNames({});
+        }
     }
     std::printf("%s\n", fail ? "FAILED" : "all passed");
     return fail ? 1 : 0;

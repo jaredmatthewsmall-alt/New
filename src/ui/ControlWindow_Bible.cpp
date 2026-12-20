@@ -244,12 +244,13 @@ QWidget *ControlWindow::buildBiblePanel() {
     });
     connect(bibleSelect_, &QComboBox::activated, this, [this] {
         const QString id = bibleSelect_->currentData().toString();
-        if (id == "__online__") {
+        if (id == "__online__" || id == "__more__") {
             {
                 QSignalBlocker b(bibleSelect_);
                 bibleSelect_->setCurrentIndex(bibleSelectPrev_);
             }
-            openOnlineBibles();
+            if (id == "__more__") openMoreBibles();
+            else openOnlineBibles();
             return;
         }
         if (id == "__import__") {
@@ -376,6 +377,7 @@ void ControlWindow::fillBibleSelect() {
     for (const BibleInfo &bi : bibleLib_.list())
         bibleSelect_->addItem((bi.name.isEmpty() ? bi.id : bi.name + " (" + bi.id + ")") + (bi.online ? QString::fromUtf8(" · ") + t("online") : QString()), bi.id);
     bibleSelect_->insertSeparator(bibleSelect_->count());
+    bibleSelect_->addItem(t(QString::fromUtf8("Get more Bibles…")), QString("__more__"));
     bibleSelect_->addItem(t(QString::fromUtf8("Online Bibles (ESV, NLT …)…")), QString("__online__"));
     bibleSelect_->addItem(t(QString::fromUtf8("Import another translation…")), QString("__import__"));
     if (bible_) bibleSelect_->setCurrentIndex(std::max(0, bibleSelect_->findData(bible_->id)));
@@ -390,6 +392,11 @@ void ControlWindow::loadBible(const QString &id) {
         if (!b) { Style::toast(this, t("Could not load the Bible") + ": " + err); return; }
     }
     bible_ = b;
+    {   // its book names can be typed (Czech "Jan 3:16", Finnish "Johannes 3:16", …)
+        QStringList names;
+        for (const auto &bk : bible_->books) names << bk.name;
+        BibleRef::setLocalBookNames(names);
+    }
     if (bibleSelect_) {
         QSignalBlocker bl(bibleSelect_);
         bibleSelect_->setCurrentIndex(std::max(0, bibleSelect_->findData(bible_->id)));

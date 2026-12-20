@@ -15,6 +15,7 @@ struct BibleBook {
 
 struct Bible {
     QString id, name, lang;
+    QString copyright;   // the credit its licence asks for (shown under the verses), or "Public domain."
     std::vector<BibleBook> books;
 
     // Word-search index, built the first time it's needed: one row per verse.
@@ -31,6 +32,7 @@ private:
 
 struct BibleInfo {
     QString id, name, lang;
+    QString file;          // where it is (empty for online ones)
     bool builtin = false;
     bool online = false;   // read from the publisher's service a chapter at a time (OnlineBible)
 };
@@ -49,7 +51,10 @@ public:
     // Built-in translations shipped in the "bibles" folder next to the program
     static const std::vector<BibleInfo> &builtins();
     static QString builtinDir();
-    static QString importDir();   // <data>/bibles
+    static QString importDir();   // <data>/bibles (imported files, and optional Bibles added from Pillar)
+    static QString optionalDir();   // the optional Bibles in the source tree (bibles/optional), while developing
+    // A Bible file's id, name and language, from its first few kilobytes when they come first
+    static bool readHeader(const QString &file, BibleInfo &out);
 
     std::vector<BibleInfo> list() const;
     // Loads (and caches) a translation; nullptr if it can't be found or read.
@@ -65,8 +70,12 @@ public:
     std::function<std::vector<BibleInfo>()> onlineList;
     std::function<std::shared_ptr<Bible>(const QString &)> onlineLoad;
 
+    void forget(const QString &id);
+    static std::shared_ptr<Bible> loadFile(const QString &file, QString *error = nullptr);   // one Bible file, not kept   // drop a cached copy (after its file is replaced or removed)
+
 private:
     std::vector<std::pair<QString, std::shared_ptr<Bible>>> cache_;
+    std::vector<BibleInfo> files() const;   // every Bible file in the program's and the data folder
 };
 
 // Lower-case, NFKC (full-width -> ASCII), keep letters/digits of every script

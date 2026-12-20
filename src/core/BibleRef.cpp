@@ -169,6 +169,22 @@ const QStringList &koreanBooks() { return kKo; }
 const QStringList &japaneseBooks() { return kJa; }
 const QStringList &spanishBooks() { return kEs; }
 
+namespace {
+std::vector<std::pair<QString, int>> &localNames() {
+    static std::vector<std::pair<QString, int>> v;
+    return v;
+}
+}  // namespace
+
+void setLocalBookNames(const QStringList &names) {
+    auto &v = localNames();
+    v.clear();
+    for (int i = 0; i < names.size() && i < 66; ++i) {
+        const QString n = norm(names[i]);
+        if (!n.isEmpty()) v.push_back({n, i});
+    }
+}
+
 int findBook(const QString &text) {
     const Tables &T = tables();
     QString n = norm(text);
@@ -177,9 +193,13 @@ int findBook(const QString &text) {
     if (it != T.alias.end()) return *it;
     int i = T.full.indexOf(n);
     if (i >= 0) return i;
+    for (auto &[f, k] : localNames())   // the open Bible's own names, whole
+        if (f == n) return k;
     for (int k = 0; k < T.full.size(); ++k)   // first prefix match on full names
         if (T.full[k].startsWith(n)) return k;
     for (auto &[f, k] : T.intl)
+        if (f.startsWith(n)) return k;
+    for (auto &[f, k] : localNames())
         if (f.startsWith(n)) return k;
     return -1;
 }

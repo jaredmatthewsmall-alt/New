@@ -1,13 +1,14 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
 ## Coming in the next version
+- **19 more free Bibles:** the ASV, Berean Standard Bible, Bible in Basic English, Darby, Douay-Rheims, Geneva Bible, Revised Version, Young's Literal, Literal Standard Version and Free Bible Version in English, and the Portuguese Tradução Brasileira, Latin Vulgate, Czech Kralická, Hungarian Károli, Finnish 1933/38, Serbian Daničić-Karadžić, Esperanto, Tagalog and Vietnamese Bibles. Tick them in the installer (*More Bibles*), or add or remove them at any time from Pillar: Bible panel ▸ translation list ▸ **Get more Bibles…**. A Bible's own book names can be typed (`Jan 3:16`).
 - **Audience and Stage on/off buttons** under the live preview. Pillar also remembers which screens were on and turns them back on when it starts, and choosing a display in Screen Configuration turns that screen on.
 - Fixed: switching to another program could show the desktop on the projector until something new was sent to it. The projector and stage screens now stay on top and put themselves back.
 - Fixed: the projector screen could fail to appear on a second display that uses different Windows scaling (for example a 4K TV at 150% next to a monitor at 100%).
 - **Text boxes over a slide**, like ProPresenter's objects: for a prayer list, type names into a box on top of the slide (Advanced Edit ▸ **＋ T Text box**, or right-click a slide ▸ **Add text box…**). Click a box to select it, drag to move it, drag a corner to resize it; set its font, size, colour and position, or put it on every slide.
 - **Shape, box & objects…** in Advanced Edit now changes only the slide you're on, not the whole presentation (the wider choices are still in its list).
 - **A default theme for each kind of item:** Settings ▸ **Default themes** picks one for songs, one for presentations & sermons and one for Bible verses, with a picture of each. The Bible panel has its own **Theme** button for verses.
-- **Spanish Bible: Reina-Valera Antigua (1909)**, public domain, as an option in the installer (Components page). References can be typed in Spanish (`Juan 3:16`, `Sal 23`), with or without accents, and word search ignores accents.
+- **Spanish Bible: Reina-Valera Antigua (1909)**, public domain, as an option in the installer (Components page) or from Get more Bibles…; references can be typed in Spanish (`Juan 3:16`, `Sal 23`), with or without accents, and word search ignores accents.
 - **Online Bibles: ESV, NLT, Amplified and more**, with your church's own free key (Bible panel ▸ translation list ▸ Online Bibles). The ESV comes from Crossway; the NLT, Amplified, NASB, The Message, CEV, GNT and others from API.Bible, whose free plan includes up to 3 of them. Pillar fetches a chapter at a time and keeps no Bible text on the computer.
 - Fixed: Advanced Edit was cut off and its slide picture too big on laptops with display scaling (150%).
 

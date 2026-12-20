@@ -1,0 +1,205 @@
+{
+ "version": 1,
+ "bibles": [
+  {
+   "id": "ASV",
+   "name": "American Standard Version (1901)",
+   "lang": "en",
+   "language": "English",
+   "copyright": "Public domain.",
+   "file": "ASV.json",
+   "size": 4213026,
+   "sha256": "ef6bc15e0acbbc44b7c1090e15d5666315722e57d20b3e94bfc3ade67bea4b17"
+  },
+  {
+   "id": "BSB",
+   "name": "Berean Standard Bible",
+   "lang": "en",
+   "language": "English",
+   "copyright": "Public domain (dedicated to the public domain by the Berean Bible translators, 2023).",
+   "file": "BSB.json",
+   "size": 3940139,
+   "sha256": "b0f4ed8f801d701d9b6bc4c59bca2bf3d4c0aedbd377b258de58090b5bcc84dd"
+  },
+  {
+   "id": "BBE",
+   "name": "Bible in Basic English (1965)",
+   "lang": "en",
+   "language": "English",
+   "copyright": "Public domain.",
+   "file": "BBE.json",
+   "size": 4243741,
+   "sha256": "32ddd525d12c3daae64372d808d65bcf2e5568e0686f1f8827154538e09f2271"
+  },
+  {
+   "id": "DARBY",
+   "name": "Darby Translation (1890)",
+   "lang": "en",
+   "language": "English",
+   "copyright": "Public domain.",
+   "file": "DARBY.json",
+   "size": 4158223,
+   "sha256": "485130021eaba939a20d2ac451c3d50c17415808ca3259b1bd27f90d5a107b8b"
+  },
+  {
+   "id": "DRA",
+   "name": "Douay-Rheims American (1899)",
+   "lang": "en",
+   "language": "English",
+   "copyright": "Public domain.",
+   "file": "DRA.json",
+   "size": 4142573,
+   "sha256": "df4ff41681d685b15347db54663398c3ab5a44fd16b6db9e48f6f63fb0cd4b4b"
+  },
+  {
+   "id": "FBV",
+   "name": "Free Bible Version",
+   "lang": "en",
+   "language": "English",
+   "copyright": "Free Bible Version, © Dr. Jonathan Gallagher. Licensed under CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0).",
+   "file": "FBV.json",
+   "size": 4071871,
+   "sha256": "c0206364575ff629d850b208f7a626496f5738295918bce504ba371e7a02824d"
+  },
+  {
+   "id": "GNV",
+   "name": "Geneva Bible (1599)",
+   "lang": "en",
+   "language": "English",
+   "copyright": "Public domain.",
+   "file": "GNV.json",
+   "size": 4252337,
+   "sha256": "83643ae1efdb820cc11f2eb2a3e56534e4f88ee4e898f7c1b812110272c4e830"
+  },
+  {
+   "id": "LSV",
+   "name": "Literal Standard Version",
+   "lang": "en",
+   "language": "English",
+   "copyright": "Literal Standard Version, © Covenant Press. Licensed under CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0).",
+   "file": "LSV.json",
+   "size": 4214692,
+   "sha256": "37865c64a45f4baeeadf772088e2ad334632e5388d4b82bec2c28941bd018dfd"
+  },
+  {
+   "id": "RV1885",
+   "name": "Revised Version (1885)",
+   "lang": "en",
+   "language": "English",
+   "copyright": "Public domain.",
+   "file": "RV1885.json",
+   "size": 4216612,
+   "sha256": "b25279c0b0fef53189c9256eafcec7c1c8b4ed26864a26ac36f8992a163f2cf0"
+  },
+  {
+   "id": "YLT",
+   "name": "Young's Literal Translation (1898)",
+   "lang": "en",
+   "language": "English",
+   "copyright": "Public domain.",
+   "file": "YLT.json",
+   "size": 4260138,
+   "sha256": "d0aed8cfb40dfcd95aaf36cde55d8925ec70dd09380a39a5da8b05faa835f7b5"
+  },
+  {
+   "id": "BKR",
+   "name": "Bible kralická (1613)",
+   "lang": "cs",
+   "language": "Czech",
+   "copyright": "Public domain.",
+   "file": "BKR.json",
+   "size": 3957686,
+   "sha256": "b24d50df176022550b742a36ff1189ea8c127b6c853accbeaccee3d7ece41898"
+  },
+  {
+   "id": "ESP1926",
+   "name": "La Sankta Biblio (1926)",
+   "lang": "eo",
+   "language": "Esperanto",
+   "copyright": "Public domain.",
+   "file": "ESP1926.json",
+   "size": 3916088,
+   "sha256": "267359286616d1390d57c8e3698a2f5dc379d4da62f48a93cf6aa702e4aa508f"
+  },
+  {
+   "id": "FI1938",
+   "name": "Pyhä Raamattu (1933/1938)",
+   "lang": "fi",
+   "language": "Finnish",
+   "copyright": "Public domain.",
+   "file": "FI1938.json",
+   "size": 4301230,
+   "sha256": "1509588c856b12c016836a56be55be6914ab6746ccb045cdc76d93c79cdcd7d7"
+  },
+  {
+   "id": "KAROLI",
+   "name": "Károli Biblia (1908)",
+   "lang": "hu",
+   "language": "Hungarian",
+   "copyright": "Public domain.",
+   "file": "KAROLI.json",
+   "size": 4250261,
+   "sha256": "218d9c27b9486ade396366a0a3775db323699166a1c62f09a665f18aacd4873b"
+  },
+  {
+   "id": "VULG",
+   "name": "Biblia Sacra Vulgata (Clementina)",
+   "lang": "la",
+   "language": "Latin",
+   "copyright": "Public domain.",
+   "file": "VULG.json",
+   "size": 3611715,
+   "sha256": "37555c29771cd06b4cde51c4962cacecfeb38f0cf3043ef1d879664f54673d95"
+  },
+  {
+   "id": "TB1917",
+   "name": "Tradução Brasileira (1917)",
+   "lang": "pt",
+   "language": "Portuguese",
+   "copyright": "Public domain.",
+   "file": "TB1917.json",
+   "size": 3951565,
+   "sha256": "17ff24ef07d4b41b7c2a32579bd5efdcb0197f6a1c2d2b5f3f110d5deb41569d"
+  },
+  {
+   "id": "SRDK",
+   "name": "Даничић-Караџић (Serbian, 1865)",
+   "lang": "sr",
+   "language": "Serbian",
+   "copyright": "Public domain.",
+   "file": "SRDK.json",
+   "size": 5691293,
+   "sha256": "cdf9e8d414a7be84738d005a0108357d4db55c8ea18cbd055f23dec5d938584e"
+  },
+  {
+   "id": "RVA",
+   "name": "Reina-Valera Antigua (1909)",
+   "lang": "es",
+   "language": "Spanish",
+   "copyright": "Public domain.",
+   "file": "RVA.json",
+   "size": 4005923,
+   "sha256": "79252577c7a53b9059e96f59f04367c2eeba863a14941e0c7d6bf12d63375c72"
+  },
+  {
+   "id": "ABTAG",
+   "name": "Ang Biblia (1905)",
+   "lang": "tl",
+   "language": "Tagalog",
+   "copyright": "Public domain.",
+   "file": "ABTAG.json",
+   "size": 4981785,
+   "sha256": "69a7efd62ee8188b349b8348b2cf6e18709f35c96e76d73b3287b81ba9ec3327"
+  },
+  {
+   "id": "VIE1925",
+   "name": "Kinh Thánh Tiếng Việt (1925)",
+   "lang": "vi",
+   "language": "Vietnamese",
+   "copyright": "Public domain.",
+   "file": "VIE1925.json",
+   "size": 5184198,
+   "sha256": "7ae82224ef9788362b7a8c4d0e8e7f1cb2c14cba6c8c7a18ae3baf23249b7358"
+  }
+ ]
+}

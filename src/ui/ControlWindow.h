@@ -223,6 +223,7 @@ public:
     void fillBibleSelect();
     // Online Bibles (the ESV, the NLT ...): the church's own keys and which translations to show
     void openOnlineBibles();
+    void openMoreBibles();   // Get more Bibles…: optional translations, added or removed at any time
     OnlineBibleClient *onlineBibles() const { return online_; }
 
     // ----- remote -----
@@ -344,6 +345,8 @@ private:
     void onlineLoaded(const QString &id, int book, int chapter);
     void paintBibleCredit();
     QDialog *onlineDlg_ = nullptr;
+    QPointer<QDialog> moreBiblesDlg_;
+    Json moreBiblesCatalog_;
     qint64 companionToastAt_ = 0, onlineToastAt_ = 0;
     bool bibleLoading_ = false;
     bool noSlideMacro_ = false;   // going live again only to redraw (theme change): don't run its macro again

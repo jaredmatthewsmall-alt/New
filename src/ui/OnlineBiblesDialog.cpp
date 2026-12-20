@@ -267,7 +267,15 @@ void ControlWindow::paintBibleCredit() {
     if (!bibleCredit_) return;
     const Source *s = bible_ ? online_->source(bible_->id) : nullptr;
     if (!s) {
-        bibleCredit_->hide();
+        // a Bible on this computer whose licence asks for a credit (CC BY-SA: the LSV, the FBV)
+        const QString c = bible_ ? bible_->copyright.trimmed() : QString();
+        if (c.isEmpty() || c.startsWith("Public domain")) {
+            bibleCredit_->hide();
+            return;
+        }
+        bibleCredit_->setText(c.section(". ", 0, 0).toHtmlEscaped());
+        bibleCredit_->setToolTip(c);
+        bibleCredit_->show();
         return;
     }
     const QString a = "<a style='color:#8fb4ff' href='%1'>%2</a>";

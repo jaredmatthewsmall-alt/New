@@ -176,7 +176,18 @@ Write-Host "FFmpeg: $($ff.Count) libraries, $($m.Value)"
 # Portable copy: the same folder as a zip (unzip anywhere and run Pillar.exe)
 $zip = Join-Path $root "dist\Pillar-Portable-$Version.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
-Compress-Archive -Path $dist -DestinationPath $zip
+# it has every optional Bible ready to use (the installer offers them as tick boxes instead)
+$stage = Join-Path $env:TEMP "pillar-portable-$Version"
+if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+New-Item -ItemType Directory -Force $stage | Out-Null
+Copy-Item -Recurse $dist (Join-Path $stage "Pillar")
+$opt = Join-Path $stage "Pillar\bibles\optional"
+if (Test-Path $opt) {
+    Get-ChildItem $opt -Filter *.json | Where-Object { $_.Name -ne "catalog.json" } | Move-Item -Destination (Join-Path $stage "Pillar\bibles")
+    Remove-Item -Recurse -Force $opt
+}
+Compress-Archive -Path (Join-Path $stage "Pillar") -DestinationPath $zip
+Remove-Item -Recurse -Force $stage
 Write-Host "Portable: dist\Pillar-Portable-$Version.zip"
 
 $nsis = Get-Command makensis -ErrorAction SilentlyContinue

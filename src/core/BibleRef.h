@@ -35,6 +35,10 @@ const QStringList &spanishBooks();
 // Book index for a name or abbreviation in English, Korean or Japanese; -1 if unknown.
 int findBook(const QString &text);
 
+// The book names of the Bible in use (in its own language, e.g. Romanian or Finnish), so they can be
+// typed too. Names other languages already use keep their meaning. Replaces the last call's names.
+void setLocalBookNames(const QStringList &names);
+
 // Parse a typed reference. Returns false if it isn't one.
 bool parse(const QString &input, Ref &out);
 

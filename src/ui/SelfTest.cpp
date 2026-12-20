@@ -52,6 +52,7 @@
 #include <QTextStream>
 #include <QTimer>
 #include "core/Slides.h"
+#include "core/BibleRef.h"
 #include "core/I18n.h"
 #include "core/ProPresenter.h"
 #include <QLabel>
@@ -1321,6 +1322,60 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
                 QString("%1 %2 %3 %4").arg(aud != nullptr).arg(stg != nullptr).arg(labels).arg(flips));
             chk(pj::boolean(w->S(), "audienceOn") == w->outputOpen_ && pj::boolean(w->S(), "stageOn") == w->stageOpen_,
                 "whether the screens are on is remembered for next time", QString());
+        }
+
+        // ---- Get more Bibles…: the optional translations, added and removed from inside Pillar ----
+        {
+            const QString base = QUrl::fromLocalFile(BibleLibrary::optionalDir() + "/").toString();
+            qputenv("PILLAR_BIBLES_URL", base.toUtf8());   // the files in the source tree, in place of GitHub
+            const QString keep = w->bible_ ? w->bible_->id : QString("KJV");
+            chk(w->bibleSelect_->findData("__more__") >= 0, "the translation list has Get more Bibles…", QString());
+            w->openMoreBibles();
+            QWidget *d = w->moreBiblesDlg_;
+            QListWidget *list = d ? d->findChild<QListWidget *>("moreBiblesList") : nullptr;
+            for (int i = 0; i < 50 && list && list->count() == 0; ++i) wait(100);
+            chk(list && list->count() >= 20, "it lists the optional Bibles", QString::number(list ? list->count() : -1));
+            auto item = [&](const QString &id) -> QListWidgetItem * {
+                for (int i = 0; list && i < list->count(); ++i)
+                    if (list->item(i)->data(Qt::UserRole).toString() == id) return list->item(i);
+                return nullptr;
+            };
+            QPushButton *inst = d ? d->findChild<QPushButton *>("moreBiblesInstall") : nullptr;
+            QLabel *status = d ? d->findChild<QLabel *>("moreBiblesStatus") : nullptr;
+            bool installed = false;
+            if (inst && item("ASV") && item("BKR") && item("LSV")) {
+                for (const char *id : {"ASV", "BKR", "LSV"}) item(id)->setCheckState(Qt::Checked);
+                inst->click();
+                for (int i = 0; i < 100 && !QFileInfo::exists(BibleLibrary::importDir() + "/LSV.json"); ++i) wait(100);
+                wait(300);
+                installed = QFileInfo::exists(BibleLibrary::importDir() + "/ASV.json") && QFileInfo::exists(BibleLibrary::importDir() + "/BKR.json") &&
+                            w->bibleSelect_->findData("ASV") >= 0 && w->bibleSelect_->findData("BKR") >= 0;
+                if (d) d->grab().save(QDir(dir).filePath("50-more-bibles.png"));
+            }
+            chk(installed, "ticked Bibles are downloaded and join the translation list", status ? status->text() : QString());
+            w->loadBible("BKR");
+            BibleRef::Ref ref;
+            chk(w->bible_ && w->bible_->id == "BKR" && BibleRef::parse("Jan 3:16", ref) && ref.book == 42,
+                "a Czech Bible's own book names can be typed (Jan 3:16)", w->bible_ ? w->bible_->id : QString());
+            w->loadBible("LSV");
+            chk(w->bibleCredit_ && !w->bibleCredit_->isHidden() && w->bibleCredit_->text().contains("Literal Standard Version"),
+                "an openly licensed Bible shows its credit", w->bibleCredit_ ? w->bibleCredit_->text() : QString());
+            w->loadBible("ASV");
+            chk(w->bible_ && w->bible_->id == "ASV" && w->bibleCredit_->isHidden(), "a public-domain Bible needs no credit", QString());
+            // untick to remove
+            bool removed = false;
+            if (inst && item("ASV")) {
+                for (const char *id : {"ASV", "BKR", "LSV"}) if (item(id)) item(id)->setCheckState(Qt::Unchecked);
+                inst->click();
+                wait(400);
+                removed = !QFileInfo::exists(BibleLibrary::importDir() + "/ASV.json") && w->bibleSelect_->findData("ASV") < 0 && w->bible_ && w->bible_->id == "KJV";
+            }
+            chk(removed, "unticking one removes it (and the panel goes back to the KJV)", w->bible_ ? w->bible_->id : QString());
+            if (d) d->close();
+            for (const char *id : {"ASV", "BKR", "LSV"}) QFile::remove(BibleLibrary::importDir() + "/" + id + ".json");
+            qunsetenv("PILLAR_BIBLES_URL");
+            w->fillBibleSelect();
+            w->loadBible(keep);
         }
 
         // ---- sharing ----

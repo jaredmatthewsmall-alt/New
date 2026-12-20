@@ -116,6 +116,7 @@ set(PILLAR_SOURCES
     src/ui/AdvancedEdit.cpp
     src/ui/ShareDialog.cpp
     src/ui/OnlineBiblesDialog.cpp
+    src/ui/MoreBiblesDialog.cpp
     src/ui/ScreensDialog.cpp
     src/ui/VideoOutputsDialog.cpp
     src/ui/AudioDialog.cpp

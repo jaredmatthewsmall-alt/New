@@ -4,6 +4,8 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDateTime>
+#include <QHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -15,6 +17,7 @@ std::shared_ptr<Bible> fromJson(const Json &j, const QString &fallbackId) {
     b->id = pj::str(j, "id", fallbackId);
     b->name = pj::str(j, "name", b->id);
     b->lang = pj::str(j, "lang");
+    b->copyright = pj::str(j, "copyright");
     const Json &books = pj::at(j, "books");
     if (!books.is_array()) return nullptr;
     b->books.reserve(books.size());
@@ -80,11 +83,9 @@ int Bible::verseCount(int book, int chapter) const {
 
 const std::vector<BibleInfo> &BibleLibrary::builtins() {
     static const std::vector<BibleInfo> list = {
-        {"KJV", "King James Version", "en", true},
-        {"KRV", QString::fromUtf8("개역한글 (Korean Revised, 1961)"), "ko", true},
-        {"JA1955", QString::fromUtf8("口語訳 (Japanese Colloquial, 1955)"), "ja", true},
-        // Spanish, public domain; an option in the installer, so it may not be there
-        {"RVA", "Reina-Valera Antigua (1909)", "es", true}};
+        {"KJV", "King James Version", "en", "", true},
+        {"KRV", QString::fromUtf8("개역한글 (Korean Revised, 1961)"), "ko", "", true},
+        {"JA1955", QString::fromUtf8("口語訳 (Japanese Colloquial, 1955)"), "ja", "", true}};
     return list;
 }
 
@@ -102,21 +103,72 @@ QString BibleLibrary::builtinDir() {
 
 QString BibleLibrary::importDir() { return Store::dataDir() + "/bibles"; }
 
-std::vector<BibleInfo> BibleLibrary::list() const {
-    std::vector<BibleInfo> out;
-    for (const BibleInfo &bi : builtins())
-        if (QFileInfo::exists(builtinDir() + "/" + bi.id + ".json")) out.push_back(bi);
-    QDir dir(importDir());
-    for (const QFileInfo &fi : dir.entryInfoList({"*.json"}, QDir::Files, QDir::Name)) {
-        // Only the header is needed; imported Bibles are small enough to parse whole
-        Json j;
-        if (!readJsonFile(fi.absoluteFilePath(), j, nullptr)) continue;
-        BibleInfo info;
-        info.id = pj::str(j, "id", fi.completeBaseName());
-        info.name = pj::str(j, "name", fi.fileName());
-        info.lang = pj::str(j, "lang");
-        out.push_back(info);
+QString BibleLibrary::optionalDir() { return builtinDir() + "/optional"; }
+
+bool BibleLibrary::readHeader(const QString &file, BibleInfo &out) {
+    QFile f(file);
+    if (!f.open(QIODevice::ReadOnly)) return false;
+    // Pillar's own Bible files start {"id":…,"name":…,"lang":…; other files are read whole
+    const QString head = QString::fromUtf8(f.read(4096));
+    static const QRegularExpression key(R"re("(id|name|lang)"\s*:\s*"((?:[^"\\]|\\.)*)")re");
+    const int books = head.indexOf("\"books\"");
+    QString id, name, lang;
+    for (auto it = key.globalMatch(books >= 0 ? head.left(books) : head); it.hasNext();) {
+        const auto m = it.next();
+        const QString v = m.captured(2).replace("\\\"", "\"").replace("\\\\", "\\");
+        if (m.captured(1) == "id" && id.isEmpty()) id = v;
+        else if (m.captured(1) == "name" && name.isEmpty()) name = v;
+        else if (m.captured(1) == "lang" && lang.isEmpty()) lang = v;
     }
+    if (id.isEmpty() || name.isEmpty()) {
+        f.close();
+        Json j;
+        if (!readJsonFile(file, j, nullptr) || !j.is_object()) return false;
+        id = pj::str(j, "id", QFileInfo(file).completeBaseName());
+        name = pj::str(j, "name", QFileInfo(file).fileName());
+        lang = pj::str(j, "lang");
+    }
+    out.id = id;
+    out.name = name;
+    out.lang = lang;
+    out.file = file;
+    return true;
+}
+
+std::vector<BibleInfo> BibleLibrary::files() const {
+    // the three that come with Pillar, then the others in the program's folder (optional Bibles the
+    // installer added), then the data folder (imported, or added from Pillar), each id once
+    std::vector<BibleInfo> out;
+    auto have = [&](const QString &id) {
+        for (const BibleInfo &o : out) if (o.id == id) return true;
+        return false;
+    };
+    for (BibleInfo bi : builtins()) {
+        bi.file = builtinDir() + "/" + bi.id + ".json";
+        if (QFileInfo::exists(bi.file)) out.push_back(bi);
+    }
+    // headers are cached by file, size and time, so listing stays quick with many Bibles
+    static QHash<QString, std::pair<QString, BibleInfo>> seen;
+    for (const QString &dirPath : {builtinDir(), importDir()}) {
+        QDir dir(dirPath);
+        for (const QFileInfo &fi : dir.entryInfoList({"*.json"}, QDir::Files, QDir::Name)) {
+            const QString stamp = QString::number(fi.size()) + "/" + QString::number(fi.lastModified().toMSecsSinceEpoch());
+            BibleInfo info;
+            auto c = seen.constFind(fi.absoluteFilePath());
+            if (c != seen.constEnd() && c->first == stamp) info = c->second;
+            else {
+                if (!readHeader(fi.absoluteFilePath(), info)) continue;
+                seen.insert(fi.absoluteFilePath(), {stamp, info});
+            }
+            if (info.id.isEmpty() || have(info.id)) continue;
+            out.push_back(info);
+        }
+    }
+    return out;
+}
+
+std::vector<BibleInfo> BibleLibrary::list() const {
+    std::vector<BibleInfo> out = files();
     if (onlineList)
         for (BibleInfo bi : onlineList()) {
             bool clash = false;
@@ -127,27 +179,33 @@ std::vector<BibleInfo> BibleLibrary::list() const {
     return out;
 }
 
+std::shared_ptr<Bible> BibleLibrary::loadFile(const QString &file, QString *error) {
+    Json j;
+    if (!readJsonFile(file, j, error)) return nullptr;
+    return fromJson(j, QFileInfo(file).completeBaseName());
+}
+
+void BibleLibrary::forget(const QString &id) {
+    for (auto it = cache_.begin(); it != cache_.end();)
+        if (it->first == id) it = cache_.erase(it);
+        else ++it;
+}
+
 std::shared_ptr<Bible> BibleLibrary::load(const QString &id, QString *error) {
     for (auto &[k, b] : cache_)
         if (k == id) return b;
     std::shared_ptr<Bible> bible;
-    for (const auto &bi : builtins()) {
+    for (const BibleInfo &bi : files()) {
         if (bi.id != id) continue;
         Json j;
-        if (readJsonFile(builtinDir() + "/" + id + ".json", j, error)) {
+        if (readJsonFile(bi.file, j, error)) {
             bible = fromJson(j, id);
-            if (bible) { bible->id = id; if (bible->lang.isEmpty()) bible->lang = bi.lang; }
+            if (bible) {
+                bible->id = id;
+                if (bible->lang.isEmpty()) bible->lang = bi.lang;
+            }
         }
-    }
-    if (!bible) {
-        QDir dir(importDir());
-        for (const QFileInfo &fi : dir.entryInfoList({"*.json"}, QDir::Files)) {
-            Json j;
-            if (!readJsonFile(fi.absoluteFilePath(), j, nullptr)) continue;
-            if (pj::str(j, "id", fi.completeBaseName()) != id) continue;
-            bible = fromJson(j, id);
-            break;
-        }
+        break;
     }
     if (!bible && onlineLoad)
         if (auto b = onlineLoad(id)) return b;   // not kept here: the online client owns it
