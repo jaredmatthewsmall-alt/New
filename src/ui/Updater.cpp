@@ -116,6 +116,8 @@ void ControlWindow::checkForUpdates(bool manual) {
         const QString v = versionOf(rel);
         if (!isNewer(v, QCoreApplication::applicationVersion())) {
             update_ = Json();
+            if (S()["updates"].is_object()) S()["updates"].erase("pending");
+            saveSoon();
             paintUpdateButton();
             if (manual)
                 QMessageBox::information(this, "Pillar",
@@ -123,10 +125,32 @@ void ControlWindow::checkForUpdates(bool manual) {
             return;
         }
         update_ = rel;
+        // kept, so the Update button is there straight away next time, before (or without) the internet
+        Json keep = {{"tag_name", rel.value("tag_name", Json())}, {"html_url", rel.value("html_url", Json())},
+                     {"body", rel.value("body", Json())}, {"assets", Json::array()}};
+        const Json a = setupAsset(rel);
+        if (a.is_object())
+            keep["assets"].push_back({{"name", a.value("name", Json())}, {"digest", a.value("digest", Json())},
+                                      {"browser_download_url", a.value("browser_download_url", Json())}});
+        S()["updates"]["pending"] = keep;
+        saveSoon();
         paintUpdateButton();
         // A version that was skipped doesn't ask again by itself: the Update button at the top stays
         if (manual || pj::str(pj::at(S(), "updates"), "skipped") != v) openUpdate();
     });
+}
+
+// At startup: an update found earlier (and skipped) shows its button at once
+void ControlWindow::restorePendingUpdate() {
+    const Json &p = pj::at(pj::at(S(), "updates"), "pending");
+    if (!p.is_object()) return;
+    if (!isNewer(versionOf(p), QCoreApplication::applicationVersion())) {   // installed since
+        S()["updates"].erase("pending");
+        saveSoon();
+        return;
+    }
+    update_ = p;
+    paintUpdateButton();
 }
 
 void ControlWindow::paintUpdateButton() {

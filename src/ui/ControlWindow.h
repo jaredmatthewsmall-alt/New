@@ -352,6 +352,7 @@ private:
     QPointer<QDialog> moreBiblesDlg_;
     Json moreBiblesCatalog_;
     void paintUpdateButton();
+    void restorePendingUpdate();
     Json update_;                        // the newest release, when it's newer than this copy
     QPushButton *updateBtn_ = nullptr;   // at the top of the window while an update is waiting
     QPointer<QDialog> updateDlg_;

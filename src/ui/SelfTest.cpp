@@ -9,6 +9,7 @@
 #include "remote/CompanionClient.h"
 #include "remote/OnlineBibleClient.h"
 #include <QComboBox>
+#include <QFrame>
 #include <QListWidget>
 #include <QPushButton>
 #include <QStackedWidget>
@@ -1155,7 +1156,8 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             QString typed;
             double xBefore = -1, xAfter = -1;
             bool editorBoxShown = false;
-            bool inlineShown = false, inlineClosed = false, wordsInline = false;
+            bool inlineShown = false, inlineClosed = false, wordsInline = false, newBoxTopLeft = false, listSet = false;
+            double listDiff = 0;
             QString inlineTyped, wordsTyped;
             QImage aeBefore, aeAfter;
             QTimer::singleShot(1200, qApp, [&] {
@@ -1226,6 +1228,24 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
                     wait(1000);
                     esc(inl);
                 }
+                // align and list settings of the box
+                newBoxTopLeft = pj::str(pj::at(boxesAt(0)[0], "text"), "valign") == "top" && pj::str(pj::at(boxesAt(0)[0], "text"), "align") == "left";
+                if (boxes) boxes->setCurrentRow(0);
+                wait(100);
+                auto pick = [&](const char *name, const QString &val) {
+                    auto *cb = m->findChild<QComboBox *>(name);
+                    if (!cb || cb->findData(val) < 0) return;
+                    cb->setCurrentIndex(cb->findData(val));
+                    emit cb->activated(cb->currentIndex());
+                };
+                const QImage noList = preview->pixmap().toImage();
+                pick("aeBoxVAlign", "middle");
+                pick("aeBoxList", "number");
+                wait(300);
+                const Json tx = pj::at(boxesAt(0)[0], "text");
+                listSet = pj::str(tx, "list") == "number" && pj::str(tx, "valign") == "middle";
+                listDiff = meanDiff(noList, preview->pixmap().toImage());
+                m->grab().save(QDir(dir).filePath("45c-numbered-list.png"));
                 m->close();
             });
             w->openAdvancedEdit(0, true);
@@ -1236,7 +1256,49 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             chk(inlineShown, "double-clicking a text box opens it for typing on the slide", QString());
             chk(inlineTyped == "Jim Smith\nMary Jones\nAnn Lee" && inlineClosed, "typed on the slide, the box keeps it; Esc finishes", inlineTyped);
             chk(wordsInline && wordsTyped == "Welcome everyone", "double-clicking the slide types its own words on it", wordsTyped);
+            chk(newBoxTopLeft, "a new text box starts at the top left, like a list", QString());
+            chk(listSet && listDiff > 0.05, "a box's text can be put in the middle and numbered", QString::number(listDiff));
+            chk(SlideRenderer::listed("Jim\n\nMary", "number") == "1.  Jim\n\n2.  Mary" &&
+                    SlideRenderer::listed("Jim", "bullet") == QString::fromUtf8("\u2022  Jim") && SlideRenderer::listed("Jim", "") == "Jim",
+                "list markers: numbers skip blank lines, bullets, or none", SlideRenderer::listed("Jim\n\nMary", "number"));
             chk(boxesAt(1).empty() && w->slides_[0].boxes.size() == 1 && w->slides_[1].boxes.empty(), "the text box is on that slide only", QString());
+            // Settings ▸ type and format on the slide: no side text box, a format bar over the slide
+            {
+                w->S()["editOnSlide"] = true;
+                bool opened = false, sideHidden = false, barShown = false, stillTyping = false;
+                Json made;
+                QTimer::singleShot(1200, qApp, [&] {
+                    QWidget *m = QApplication::activeModalWidget();
+                    if (!m || m->objectName() != "advancedEdit") return;
+                    auto *inl = m->findChild<QTextEdit *>("aeInline");
+                    auto *bar = m->findChild<QFrame *>("aeFormatBar");
+                    auto *side = m->findChild<QPlainTextEdit *>("aeBoxText");
+                    opened = inl && inl->isVisible() && inl->hasFocus();
+                    sideHidden = side && side->isHidden();
+                    barShown = bar && bar->isVisible();
+                    if (inl) inl->insertPlainText("Jim\nMary");
+                    wait(300);
+                    for (const char *b : {"aeFbList_number", "aeFbAlign_center", "aeFbVAlign_middle"})
+                        if (auto *tb = m->findChild<QToolButton *>(b)) tb->click();
+                    wait(400);
+                    stillTyping = inl && inl->isVisible() && inl->hasFocus();
+                    if (!boxesAt(0).empty()) made = boxesAt(0)[boxesAt(0).size() - 1];
+                    m->grab().save(QDir(dir).filePath("45d-format-bar.png"));
+                    if (auto *del = m->findChild<QPushButton *>("aeDelBox")) del->click();
+                    wait(200);
+                    m->close();
+                });
+                w->openAdvancedEdit(0, true);
+                wait(200);
+                w->S()["editOnSlide"] = false;
+                const Json tx = pj::at(made, "text");
+                chk(opened && sideHidden && barShown, "with Type and format on the slide, a new box opens for typing there, with a format bar and no side box",
+                    QString("%1 %2 %3").arg(opened).arg(sideHidden).arg(barShown));
+                chk(pj::str(made, "content") == "Jim\nMary" && pj::str(tx, "list") == "number" && pj::str(tx, "align") == "center" &&
+                        pj::str(tx, "valign") == "middle" && stillTyping,
+                    "the format bar numbers and centres the box while the typing carries on", QString::fromStdString(made.dump()).left(240));
+                chk(boxesAt(0).size() == 1, "(the extra box is deleted again)", QString::number(boxesAt(0).size()));
+            }
             // live: the box is drawn over the slide
             w->goLive(0);
             wait(300);
@@ -1487,6 +1549,12 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             shot("52-update-button");
             checkNow(false);
             chk(!upd() && !w->updateBtn_->isHidden(), "a skipped version doesn't ask again by itself; the button stays", QString());
+            // as if Pillar were opened again, before it has reached the internet
+            w->update_ = Json();
+            w->paintUpdateButton();
+            w->restorePendingUpdate();
+            chk(!upd() && !w->updateBtn_->isHidden() && w->updateBtn_->text().contains("9.9.0"),
+                "after a restart the skipped update's button is there straight away", w->updateBtn_->text());
             w->updateBtn_->click();
             wait(200);
             d = upd();

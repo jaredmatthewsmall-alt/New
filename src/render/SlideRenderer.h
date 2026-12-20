@@ -23,6 +23,8 @@ Json themeFor(const Json &payload, const Json &settings);
 
 // True if the slide uses effects that look at what's behind it (background blur, text invert/blur);
 // those are drawn straight onto the finished background instead of a cached layer.
+// A text box's lines with its list markers: mode "bullet" (•) or "number" (1. 2. 3.), else unchanged
+QString listed(const QString &text, const QString &mode);
 bool needsBackdrop(const Json &payload, const Json &settings);
 
 // Draw the slide's text layer (objects, text box, reference). `behind` is the picture already under

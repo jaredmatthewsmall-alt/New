@@ -1,5 +1,11 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
+## Coming in the next version
+- **A format bar on the slide:** when you type in a text box on the slide (Advanced Edit), a bar above it sets the font, size, colour, bold, left/centre/right, top/middle/bottom, and bullets or numbers, without leaving the slide.
+- **Settings ▸ Editing ▸ type and format text boxes on the slide:** hides the side text box; a new text box opens on the slide ready to type.
+- **Text boxes: top, middle or bottom, and lists.** The Objects tab has an *Align* row (across, and up and down) and a *List* setting (• bullets or 1. 2. 3. numbers). New text boxes start at the top left, like a list.
+- Fixed: after choosing *Skip for now* on an update, the Update button didn't come back when Pillar was opened again until it had reached the internet. It's there straight away now.
+
 ## What's new in 1.3.2
 - **Type right on the slide** in Advanced Edit, like ProPresenter: double-click a text box (or the slide's own words) and type in place, in the slide's font, size and colour. Esc or clicking elsewhere finishes; the side panel stays in step.
 - Fixed: in the installer, the Bible names on the Components page were cut off. The list now uses the full width, with the description underneath.

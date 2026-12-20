@@ -313,6 +313,16 @@ void ControlWindow::openSettings() {
     f->addRow(QString(), c24);
     connect(c24, &QCheckBox::toggled, &d, [this](bool on) { S()["clock24"] = on; pushSettings(); });
 
+    auto *onSlide = new QCheckBox(t("Advanced Edit: type and format text boxes on the slide (no side text box)"), &d);
+    onSlide->setObjectName("settingsEditOnSlide");
+    onSlide->setChecked(pj::boolean(s, "editOnSlide"));
+    onSlide->setToolTip(t("Double-click a text box on the slide to type in it; a bar above it sets the font, size, colour, alignment and lists."));
+    f->addRow(t("Editing"), onSlide);
+    connect(onSlide, &QCheckBox::toggled, &d, [this](bool on) {
+        S()["editOnSlide"] = on;
+        saveSoon();
+    });
+
     auto *upd = new QCheckBox(t("Check for updates when Pillar starts"), &d);
     upd->setObjectName("settingsAutoUpdate");
     upd->setChecked(pj::boolean(pj::at(s, "updates"), "auto", true));

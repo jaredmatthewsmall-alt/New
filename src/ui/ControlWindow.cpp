@@ -348,9 +348,11 @@ ControlWindow::ControlWindow(MediaEngine *engine, ScreenManager *screens, Remote
     }
     sendStage();
     wireRemote();
-    // updates: a look at GitHub a few seconds after starting, then twice a day while Pillar stays open
+    // updates: one found before (and skipped) shows its button at once; then a look at GitHub a few
+    // seconds after starting, and twice a day while Pillar stays open
+    if (!qEnvironmentVariableIsSet("PILLAR_SELFTEST_DIR")) restorePendingUpdate();
     if (!qEnvironmentVariableIsSet("PILLAR_SELFTEST_DIR") && pj::boolean(pj::at(S(), "updates"), "auto", true)) {
-        QTimer::singleShot(8000, this, [this] { checkForUpdates(false); });
+        QTimer::singleShot(3000, this, [this] { checkForUpdates(false); });
         updateTimer_.setInterval(12 * 3600 * 1000);
         connect(&updateTimer_, &QTimer::timeout, this, [this] {
             if (pj::boolean(pj::at(S(), "updates"), "auto", true)) checkForUpdates(false);

@@ -618,6 +618,19 @@ Json themeFor(const Json &payload, const Json &settings) {
     return Themes::fromLegacy(settings);
 }
 
+// A text box's list setting: "bullet" puts • before each line, "number" 1. 2. 3. (blank lines are skipped)
+QString listed(const QString &text, const QString &mode) {
+    if (mode != "bullet" && mode != "number") return text;
+    QStringList lines = text.split('\n');
+    int n = 0;
+    for (QString &l : lines) {
+        if (l.trimmed().isEmpty()) continue;
+        ++n;
+        l = (mode == "bullet" ? QString::fromUtf8("\u2022  ") : QString::number(n) + ".  ") + l;
+    }
+    return lines.join('\n');
+}
+
 bool needsBackdrop(const Json &payload, const Json &settings) {
     if (!pj::truthy(pj::at(payload, "text"))) return false;
     Json T = themeFor(payload, settings);
@@ -669,7 +682,7 @@ void drawSlide(QPainter &painter, QSize size, const Json &payload, const Json &s
         }
         if (pj::str(O, "type") == "text") {
             TextBoxArgs a;
-            QString content = pj::str(O, "content");
+            const QString content = listed(pj::str(O, "content"), pj::str(pj::at(O, "text"), "list"));
             a.src = {content.isEmpty() ? " " : content, nullptr, false};
             a.lang = detectLang(content);
             drawTextBox(c, O, a);

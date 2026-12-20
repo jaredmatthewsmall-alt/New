@@ -46,9 +46,13 @@
 #include <QSplitter>
 #include <QStyle>
 #include <QTabWidget>
+#include <QFrame>
+#include <QApplication>
+#include <QToolButton>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextEdit>
+#include <QTextList>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -66,6 +70,54 @@ void erasePath(Json &j, const std::string &path) {
     if (!j.contains(head)) return;
     erasePath(j[head], path.substr(dot + 1));
     if (j[head].is_object() && j[head].empty()) j.erase(head);
+}
+
+// Small white icons for the format bar over the slide: text alignment, place in the box, lists, bold
+QIcon formatIcon(const QString &kind) {
+    QPixmap pm(40, 40);
+    pm.setDevicePixelRatio(2);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QColor ink("#e8eaee");
+    p.setPen(QPen(ink, 1.6, Qt::SolidLine, Qt::RoundCap));
+    if (kind == "left" || kind == "center" || kind == "right") {
+        const double ys[4] = {4.5, 8.5, 12.5, 16.5}, ws[4] = {14, 9, 14, 9};
+        for (int i = 0; i < 4; ++i) {
+            const double x = kind == "left" ? 3 : kind == "right" ? 17 - ws[i] : 10 - ws[i] / 2;
+            p.drawLine(QPointF(x, ys[i]), QPointF(x + ws[i], ys[i]));
+        }
+    } else if (kind == "top" || kind == "middle" || kind == "bottom") {
+        p.setPen(QPen(QColor("#8a909c"), 1.2));
+        p.drawRoundedRect(QRectF(3, 2.5, 14, 15), 2, 2);
+        p.setPen(QPen(ink, 1.8, Qt::SolidLine, Qt::RoundCap));
+        const double y = kind == "top" ? 6 : kind == "bottom" ? 14 : 10;
+        p.drawLine(QPointF(6.5, y), QPointF(13.5, y));
+    } else if (kind == "bullet" || kind == "number") {
+        for (int i = 0; i < 3; ++i) {
+            const double y = 5 + i * 5;
+            if (kind == "bullet") {
+                p.setBrush(ink);
+                p.drawEllipse(QPointF(4.5, y), 1.3, 1.3);
+                p.setBrush(Qt::NoBrush);
+            } else {
+                QFont f;
+                f.setPixelSize(6);
+                f.setBold(true);
+                p.setFont(f);
+                p.drawText(QRectF(1, y - 4, 6, 8), Qt::AlignCenter, QString::number(i + 1));
+            }
+            p.drawLine(QPointF(8.5, y), QPointF(17, y));
+        }
+    } else if (kind == "bold") {
+        QFont f;
+        f.setPixelSize(15);
+        f.setBold(true);
+        p.setFont(f);
+        p.drawText(QRectF(0, 0, 20, 20), Qt::AlignCenter, "B");
+    }
+    p.end();
+    return QIcon(pm);
 }
 
 // Calls a function for each event of the widget it watches (return true to stop the event)
@@ -805,16 +857,36 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     boxAlign->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     boxAlign->setMinimumContentsLength(5);
     for (auto [k, l] : {std::pair{"left", "Left"}, std::pair{"center", "Centre"}, std::pair{"right", "Right"}}) boxAlign->addItem(t(l), QString(k));
+    boxAlign->setToolTip(t("Across the box"));
+    auto *boxVAlign = new QComboBox(boxEd);   // where the text sits in the box: from the top (a list), the middle or the bottom
+    boxVAlign->setObjectName("aeBoxVAlign");
+    boxVAlign->setToolTip(t("Up and down in the box"));
+    boxVAlign->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    boxVAlign->setMinimumContentsLength(5);
+    for (auto [k, l] : {std::pair{"top", "Top"}, std::pair{"middle", "Middle"}, std::pair{"bottom", "Bottom"}}) boxVAlign->addItem(t(l), QString(k));
+    auto *boxListStyle = new QComboBox(boxEd);   // bullets or numbers before each line
+    boxListStyle->setObjectName("aeBoxList");
+    boxListStyle->addItem(t("No list"), QString());
+    boxListStyle->addItem(QString::fromUtf8("\u2022  ") + t("Bullets"), QString("bullet"));
+    boxListStyle->addItem("1.  " + t("Numbers"), QString("number"));
     {
         auto *w = new QWidget(boxEd);
         auto *h = new QHBoxLayout(w);
         h->setContentsMargins(0, 0, 0, 0);
         h->addWidget(boxSize);
         h->addWidget(boxColor);
-        h->addWidget(boxBold);
-        h->addWidget(boxAlign, 1);
+        h->addWidget(boxBold, 1);
         bform->addRow(t("Size"), w);
     }
+    {
+        auto *w = new QWidget(boxEd);
+        auto *h = new QHBoxLayout(w);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->addWidget(boxAlign, 1);
+        h->addWidget(boxVAlign, 1);
+        bform->addRow(t("Align"), w);
+    }
+    bform->addRow(t("List"), boxListStyle);
     QDoubleSpinBox *boxPos[4];
     {
         auto *w = new QWidget(boxEd);
@@ -912,6 +984,8 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         boxColor->setStyleSheet(QString("background:%1;").arg(pj::str(tx, "color", "#ffffff")));
         boxBold->setChecked(pj::num(tx, "weight", 600) >= 600 || pj::boolean(tx, "bold"));
         boxAlign->setCurrentIndex(std::max(0, boxAlign->findData(pj::str(tx, "align", "center"))));
+        boxVAlign->setCurrentIndex(std::max(0, boxVAlign->findData(pj::str(tx, "valign", "middle"))));
+        boxListStyle->setCurrentIndex(std::max(0, boxListStyle->findData(pj::str(tx, "list"))));
         const Json &bb = pj::at(B, "box");
         const double v[4] = {pj::num(bb, "x"), pj::num(bb, "y"), pj::num(bb, "w"), pj::num(bb, "h")};
         for (int k = 0; k < 4; ++k) {
@@ -932,19 +1006,27 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         Json b = {{"id", uid()}, {"type", "text"}, {"name", "Text"}, {"content", ""},
                   {"box", {{"x", 30}, {"y", 38}, {"w", 40}, {"h", 24}, {"padding", 4}, {"fill", {{"on", false}}}}},
                   {"text", {{"font", ss(pj::str(tx, "font", "Segoe UI"))}, {"size", 60}, {"weight", 600}, {"color", ss(pj::str(tx, "color", "#ffffff"))},
-                            {"align", "center"}, {"valign", "middle"}, {"scaling", "fit"}, {"shadow", pj::at(tx, "shadow")}}}};
+                            {"align", "left"}, {"valign", "top"}, {"scaling", "fit"}, {"shadow", pj::at(tx, "shadow")}}}};
         const int n = boxCount(at);   // each new one a little lower and to the right, so it doesn't hide the last
         b["box"]["x"] = 30 + (n % 5) * 3;
         b["box"]["y"] = 38 + (n % 5) * 3;
         return b;
     };
+    // Settings ▸ "Type and format on the slide": no side text box, a new box opens for typing on the slide
+    const bool onSlide = pj::boolean(S(), "editOnSlide");
+    std::function<void(int)> openOnSlide;   // set below, with the editor over the slide
     auto addTextBox = [&] {
         if (!source()) return;
         boxesOf(cur).push_back(newBox(cur));
         selBox = boxCount(cur) - 1;
         tabs->setCurrentWidget(objScroll);
         boxesChanged(true);
-        boxText->setFocus();
+        if (onSlide && openOnSlide) {
+            const int i = selBox;
+            QTimer::singleShot(0, &d, [&, i] { openOnSlide(i); });
+        } else {
+            boxText->setFocus();
+        }
     };
     connect(addBox, &QPushButton::clicked, &d, addTextBox);
     connect(dupBox, &QPushButton::clicked, &d, [&] {
@@ -1003,6 +1085,8 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     connect(boxSize, &QSpinBox::valueChanged, &d, [&](int v) { setBox("text.size", v, true); });
     connect(boxBold, &QCheckBox::toggled, &d, [&](bool on) { setBox("text.weight", on ? 700 : 400, true); });
     connect(boxAlign, &QComboBox::activated, &d, [&] { setBox("text.align", ss(boxAlign->currentData().toString()), true); });
+    connect(boxVAlign, &QComboBox::activated, &d, [&] { setBox("text.valign", ss(boxVAlign->currentData().toString()), true); });
+    connect(boxListStyle, &QComboBox::activated, &d, [&] { setBox("text.list", ss(boxListStyle->currentData().toString()), true); });
     connect(boxColor, &QPushButton::clicked, &d, [&] {
         if (selBox < 0) return;
         const QColor c = QColorDialog::getColor(QColor(pj::str(pj::at(boxesOf(cur)[selBox], "text"), "color", "#ffffff")), &d, t("Text colour"));
@@ -1169,7 +1253,8 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     connect(&wordsLater, &QTimer::timeout, &d, saveWords);
 
     // Typing on the slide itself (double-click a text box, or the slide's words): an editor laid over the
-    // picture in the slide's own font, size, colour and alignment. It keeps the side panel in step.
+    // picture in the slide's own font, size, colour and alignment, with a small format bar above a text box.
+    // It keeps the side panel in step. Settings ▸ "Type and format on the slide" hides the side text box.
     auto *inl = new QTextEdit(preview);
     inl->setObjectName("aeInline");
     inl->setAcceptRichText(false);
@@ -1182,15 +1267,85 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     QString inlValign = "middle";
     Qt::Alignment inlAlign = Qt::AlignHCenter;
     QRectF inlPc;   // where it is, in percent of the slide
-    double inlSize = 60;
+    QString inlList;   // "bullet", "number" or none
+    double inlSize = 60, inlPad = 0;   // text size and the box's inner margin, in 1080-line units like the slide
+    bool inlBusy = false;               // a colour window is open from the format bar: keep typing afterwards
+
+    // the format bar: font, size, colour, bold, across, up and down, list
+    auto *bar = new QFrame(preview);
+    bar->setObjectName("aeFormatBar");
+    bar->setStyleSheet("#aeFormatBar{background:#1d2129; border:1px solid #3a404c; border-radius:7px;}"
+                       "#aeFormatBar QToolButton{border:none; border-radius:4px; padding:3px; min-width:24px; min-height:24px; color:#e8eaee;}"
+                       "#aeFormatBar QToolButton:hover{background:#2c323d;}"
+                       "#aeFormatBar QToolButton:checked{background:#2f5fc4;}");
+    auto *bh = new QHBoxLayout(bar);
+    bh->setContentsMargins(6, 4, 6, 4);
+    bh->setSpacing(2);
+    auto *fbFont = new QFontComboBox(bar);
+    fbFont->setObjectName("aeFbFont");
+    fbFont->setMaximumWidth(150);
+    fbFont->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    fbFont->setMinimumContentsLength(8);
+    auto *fbSize = new QSpinBox(bar);
+    fbSize->setObjectName("aeFbSize");
+    fbSize->setRange(8, 400);
+    fbSize->setToolTip(t("Size"));
+    auto tool = [&](const QString &name, const QIcon &icon, const QString &tip, bool checkable) {
+        auto *b = new QToolButton(bar);
+        b->setObjectName(name);
+        b->setIcon(icon);
+        b->setIconSize(QSize(18, 18));
+        b->setToolTip(tip);
+        b->setCheckable(checkable);
+        b->setFocusPolicy(Qt::NoFocus);   // clicking it keeps the typing going
+        return b;
+    };
+    auto *fbColor = tool("aeFbColor", QIcon(), t("Text colour"), false);
+    auto *fbBold = tool("aeFbBold", formatIcon("bold"), t("Bold"), true);
+    QToolButton *fbAlign[3], *fbVAlign[3], *fbList[2];
+    const char *alignKeys[3] = {"left", "center", "right"}, *alignTips[3] = {"Left", "Centre", "Right"};
+    const char *vKeys[3] = {"top", "middle", "bottom"}, *vTips[3] = {"Top", "Middle", "Bottom"};
+    const char *listKeys[2] = {"bullet", "number"}, *listTips[2] = {"Bullets", "Numbers"};
+    bh->addWidget(fbFont);
+    bh->addWidget(fbSize);
+    bh->addWidget(fbColor);
+    bh->addWidget(fbBold);
+    auto sepLine = [&] {
+        auto *l = new QFrame(bar);
+        l->setFixedSize(1, 20);
+        l->setStyleSheet("background:#3a404c;");
+        bh->addSpacing(3);
+        bh->addWidget(l);
+        bh->addSpacing(3);
+    };
+    sepLine();
+    for (int k = 0; k < 3; ++k) {
+        fbAlign[k] = tool(QString("aeFbAlign_%1").arg(alignKeys[k]), formatIcon(alignKeys[k]), t(alignTips[k]), true);
+        bh->addWidget(fbAlign[k]);
+    }
+    sepLine();
+    for (int k = 0; k < 3; ++k) {
+        fbVAlign[k] = tool(QString("aeFbVAlign_%1").arg(vKeys[k]), formatIcon(vKeys[k]), t(vTips[k]), true);
+        bh->addWidget(fbVAlign[k]);
+    }
+    sepLine();
+    for (int k = 0; k < 2; ++k) {
+        fbList[k] = tool(QString("aeFbList_%1").arg(listKeys[k]), formatIcon(listKeys[k]), t(listTips[k]), true);
+        bh->addWidget(fbList[k]);
+    }
+    bar->hide();
+
     auto placeInline = [&] {
         if (inlTarget == -2) return;
         if (inlTarget >= 0 && inlTarget < int(preview->boxes.size())) inlPc = preview->boxes[inlTarget];
-        const QRectF r = preview->toWidget(inlPc);
-        if (r.width() < 4) return;
+        const double sc = preview->slideRect().height() / 1080.0;
+        const QRectF outer = preview->toWidget(inlPc);
+        const QRectF r = outer.adjusted(inlPad * sc, inlPad * sc, -inlPad * sc, -inlPad * sc);
+        if (r.width() < 4 || r.height() < 4) return;
         QFont f = inl->font();
-        f.setPixelSize(std::max(6, int(std::lround(inlSize * preview->slideRect().height() / 1080.0))));
+        f.setPixelSize(std::max(6, int(std::lround(inlSize * sc))));
         inl->setFont(f);
+        inl->document()->setIndentWidth(f.pixelSize() * 1.4);
         inl->document()->setTextWidth(r.width());
         // like the slide ("fit"), longer text gets smaller so it stays inside the box
         while (inl->document()->size().height() > r.height() && f.pixelSize() > 8) {
@@ -1201,22 +1356,102 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         const double h = std::min(r.height(), inl->document()->size().height() + 2);
         const double y = inlValign == "top" ? r.top() : inlValign == "bottom" ? r.bottom() - h : r.center().y() - h / 2;
         inl->setGeometry(QRectF(r.left(), y, r.width(), h).toAlignedRect());
+        if (inlTarget >= 0) {   // the format bar just above the box (below it if there's no room)
+            bar->adjustSize();
+            const int bx = std::clamp(int(outer.left()), 2, std::max(2, preview->width() - bar->width() - 2));
+            int by = int(outer.top()) - bar->height() - 8;
+            if (by < 2) by = std::min(int(outer.bottom()) + 8, preview->height() - bar->height() - 2);
+            if (by < 2) by = 2;
+            bar->move(bx, by);
+            bar->show();
+            bar->raise();
+        }
     };
-    auto alignInline = [&] {
-        QTextOption o = inl->document()->defaultTextOption();
-        o.setAlignment(inlAlign);
-        inl->document()->setDefaultTextOption(o);
-        QTextCursor c(inl->document());
-        c.select(QTextCursor::Document);
-        QTextBlockFormat bf;
-        bf.setAlignment(inlAlign);
-        c.mergeBlockFormat(bf);
+    // font, colour, alignment and list from the box (or the theme, for the slide's words)
+    auto styleInline = [&] {
+        Json *it = item();
+        if (inlTarget == -2 || !it) return;
+        QString font = "Segoe UI", color = "#ffffff", align = "center";
+        double weight = 600;
+        if (inlTarget >= 0) {
+            if (inlTarget >= boxCount(cur)) return;
+            const Json B = Themes::normObject(boxesOf(cur)[inlTarget]);
+            const Json &tx = pj::at(B, "text");
+            font = pj::str(tx, "font", font);
+            color = pj::str(tx, "color", color);
+            align = pj::str(tx, "align", align);
+            inlValign = pj::str(tx, "valign", "middle");
+            inlSize = pj::num(tx, "size", 60);
+            inlPad = pj::num(pj::at(B, "box"), "padding", 20);
+            inlList = pj::str(tx, "list");
+            weight = pj::boolean(tx, "bold") ? 700 : pj::num(tx, "weight", 600);
+        } else {
+            const Json T = Themes::normTheme(themeForSlide(*it, cur));
+            const Json &tx = pj::at(T, "text"), &bx = pj::at(T, "box");
+            font = pj::str(tx, "font", font);
+            color = pj::str(tx, "color", color);
+            align = pj::str(tx, "align", align);
+            inlValign = pj::str(tx, "valign", "middle");
+            inlSize = pj::num(tx, "size", 72);
+            inlPad = pj::num(bx, "padding", 20);
+            inlList.clear();
+            weight = pj::num(tx, "weight", 700);
+            inlPc = QRectF(pj::num(bx, "x", 5.73), pj::num(bx, "y", 8.33), pj::num(bx, "w", 88.54), pj::num(bx, "h", 77.78));
+        }
+        inlAlign = align == "left" ? Qt::AlignLeft : align == "right" ? Qt::AlignRight : align == "justify" ? Qt::AlignJustify : Qt::AlignHCenter;
+        QFont f(font);
+        f.setWeight(QFont::Weight(std::clamp(int(weight), 100, 900)));
+        inl->setFont(f);
+        inl->setStyleSheet(QString("QTextEdit{background:transparent; border:none; color:%1; selection-background-color:#3d6fd9; selection-color:#ffffff;}").arg(color));
+        {
+            QSignalBlocker b(inl);
+            QTextOption o = inl->document()->defaultTextOption();
+            o.setAlignment(inlAlign);
+            inl->document()->setDefaultTextOption(o);
+            QTextCursor c(inl->document());
+            c.select(QTextCursor::Document);
+            QTextBlockFormat bf;
+            bf.setAlignment(inlAlign);
+            c.mergeBlockFormat(bf);
+            // bullets or numbers, shown while typing as on the slide
+            for (QTextBlock blk = inl->document()->begin(); blk.isValid(); blk = blk.next())
+                if (QTextList *l = blk.textList()) l->remove(blk);
+            if (!inlList.isEmpty()) {
+                QTextListFormat lf;
+                lf.setStyle(inlList == "number" ? QTextListFormat::ListDecimal : QTextListFormat::ListDisc);
+                lf.setIndent(1);
+                c.createList(lf);
+            }
+        }
+        // the format bar shows the box's settings
+        {
+            const QSignalBlocker b1(fbFont), b2(fbSize);
+            fbFont->setCurrentFont(QFont(font));
+            fbFont->setEditText(font);
+            fbSize->setValue(int(inlSize));
+        }
+        QPixmap sw(36, 36);
+        sw.setDevicePixelRatio(2);
+        sw.fill(Qt::transparent);
+        {
+            QPainter p(&sw);
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(QPen(QColor("#8a909c"), 1));
+            p.setBrush(QColor(color));
+            p.drawRoundedRect(QRectF(2.5, 2.5, 13, 13), 3, 3);
+        }
+        fbColor->setIcon(QIcon(sw));
+        fbBold->setChecked(weight >= 600);
+        for (int k = 0; k < 3; ++k) fbAlign[k]->setChecked(align == alignKeys[k]);
+        for (int k = 0; k < 3; ++k) fbVAlign[k]->setChecked(inlValign == vKeys[k]);
+        for (int k = 0; k < 2; ++k) fbList[k]->setChecked(inlList == listKeys[k]);
     };
     auto finishInline = [&] {
         if (inlTarget == -2) return;
         inlTarget = -2;
         inlSlide = -1;
         inl->hide();
+        bar->hide();
         if (wordsLater.isActive()) saveWords();
         preview->setImage(render(cur, QSize(1280, 720)));
     };
@@ -1224,51 +1459,28 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         finishInline();
         Json *it = item();
         if (!it || cur >= int(slides_.size())) return;
-        QString text, font = "Segoe UI", color = "#ffffff", align = "center";
-        double weight = 600;
+        QString text;
         if (target >= 0) {
             if (target >= boxCount(cur)) return;
             selBox = target;
             tabs->setCurrentWidget(objScroll);
             fillBoxes();
-            const Json B = Themes::normObject(boxesOf(cur)[target]);
-            const Json &tx = pj::at(B, "text");
-            text = pj::str(B, "content");
-            font = pj::str(tx, "font", font);
-            color = pj::str(tx, "color", color);
-            align = pj::str(tx, "align", align);
-            inlValign = pj::str(tx, "valign", "middle");
-            inlSize = pj::num(tx, "size", 60);
-            weight = pj::boolean(tx, "bold") ? 700 : pj::num(tx, "weight", 600);
+            text = pj::str(boxesOf(cur)[target], "content");
         } else {
             if (words->isReadOnly()) {
                 Style::toast(&d, t("This slide's words are changed in the song's lyrics."));
                 return;
             }
             tabs->setCurrentWidget(textScroll);
-            const Json T = Themes::normTheme(themeForSlide(*it, cur));
-            const Json &tx = pj::at(T, "text"), &bx = pj::at(T, "box");
             text = words->toPlainText();
-            font = pj::str(tx, "font", font);
-            color = pj::str(tx, "color", color);
-            align = pj::str(tx, "align", align);
-            inlValign = pj::str(tx, "valign", "middle");
-            inlSize = pj::num(tx, "size", 72);
-            weight = pj::num(tx, "weight", 700);
-            inlPc = QRectF(pj::num(bx, "x", 5.73), pj::num(bx, "y", 8.33), pj::num(bx, "w", 88.54), pj::num(bx, "h", 77.78));
         }
-        inlAlign = align == "left" ? Qt::AlignLeft : align == "right" ? Qt::AlignRight : align == "justify" ? Qt::AlignJustify : Qt::AlignHCenter;
         inlTarget = target;
         inlSlide = cur;
-        QFont f(font);
-        f.setWeight(QFont::Weight(std::clamp(int(weight), 100, 900)));
-        inl->setFont(f);
-        inl->setStyleSheet(QString("QTextEdit{background:transparent; border:none; color:%1; selection-background-color:#3d6fd9; selection-color:#ffffff;}").arg(color));
         {
             QSignalBlocker b(inl);
             inl->setPlainText(text);
-            alignInline();
         }
+        styleInline();
         preview->setImage(render(cur, QSize(1280, 720)));   // the drawn text goes; the editor shows it
         placeInline();
         inl->show();
@@ -1287,6 +1499,48 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         }
         placeInline();
     });
+    // a format bar change: saved on the box, then the editor takes it on and the typing carries on
+    auto formatBox = [&](const std::string &path, const Json &val) {
+        if (inlTarget < 0 || inlTarget >= boxCount(cur)) return;
+        selBox = inlTarget;
+        setBox(path, val, true);
+        styleInline();
+        placeInline();
+        inl->setFocus();
+    };
+    connect(fbFont, &QComboBox::textActivated, &d, [&](const QString &f) { if (!f.trimmed().isEmpty()) formatBox("text.font", ss(f.trimmed())); });
+    connect(fbSize, &QSpinBox::valueChanged, &d, [&](int v) {
+        if (inlTarget < 0) return;
+        selBox = inlTarget;
+        setBox("text.size", v, true);
+        styleInline();
+        placeInline();
+    });
+    connect(fbSize, &QSpinBox::editingFinished, &d, [&] { if (inlTarget >= 0) inl->setFocus(); });
+    connect(fbBold, &QToolButton::clicked, &d, [&](bool on) { formatBox("text.weight", on ? 700 : 400); });
+    for (int k = 0; k < 3; ++k) {
+        connect(fbAlign[k], &QToolButton::clicked, &d, [&, k] { formatBox("text.align", alignKeys[k]); });
+        connect(fbVAlign[k], &QToolButton::clicked, &d, [&, k] { formatBox("text.valign", vKeys[k]); });
+    }
+    for (int k = 0; k < 2; ++k)
+        connect(fbList[k], &QToolButton::clicked, &d, [&, k](bool on) { formatBox("text.list", on ? listKeys[k] : ""); });
+    connect(fbColor, &QToolButton::clicked, &d, [&] {
+        if (inlTarget < 0 || inlTarget >= boxCount(cur)) return;
+        inlBusy = true;
+        const QColor c = QColorDialog::getColor(QColor(pj::str(pj::at(boxesOf(cur)[inlTarget], "text"), "color", "#ffffff")), &d, t("Text colour"));
+        inlBusy = false;
+        if (c.isValid()) formatBox("text.color", ss(c.name()));
+        else inl->setFocus();
+    });
+    // typing stops when the focus goes anywhere but the editor and its format bar
+    auto maybeFinish = [&] {
+        QTimer::singleShot(0, &d, [&] {
+            if (inlTarget == -2 || inlBusy || inl->hasFocus() || QApplication::activePopupWidget()) return;
+            QWidget *f = QApplication::focusWidget();
+            if (f && (f == inl || bar->isAncestorOf(f))) return;
+            finishInline();
+        });
+    };
     auto *inlHook = new EventHook(inl);
     inlHook->fn = [&](QEvent *e) {
         if (e->type() == QEvent::KeyPress) {
@@ -1297,14 +1551,23 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
                 return true;
             }
         } else if (e->type() == QEvent::FocusOut) {
-            QTimer::singleShot(0, &d, [&] { if (!inl->hasFocus()) finishInline(); });
+            maybeFinish();
         }
         return false;
     };
     inl->installEventFilter(inlHook);
+    auto *barHook = new EventHook(bar);
+    barHook->fn = [&](QEvent *e) {
+        if (e->type() == QEvent::FocusOut) maybeFinish();
+        return false;
+    };
+    fbFont->installEventFilter(barHook);
+    fbSize->installEventFilter(barHook);
     preview->onOpen = [&](int i) { openInline(i); };
     preview->onOpenWords = [&] { openInline(-1); };
     preview->onLayout = [&] { placeInline(); };
+    openOnSlide = [&](int i) { openInline(i); };
+    if (onSlide) boxText->hide();
 
     connect(list, &QListWidget::currentRowChanged, &d, [&](int r) {
         if (r < 0 || r == cur) return;
