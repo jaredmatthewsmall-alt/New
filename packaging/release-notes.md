@@ -1,6 +1,6 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
-## Coming in the next version
+## What's new in 1.3.2
 - **Type right on the slide** in Advanced Edit, like ProPresenter: double-click a text box (or the slide's own words) and type in place, in the slide's font, size and colour. Esc or clicking elsewhere finishes; the side panel stays in step.
 - Fixed: in the installer, the Bible names on the Components page were cut off. The list now uses the full width, with the description underneath.
 
