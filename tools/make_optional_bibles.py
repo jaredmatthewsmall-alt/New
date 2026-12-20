@@ -112,7 +112,16 @@ def main():
         json.dump({"version": 1, "bibles": catalog}, fh, ensure_ascii=False, indent=1)
         fh.write("\n")
 
-    # the installer's Components page: one tick box per Bible, under "More Bibles"
+    # the installer's Components page: one tick box per Bible, under "More Bibles".
+    # Its description box (under the list) holds about two lines: the Bible's full name and a short licence.
+    def installer_desc(c):
+        cr = c["copyright"]
+        if cr.lower().startswith("public domain"):
+            text = f'{c["name"]}. Public domain.'
+        else:
+            text = re.sub(r"\s*Licensed under (CC BY-SA [0-9.]+).*$", r" \1.", cr)
+        return text.replace(chr(34), chr(39))
+
     lines = ["; Made by tools/make_optional_bibles.py from bibles/optional/catalog.json. Do not edit.", ""]
     lines.append('SectionGroup "$(SecMoreBibles)" SecMoreBibles')
     for c in catalog:
@@ -135,7 +144,7 @@ def main():
     lines += ["!macroend", "", "!macro OptionalBiblesDescriptions",
               "  !insertmacro MUI_DESCRIPTION_TEXT ${SecMoreBibles} $(SecMoreBiblesDesc)"]
     for c in catalog:
-        lines.append(f'  !insertmacro MUI_DESCRIPTION_TEXT ${{SecBible_{c["id"]}}} "{c["copyright"].replace(chr(34), chr(39))}"')
+        lines.append(f'  !insertmacro MUI_DESCRIPTION_TEXT ${{SecBible_{c["id"]}}} "{installer_desc(c)}"')
     lines += ["!macroend", ""]
     with open(os.path.join(ROOT, "packaging", "optional-bibles.nsh"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))

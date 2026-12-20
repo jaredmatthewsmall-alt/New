@@ -37,6 +37,8 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" ""
 !define MUI_WELCOMEFINISHPAGE_BITMAP "installerSidebar.bmp"
 !define MUI_UNWELCOMEFINISHPAGE_BITMAP "installerSidebar.bmp"
 !define MUI_ABORTWARNING
+; Components page: the list takes the full width (the Bible names are long) and the description goes underneath
+!define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_LANGDLL_REGISTRY_ROOT HKCU
 !define MUI_LANGDLL_REGISTRY_KEY "Software\Pillar"
@@ -58,9 +60,9 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" ""
 LangString SecMoreBibles ${LANG_ENGLISH} "More Bibles"
 LangString SecMoreBibles ${LANG_KOREAN} "추가 성경"
 LangString SecMoreBibles ${LANG_JAPANESE} "その他の聖書"
-LangString SecMoreBiblesDesc ${LANG_ENGLISH} "Public-domain and openly licensed translations in English, Spanish, Portuguese, Latin and other languages. Tick the ones you want; you can also add them later in Pillar (Bible panel ▸ translation list ▸ Get more Bibles…)."
-LangString SecMoreBiblesDesc ${LANG_KOREAN} "영어, 스페인어, 포르투갈어, 라틴어 등의 퍼블릭 도메인 및 공개 라이선스 번역본입니다. 원하는 것을 선택하세요. 나중에 Pillar에서도 추가할 수 있습니다 (성경 패널 ▸ 번역본 목록 ▸ 성경 더 받기…)."
-LangString SecMoreBiblesDesc ${LANG_JAPANESE} "英語、スペイン語、ポルトガル語、ラテン語などのパブリックドメインおよびオープンライセンスの翻訳です。必要なものを選んでください。あとで Pillar からも追加できます(聖書パネル ▸ 翻訳の一覧 ▸ ほかの聖書を入手…)。"
+LangString SecMoreBiblesDesc ${LANG_ENGLISH} "Free Bibles in English and other languages. You can add them later too: Pillar ▸ Get more Bibles…"
+LangString SecMoreBiblesDesc ${LANG_KOREAN} "영어와 여러 언어의 무료 성경입니다. 나중에 Pillar ▸ 성경 더 받기…에서도 추가할 수 있습니다."
+LangString SecMoreBiblesDesc ${LANG_JAPANESE} "英語などの無料の聖書です。あとで Pillar ▸ ほかの聖書を入手… からも追加できます。"
 LangString SecMainDesc ${LANG_ENGLISH} "Pillar with the KJV, Korean (개역한글) and Japanese (口語訳) Bibles."
 LangString SecMainDesc ${LANG_KOREAN} "Pillar와 KJV, 개역한글, 口語訳 성경."
 LangString SecMainDesc ${LANG_JAPANESE} "Pillar と KJV、개역한글、口語訳の聖書。"

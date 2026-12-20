@@ -1,5 +1,8 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
+## Coming in the next version
+- Fixed: in the installer, the Bible names on the Components page were cut off. The list now uses the full width, with the description underneath.
+
 ## What's new in 1.3.1
 - **Mac: Syphon and Blackmagic outputs** (contributed by justin-small): when Pillar is built on a Mac it can share its output with Mac apps through Syphon (in OBS: a Syphon Client source) and send it to a Blackmagic DeckLink card. The release downloads are still for Windows.
 - **Updates from inside Pillar:** Pillar checks for a new version when it starts. **Download and install** gets it, checks it, installs it and reopens Pillar, keeping all your songs, playlists, themes, settings and Bibles; **Skip for now** puts an **Update** button at the top of the window for later. Also in Help ▸ **Check for updates…** and Settings ▸ Updates. (This version has to be installed by hand once; after that Pillar updates itself.)
