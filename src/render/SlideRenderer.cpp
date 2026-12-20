@@ -622,7 +622,9 @@ bool needsBackdrop(const Json &payload, const Json &settings) {
     if (!pj::truthy(pj::at(payload, "text"))) return false;
     Json T = themeFor(payload, settings);
     if (pj::boolean(pj::path(T, "box.blur"), "on") || Themes::isFxMode(pj::str(pj::at(T, "text"), "fillMode"))) return true;
-    for (const auto &o : pj::at(T, "objects"))
+    Json objs = pj::at(T, "objects").is_array() ? pj::at(T, "objects") : Json::array();
+    for (const auto &b : pj::at(payload, "boxes")) objs.push_back(b);
+    for (const auto &o : objs)
         if (pj::str(o, "id") != "main" && (pj::boolean(pj::path(o, "box.blur"), "on") || Themes::isFxMode(pj::str(pj::at(o, "text"), "fillMode"))))
             return true;
     return false;
@@ -642,6 +644,8 @@ void drawSlide(QPainter &painter, QSize size, const Json &payload, const Json &s
     bool hasMain = false;
     for (const auto &o : list) if (pj::str(o, "id") == "main") hasMain = true;
     if (!hasMain) list.push_back({{"id", "main"}});
+    // text boxes added on this slide (Advanced Edit ▸ Objects) go on top
+    for (const auto &b : pj::at(payload, "boxes")) list.push_back(b);
     const int idx = pj::integer(payload, "idx", -1);
     for (const auto &o : list) {
         if (pj::str(o, "id") == "main") {

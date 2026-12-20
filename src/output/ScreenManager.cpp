@@ -1,4 +1,6 @@
 #include "ScreenManager.h"
+#include <QPointer>
+#include <QTimer>
 
 #include "StageView.h"
 #include "VideoOutputs.h"
@@ -23,6 +25,11 @@ ScreenManager::ScreenManager(MediaEngine *engine, QObject *parent) : QObject(par
         emit displaysChanged();
     };
     connect(qApp, &QGuiApplication::screenAdded, this, changed);
+    // when the user switches to another program and back, make sure every projector is still showing
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState) {
+        for (auto &w : wins_)
+            if (w) QTimer::singleShot(50, w, &OutputWindow::keepShowing);
+    });
     connect(qApp, &QGuiApplication::screenRemoved, this, [changed](QScreen *) { QMetaObject::invokeMethod(qApp, changed, Qt::QueuedConnection); });
 }
 
@@ -272,12 +279,30 @@ void ScreenManager::createWindow(const Json &sc, OutputWindow::Kind kind, QScree
         w->setCursor(Qt::ArrowCursor);
         w->show();
     } else {
-        w->setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
-        w->setGeometry(target->geometry());
-        w->show();
+        // Stays on top and never takes the focus, so switching between programs on the main monitor
+        // doesn't minimize it or show the desktop on the projector
+        w->setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus | Qt::Tool);
+        w->setAttribute(Qt::WA_ShowWithoutActivating);
+        w->onDisplay = true;
+        // Put the window on its screen before it is shown: with displays at different scaling (a 4K TV
+        // at 150% next to a monitor at 100%) a window placed by geometry alone can open on the wrong
+        // display, or nowhere to be seen
+        w->winId();   // makes the native window, so it can be given a screen
         if (w->windowHandle()) w->windowHandle()->setScreen(target);
         w->setGeometry(target->geometry());
         w->showFullScreen();
+        // and check it got there (Windows sometimes moves it back while the display changes mode)
+        QPointer<OutputWindow> pw(w);
+        QPointer<QScreen> pt(target);
+        for (int ms : {400, 1500})
+            QTimer::singleShot(ms, this, [pw, pt] {
+                if (!pw || !pt || !pw->windowHandle()) return;
+                if (pw->windowHandle()->screen() == pt && pw->geometry() == pt->geometry()) return;
+                pw->showNormal();
+                pw->windowHandle()->setScreen(pt);
+                pw->setGeometry(pt->geometry());
+                pw->showFullScreen();
+            });
     }
     if (control_) control_->activateWindow();
 }

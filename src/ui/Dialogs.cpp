@@ -1,5 +1,6 @@
 // Song, text and slide editors, plus the Settings, Remote and Clear groups dialogs.
 #include "Dialogs.h"
+#include <QToolButton>
 
 #include "ControlWindow.h"
 #include "Style.h"
@@ -315,6 +316,20 @@ void ControlWindow::openSettings() {
     auto *theme = Style::button(Style::amp(t(QString::fromUtf8("Open the Shape & Text editor…"))), QString(), &d, true);
     f->addRow(t("Text style"), theme);
     connect(theme, &QPushButton::clicked, &d, [this, &d] { d.accept(); QTimer::singleShot(0, this, [this] { openThemeEditor("default"); }); });
+
+    // the theme each kind of item starts with (one for songs, one for presentations and sermons, one for Bible verses)
+    {
+        auto *hdr = new QLabel("<b>" + t("Default themes") + "</b>", &d);
+        f->addRow(QString(), hdr);
+        for (auto [kind, label] : {std::pair{"song", "Songs"}, std::pair{"pres", "Presentations & sermons"}, std::pair{"bible", "Bible verses"}}) {
+            QToolButton *b = defaultThemeButton(kind, &d);
+            f->addRow(Style::amp(t(label)), b);
+        }
+        auto *note = new QLabel(t("A song or presentation given its own theme keeps it."), &d);
+        note->setProperty("hint", true);
+        note->setWordWrap(true);
+        f->addRow(QString(), note);
+    }
 
     auto *trans = new QSpinBox(&d);
     trans->setRange(0, 3000);

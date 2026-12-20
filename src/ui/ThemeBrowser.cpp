@@ -385,3 +385,85 @@ void ControlWindow::toggleThemeBrowser(int slide) {
     themeBrowser_->raise();
     themeBrowser_->activateWindow();
 }
+
+// =====================================================================================
+// default theme for each kind of item (songs, presentations & sermons, Bible verses)
+// =====================================================================================
+namespace {
+const char *sampleKind(const QString &kind) { return kind == "bible" ? "scripture" : kind == "song" ? "lyrics" : "text"; }
+}  // namespace
+
+QToolButton *ControlWindow::defaultThemeButton(const QString &kind, QWidget *parent) {
+    auto *b = new QToolButton(parent);
+    b->setObjectName("defTheme_" + kind);
+    b->setProperty("kind", kind);
+    b->setPopupMode(QToolButton::InstantPopup);
+    b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    b->setIconSize(QSize(96, 54));
+    b->setAutoRaise(false);
+    b->setStyleSheet("QToolButton::menu-indicator { image: none; width: 0; }");   // the text ends in ▾ already
+    b->setToolTip(t(kind == "song"    ? "The theme every song starts with"
+                    : kind == "bible" ? "The theme Bible verses use"
+                                      : "The theme every presentation and sermon starts with"));
+    auto *menu = new QMenu(b);
+    b->setMenu(menu);
+    connect(menu, &QMenu::aboutToShow, b, [this, b, menu, kind] {
+        menu->clear();
+        const QString sel = pj::str(pj::at(S(), "themeFor"), ss(kind).c_str());
+        Json s = previewSettings();
+        s["transition"] = 0;
+        auto icon = [&](const Json &theme) {
+            Json payload = Themes::sampleFor(sampleKind(kind));
+            payload["theme"] = theme.is_object() ? theme : pj::at(S(), "theme");
+            QImage img = SlideRenderer::renderImage(QSize(192, 108), payload, s);
+            img.setDevicePixelRatio(2);
+            return QIcon(QPixmap::fromImage(img));
+        };
+        auto pick = [this, kind](const QString &ref) { setDefaultLayout(kind, ref); };
+        QAction *def = menu->addAction(icon(Json()), t("Default theme"), b, [pick] { pick(QString()); });
+        def->setCheckable(true);
+        def->setChecked(sel.isEmpty() || !findLayout(sel));
+        for (const auto &th : pj::at(st(), "themes")) {
+            const Json &ls = pj::at(th, "slides");
+            if (ls.empty()) continue;
+            QMenu *sub = ls.size() > 1 ? menu->addMenu(pj::str(th, "name")) : menu;
+            for (const auto &l : ls) {
+                const QString ref = pj::str(th, "id") + "/" + pj::str(l, "id");
+                const QString name = ls.size() > 1 ? pj::str(l, "name") : pj::str(th, "name") + QString::fromUtf8(" ▸ ") + pj::str(l, "name");
+                QAction *a = sub->addAction(icon(pj::at(l, "theme")), name, b, [pick, ref] { pick(ref); });
+                a->setCheckable(true);
+                a->setChecked(ref == sel);
+                if (ref == sel && sub != menu) sub->setTitle(QString::fromUtf8("● ") + sub->title());
+            }
+        }
+        menu->addSeparator();
+        menu->addAction(QString::fromUtf8("✎  ") + t(QString::fromUtf8("Edit this theme…")), b, [this, sel] {
+            if (findLayout(sel)) openThemeEditor("theme:" + sel, layoutName(sel));
+            else openThemeEditor("default");
+            paintDefaultThemeButtons();
+        });
+        menu->addAction(QString::fromUtf8("▦  ") + t(QString::fromUtf8("All themes…")), b, [this] { toggleThemeBrowser(-1); });
+    });
+    defThemeBtns_.push_back(b);
+    paintDefaultThemeButtons();
+    return b;
+}
+
+void ControlWindow::paintDefaultThemeButtons() {
+    Json s = previewSettings();
+    s["transition"] = 0;
+    for (auto it = defThemeBtns_.begin(); it != defThemeBtns_.end();) {
+        QToolButton *b = *it;
+        if (!b) { it = defThemeBtns_.erase(it); continue; }
+        ++it;
+        const QString kind = b->property("kind").toString();
+        const QString ref = pj::str(pj::at(S(), "themeFor"), ss(kind).c_str());
+        Json *l = findLayout(ref);
+        Json payload = Themes::sampleFor(sampleKind(kind));
+        payload["theme"] = l && pj::at(*l, "theme").is_object() ? pj::at(*l, "theme") : pj::at(S(), "theme");
+        QImage img = SlideRenderer::renderImage(QSize(192, 108), payload, s);
+        img.setDevicePixelRatio(2);
+        b->setIcon(QIcon(QPixmap::fromImage(img)));
+        b->setText((l ? layoutName(ref) : t("Default theme")) + QString::fromUtf8("  ▾"));
+    }
+}

@@ -28,6 +28,9 @@
 #include <cmath>
 
 #include "ThemeBrowser.h"
+#include "ThemeEditor.h"
+#include <QMouseEvent>
+#include <QToolButton>
 #include "core/Store.h"
 #include "output/OutputWindow.h"
 #include "output/ScreenManager.h"
@@ -221,6 +224,15 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         wait(1200);
         OutputWindow *out = w->screens()->firstAudience();
         check(out != nullptr, "audience window opens");
+        if (out) {   // a projector that Windows minimizes (switching programs) comes straight back
+            out->onDisplay = true;
+            out->showMinimized();
+            wait(600);
+            check(!(out->windowState() & Qt::WindowMinimized) && out->isVisible(), "a minimized projector screen puts itself back");
+            out->onDisplay = false;
+            out->showNormal();
+            wait(300);
+        }
         if (out) out->grab().save(QDir(dir).filePath("05-projector.png"));
         w->setPreviewScreen("stage");
         wait(900);
@@ -1101,6 +1113,215 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         chk(pj::str(pj::at(w->slides_[0].media, "props"), "fit") == "fill", "the slide shows the picture with its own settings", QString::fromStdString(w->slides_[0].media.dump()).left(200));
         chk(meanDiff(thumbBefore, thumbAfter) > 2.0, "the slide's thumbnail changes", QString::number(meanDiff(thumbBefore, thumbAfter)));
         chk(videoTabHidden, "a picture has no video and audio settings to change", QString());
+
+        // ---- text boxes over a slide (a prayer list), moved with the mouse; one slide's own look ----
+        {
+            const QString prid = qs(uid());
+            pj::arr(w->st(), "presentations").push_back({{"id", ss(prid)}, {"libId", libs.empty() ? Json("") : libs[0]["id"]}, {"title", "Advanced Edit prayer list"},
+                                                         {"text", "Prayer list\n\nSecond slide\n\nThird slide"}});
+            w->openPres(prid);
+            wait(200);
+            auto boxesAt = [&](int i) { return pj::at(w->slideAction(*w->curItem(), i), "boxes"); };
+            QString typed;
+            double xBefore = -1, xAfter = -1;
+            bool editorBoxShown = false;
+            QImage aeBefore, aeAfter;
+            QTimer::singleShot(1200, qApp, [&] {
+                QWidget *m = QApplication::activeModalWidget();
+                if (!m || m->objectName() != "advancedEdit") return;
+                auto *text = m->findChild<QPlainTextEdit *>("aeBoxText");
+                auto *preview = m->findChild<QLabel *>("aePreview");
+                auto *boxes = m->findChild<QListWidget *>("aeBoxes");
+                if (!text || !preview || !boxes) return;
+                aeBefore = preview->pixmap().toImage();
+                text->setFocus();
+                text->setPlainText("Jim Smith\nMary Jones");
+                wait(900);
+                typed = boxesAt(0).size() == 1 ? pj::str(boxesAt(0)[0], "content") : QString();
+                aeAfter = preview->pixmap().toImage();
+                editorBoxShown = boxes->count() == 1 && boxes->item(0)->text().contains("Jim Smith");
+                // drag the box 20% of the slide to the right
+                const Json bx = pj::at(boxesAt(0)[0], "box");
+                xBefore = pj::num(bx, "x");
+                const QSizeF ps = preview->pixmap().deviceIndependentSize();
+                const QRectF sr(QPointF((preview->width() - ps.width()) / 2.0, (preview->height() - ps.height()) / 2.0), ps);
+                const QPointF c(sr.left() + (pj::num(bx, "x") + pj::num(bx, "w") / 2) * sr.width() / 100.0,
+                                sr.top() + (pj::num(bx, "y") + pj::num(bx, "h") / 2) * sr.height() / 100.0);
+                const QPointF to = c + QPointF(sr.width() * 0.2, 0);
+                auto send = [&](QEvent::Type ty, QPointF at, Qt::MouseButtons bs) {
+                    QMouseEvent ev(ty, at, preview->mapToGlobal(at), Qt::LeftButton, bs, Qt::NoModifier);
+                    QApplication::sendEvent(preview, &ev);
+                };
+                send(QEvent::MouseButtonPress, c, Qt::LeftButton);
+                send(QEvent::MouseMove, (c + to) / 2, Qt::LeftButton);
+                send(QEvent::MouseMove, to, Qt::LeftButton);
+                send(QEvent::MouseButtonRelease, to, Qt::NoButton);
+                wait(300);
+                xAfter = pj::num(pj::at(boxesAt(0)[0], "box"), "x");
+                m->grab().save(QDir(dir).filePath("45-text-boxes.png"));
+                m->close();
+            });
+            w->openAdvancedEdit(0, true);
+            wait(200);
+            chk(typed == "Jim Smith\nMary Jones" && editorBoxShown, "Advanced Edit: a text box typed into is kept with the slide", typed);
+            chk(meanDiff(aeBefore, aeAfter) > 0.3, "the editor's picture shows the typed names", QString::number(meanDiff(aeBefore, aeAfter)));
+            chk(xAfter > xBefore + 15 && xAfter < xBefore + 25, "a text box can be dragged to a new place", QString("%1 -> %2").arg(xBefore).arg(xAfter));
+            chk(boxesAt(1).empty() && w->slides_[0].boxes.size() == 1 && w->slides_[1].boxes.empty(), "the text box is on that slide only", QString());
+            // live: the box is drawn over the slide
+            w->goLive(0);
+            wait(300);
+            const Json lp = w->lastPayload_;
+            chk(pj::at(lp, "boxes").size() == 1, "the live slide carries its text box", QString::fromStdString(lp.dump()).left(200));
+            Json noBox = lp;
+            noBox.erase("boxes");
+            const QImage withImg = SlideRenderer::renderImage(QSize(640, 360), lp, w->previewSettings());
+            const QImage withoutImg = SlideRenderer::renderImage(QSize(640, 360), noBox, w->previewSettings());
+            chk(meanDiff(withImg, withoutImg) > 0.3, "the text box is drawn on the slide", QString::number(meanDiff(withImg, withoutImg)));
+            withImg.save(QDir(dir).filePath("46-text-box-slide.png"));
+            // right-click → Add text box…
+            int onSlide2 = -1;
+            QTimer::singleShot(1200, qApp, [&] {
+                QWidget *m = QApplication::activeModalWidget();
+                if (!m || m->objectName() != "advancedEdit") return;
+                onSlide2 = int(boxesAt(1).size());
+                m->close();
+            });
+            w->slideCtxAction("addbox", 1);
+            wait(200);
+            chk(onSlide2 == 1, "right-click Add text box… adds one to that slide", QString::number(onSlide2));
+            // the boxes move with their slides: Duplicate copies, slides after shift down
+            w->slideCtxAction("dup", 0);
+            wait(200);
+            chk(w->slides_.size() == 4 && boxesAt(0).size() == 1 && boxesAt(1).size() == 1 && boxesAt(2).size() == 1 && boxesAt(3).empty(),
+                "Duplicate slide keeps the text boxes with their slides",
+                QString::fromStdString(pj::at(*w->themeSource(*w->curItem()), "slideActions").dump()).left(300));
+            {
+                Json o = {{"slideActions", {{"0", {{"a", 0}}}, {"1", {{"a", 1}}}, {"2", {{"a", 2}}}}}};
+                ControlWindow::shiftSlideActions(o, 1, -1);
+                chk(pj::num(o["slideActions"]["1"], "a") == 2 && o["slideActions"].size() == 2, "deleting a slide takes its settings with it", QString::fromStdString(o.dump()));
+            }
+            // Shape, box & objects… from Advanced Edit: this slide only
+            const double other0 = pj::num(pj::at(Themes::normTheme(w->themeForSlide(*w->curItem(), 0)), "text"), "size");
+            bool slideScope = false;
+            QTimer::singleShot(900, qApp, [&] {
+                auto *ed = qobject_cast<ThemeEditor *>(QApplication::activeModalWidget());
+                if (!ed) return;
+                for (auto *c : ed->findChildren<QComboBox *>())
+                    if (c->currentText().contains("slide 3")) slideScope = true;
+                ed->T()["text"]["size"] = 123;
+                ed->changed(true);
+                ed->grab().save(QDir(dir).filePath("47-one-slide-theme.png"));
+                ed->close();
+            });
+            Json smp = w->slides_[2].renderPayload(2);
+            w->openThemeEditor("slide", QString(), smp, false, 2);
+            wait(200);
+            const Json own = pj::at(w->slideAction(*w->curItem(), 2), "theme");
+            chk(slideScope, "Shape, box & objects… opens on this slide only", QString());
+            chk(pj::num(pj::at(own, "text"), "size") == 123, "a change there is kept with that slide", QString::fromStdString(own.dump()).left(200));
+            chk(pj::num(pj::at(Themes::normTheme(w->themeForSlide(*w->curItem(), 2)), "text"), "size") == 123 &&
+                    pj::num(pj::at(Themes::normTheme(w->themeForSlide(*w->curItem(), 0)), "text"), "size") == other0 &&
+                    !pj::at(*w->findPres(prid), "theme").is_object(),
+                "the other slides of the presentation are unchanged", QString::number(other0));
+            w->clearAll();
+        }
+
+        // ---- the theme each kind of item starts with: songs, presentations & sermons, Bible verses ----
+        {
+            const Json savedFor = pj::at(w->S(), "themeFor"), savedRef = pj::at(w->S(), "bibleRef");
+            w->S()["bibleRef"] = "theme";
+            QStringList refs;
+            for (const auto &th : pj::at(w->st(), "themes"))
+                for (const auto &l : pj::at(th, "slides")) refs << pj::str(th, "id") + "/" + pj::str(l, "id");
+            QStringList names;
+            for (const QString &r : refs) names << pj::str(*w->findLayout(r), "name");
+            QString bibleRef;   // one whose name no other layout has, to find it in the menu by name
+            for (int i = refs.size() - 1; i >= 0 && bibleRef.isEmpty(); --i) if (names.count(names[i]) == 1) bibleRef = refs[i];
+            const QString songRef = refs.value(1) == bibleRef ? refs.value(2) : refs.value(1);
+            auto layoutTheme = [&](const QString &ref) { Json *l = w->findLayout(ref); return Themes::normTheme(l ? pj::at(*l, "theme") : Json()); };
+            // Bible panel ▸ Theme: pick from its menu
+            w->showBible(true);
+            wait(200);
+            auto *btn = w->findChild<QToolButton *>("bibleTheme");
+            bool picked = false;
+            if (btn && btn->menu()) {
+                emit btn->menu()->aboutToShow();
+                std::function<void(QMenu *)> walk = [&](QMenu *m) {
+                    for (QAction *a : m->actions()) {
+                        if (a->menu()) walk(a->menu());
+                        else if (!picked && a->isCheckable() && a->text().contains(pj::str(*w->findLayout(bibleRef), "name"))) {
+                            // the menu lists the layouts; pick the one named like bibleRef's (check it's the right one after)
+                            a->trigger();
+                            picked = pj::str(pj::at(w->S(), "themeFor"), "bible") == bibleRef;
+                        }
+                    }
+                };
+                walk(btn->menu());
+            }
+            if (!picked) w->setDefaultLayout("bible", bibleRef);
+            chk(btn != nullptr && picked, "the Bible panel's Theme menu picks the theme Bible verses use", btn ? btn->text() : QString("no button"));
+            chk(btn && btn->text().contains(pj::str(*w->findLayout(bibleRef), "name")), "the button shows the chosen theme", btn ? btn->text() : QString());
+            w->openPassage(42, 3, 16, 16);
+            wait(200);
+            chk(Themes::normTheme(w->themeForSlide(*w->curItem(), 0)) == layoutTheme(bibleRef), "a Bible passage uses the Bible theme", w->layoutName(bibleRef));
+            if (btn) btn->window()->grab().save(QDir(dir).filePath("48-bible-theme.png"));
+            w->showBible(false);
+            // songs one theme, presentations another
+            w->setDefaultLayout("song", songRef);
+            w->setDefaultLayout("pres", QString());
+            const QString nsid = qs(uid()), npid = qs(uid());
+            pj::arr(w->st(), "songs").push_back({{"id", ss(nsid)}, {"title", "Advanced Edit new song"}, {"lyrics", "[Verse 1]\nWords"}});
+            pj::arr(w->st(), "presentations").push_back({{"id", ss(npid)}, {"libId", libs.empty() ? Json("") : libs[0]["id"]}, {"title", "Advanced Edit sermon"}, {"text", "Point one"}});
+            w->openSong(nsid);
+            wait(100);
+            const bool songOk = Themes::normTheme(w->themeForSlide(*w->curItem(), 0)) == layoutTheme(songRef);
+            w->openPres(npid);
+            wait(100);
+            const Json presTh = w->themeForSlide(*w->curItem(), 0);   // none of its own: the main theme
+            const bool presOk = (!presTh.is_object() || Themes::normTheme(presTh) == Themes::normTheme(pj::at(w->S(), "theme"))) &&
+                                Themes::normTheme(presTh.is_object() ? presTh : pj::at(w->S(), "theme")) != layoutTheme(songRef);
+            chk(songOk && presOk, "a new song starts with the songs' theme, a presentation with its own default", QString("%1 %2").arg(songOk).arg(presOk));
+            // Settings ▸ Default themes
+            bool three = false;
+            QTimer::singleShot(700, qApp, [&] {
+                QWidget *m = QApplication::activeModalWidget();
+                if (!m) return;
+                three = m->findChild<QToolButton *>("defTheme_song") && m->findChild<QToolButton *>("defTheme_pres") && m->findChild<QToolButton *>("defTheme_bible");
+                m->grab().save(QDir(dir).filePath("49-default-themes.png"));
+                m->close();
+            });
+            w->openSettings();
+            chk(three, "Settings has a default theme for songs, presentations & sermons and Bible verses", QString());
+            w->S()["themeFor"] = savedFor;
+            w->S()["bibleRef"] = savedRef;
+            w->pushSettings();
+            w->clearAll();
+        }
+
+        // ---- the audience and stage screens' on/off buttons under the live preview ----
+        {
+            auto *aud = w->findChild<QPushButton *>("audienceOnOff");
+            auto *stg = w->findChild<QPushButton *>("stageOnOff");
+            const bool aWas = w->outputOpen_, sWas = w->stageOpen_;
+            bool flips = false, labels = false;
+            if (aud && stg) {
+                aud->click();
+                wait(300);
+                const bool a1 = w->outputOpen_ != aWas && aud->text().contains(w->outputOpen_ ? "On" : "Off");
+                stg->click();
+                wait(300);
+                const bool s1 = w->stageOpen_ != sWas && stg->text().contains(w->stageOpen_ ? "On" : "Off");
+                labels = a1 && s1;
+                aud->click();
+                stg->click();
+                wait(300);
+                flips = w->outputOpen_ == aWas && w->stageOpen_ == sWas;
+            }
+            chk(aud && stg && labels && flips, "the buttons under the live preview turn the audience and stage screens on and off",
+                QString("%1 %2 %3 %4").arg(aud != nullptr).arg(stg != nullptr).arg(labels).arg(flips));
+            chk(pj::boolean(w->S(), "audienceOn") == w->outputOpen_ && pj::boolean(w->S(), "stageOn") == w->stageOpen_,
+                "whether the screens are on is remembered for next time", QString());
+        }
 
         // ---- sharing ----
         pj::setPath(songJ(), "textStyle.font", ss(fam));   // the song uses the added font

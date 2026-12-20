@@ -61,6 +61,16 @@ QWidget *ControlWindow::buildRight() {
     stagePreview_->hide();
     v->addWidget(stagePreview_);
     auto *pvRow = new QHBoxLayout;
+    // the screens themselves: on or off (as the toolbar's Live button and F5 do for the audience)
+    btnAudOn_ = Style::button(QString(), t("Turn the audience screens on or off (F5)"), w);
+    btnAudOn_->setObjectName("audienceOnOff");
+    btnStgOn_ = Style::button(QString(), t("Turn the stage screens on or off"), w);
+    btnStgOn_->setObjectName("stageOnOff");
+    connect(btnAudOn_, &QPushButton::clicked, this, [this] { setGroup("audience", !outputOpen_); });
+    connect(btnStgOn_, &QPushButton::clicked, this, [this] { setGroup("stage", !stageOpen_); });
+    pvRow->addWidget(btnAudOn_);
+    pvRow->addWidget(btnStgOn_);
+    paintScreenToggles();
     pvRow->addStretch(1);
     btnPvScreen_ = Style::button(t("Audience") + QString::fromUtf8(" ▾"), t("What the preview shows"), w);
     btnPvScreen_->setFlat(true);
@@ -270,4 +280,15 @@ void ControlWindow::updatePreviewScreen() {
     QPixmap pm = QPixmap::fromImage(img);
     pm.setDevicePixelRatio(stagePreview_->devicePixelRatioF());
     stagePreview_->setPixmap(pm);
+}
+
+void ControlWindow::paintScreenToggles() {
+    auto paint = [](QPushButton *b, const QString &name, bool on) {
+        if (!b) return;
+        b->setText(QString::fromUtf8(on ? "● " : "○ ") + name + "  " + (on ? t("On") : t("Off")));
+        b->setStyleSheet(on ? "QPushButton { color:#ffffff; background:#1f7a3a; border:1px solid #2fa152; }"
+                            : "QPushButton { color:#c3cad5; }");
+    };
+    paint(btnAudOn_, t("Audience"), outputOpen_);
+    paint(btnStgOn_, t("Stage"), stageOpen_);
 }

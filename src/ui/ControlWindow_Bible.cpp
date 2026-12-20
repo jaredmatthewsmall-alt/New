@@ -117,6 +117,14 @@ QWidget *ControlWindow::buildBiblePanel() {
     r2->addSpacing(10);
     r2->addWidget(lbl(t("Reference")));
     r2->addWidget(bibleRefPos_);
+    r2->addSpacing(10);
+    r2->addWidget(lbl(t("Theme")));
+    {   // the look Bible verses use, picked here (like ProPresenter's Bible slide options)
+        QToolButton *th = defaultThemeButton("bible", w);
+        th->setIconSize(QSize(48, 27));
+        th->setObjectName("bibleTheme");
+        r2->addWidget(th);
+    }
     r2->addStretch(2);
     v->addLayout(r2);
     paintVerseBtn();
@@ -739,6 +747,7 @@ void ControlWindow::addScriptureToPres() {
         add.push_back(s);
     }
     slides.insert(slides.begin() + at, add.begin(), add.end());
+    shiftSlideActions(*obj, at, int(add.size()));
     scriptureAt_ = at + int(add.size());
     (*obj)[field] = ss(Slides::toText(slides));
     saveSoon();

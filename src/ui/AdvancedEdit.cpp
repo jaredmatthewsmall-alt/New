@@ -31,9 +31,16 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
 #include <QPlainTextEdit>
+#include <QCheckBox>
+#include <QPointer>
+#include <cmath>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QGridLayout>
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QSplitter>
@@ -58,19 +65,143 @@ void erasePath(Json &j, const std::string &path) {
     if (j[head].is_object() && j[head].empty()) j.erase(head);
 }
 
-// The preview picture, scaled to the label's size
+// The preview picture, scaled to the label's size. The slide's own text boxes (Objects) are outlined on
+// it and can be picked, dragged and resized with the mouse, nudged with the arrow keys and deleted.
 class Preview : public QLabel {
 public:
     using QLabel::QLabel;
+    std::vector<QRectF> boxes;   // in percent of the slide, like the boxes' own x, y, w, h
+    int sel = -1;
+    std::function<void(int)> onSelect;                    // -1: none
+    std::function<void(int, const QRectF &, bool)> onMove;  // while dragging (done = false), and when let go
+    std::function<void(int)> onOpen;                      // double-click: type in it
+    std::function<void(int)> onDelete;
+
     void setImage(const QImage &img) {
         img_ = img;
         repaintImage();
+    }
+    // Where the slide picture is drawn in the label
+    QRectF slideRect() const {
+        const QPixmap pm = pixmap();
+        if (pm.isNull()) return QRectF();
+        const QSizeF s = pm.deviceIndependentSize();
+        return QRectF(QPointF((width() - s.width()) / 2.0, (height() - s.height()) / 2.0), s);
+    }
+    QRectF toWidget(const QRectF &pc) const {
+        const QRectF r = slideRect();
+        return QRectF(r.left() + pc.x() * r.width() / 100.0, r.top() + pc.y() * r.height() / 100.0, pc.width() * r.width() / 100.0,
+                      pc.height() * r.height() / 100.0);
     }
 
 protected:
     void resizeEvent(QResizeEvent *e) override {
         QLabel::resizeEvent(e);
         repaintImage();
+    }
+    void paintEvent(QPaintEvent *e) override {
+        QLabel::paintEvent(e);
+        if (boxes.empty()) return;
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        for (int i = 0; i < int(boxes.size()); ++i) {
+            const QRectF r = toWidget(boxes[i]);
+            if (i == sel) {
+                p.setPen(QPen(QColor("#fdc906"), 1.5));
+                p.setBrush(Qt::NoBrush);
+                p.drawRect(r);
+                p.setBrush(QColor("#fdc906"));
+                for (const QPointF &c : {r.topLeft(), r.topRight(), r.bottomLeft(), r.bottomRight()}) p.drawRect(QRectF(c - QPointF(4, 4), QSizeF(8, 8)));
+            } else {
+                p.setPen(QPen(QColor(140, 180, 255, 200), 1, Qt::DashLine));
+                p.setBrush(Qt::NoBrush);
+                p.drawRect(r);
+            }
+        }
+    }
+    // which corner (0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right) of the chosen box is under the mouse
+    int cornerAt(const QPointF &pos) const {
+        if (sel < 0 || sel >= int(boxes.size())) return -1;
+        const QRectF r = toWidget(boxes[sel]);
+        const QPointF cs[] = {r.topLeft(), r.topRight(), r.bottomLeft(), r.bottomRight()};
+        for (int k = 0; k < 4; ++k)
+            if (std::abs(pos.x() - cs[k].x()) <= 7 && std::abs(pos.y() - cs[k].y()) <= 7) return k;
+        return -1;
+    }
+    int boxAt(const QPointF &pos) const {
+        for (int i = int(boxes.size()) - 1; i >= 0; --i)   // the top one first
+            if (toWidget(boxes[i]).adjusted(-3, -3, 3, 3).contains(pos)) return i;
+        return -1;
+    }
+    void mousePressEvent(QMouseEvent *e) override {
+        setFocus();
+        if (e->button() != Qt::LeftButton) return;
+        corner_ = cornerAt(e->position());
+        if (corner_ < 0) {
+            const int i = boxAt(e->position());
+            if (i != sel) {
+                sel = i;
+                if (onSelect) onSelect(i);
+                update();
+            }
+        }
+        dragging_ = sel >= 0 && sel < int(boxes.size());
+        moved_ = false;
+        start_ = e->position();
+        startBox_ = dragging_ ? boxes[sel] : QRectF();
+    }
+    void mouseMoveEvent(QMouseEvent *e) override {
+        if (!dragging_) {
+            setCursor(cornerAt(e->position()) == 0 || cornerAt(e->position()) == 3 ? Qt::SizeFDiagCursor
+                      : cornerAt(e->position()) >= 0                              ? Qt::SizeBDiagCursor
+                      : boxAt(e->position()) >= 0                                 ? Qt::SizeAllCursor
+                                                                                  : Qt::ArrowCursor);
+            return;
+        }
+        const QRectF sr = slideRect();
+        if (sr.width() < 1) return;
+        const double dx = (e->position().x() - start_.x()) * 100.0 / sr.width(), dy = (e->position().y() - start_.y()) * 100.0 / sr.height();
+        if (!moved_ && std::hypot(e->position().x() - start_.x(), e->position().y() - start_.y()) < 3) return;
+        moved_ = true;
+        QRectF r = startBox_;
+        if (corner_ < 0) {
+            r.moveTo(std::clamp(r.x() + dx, -r.width() + 2, 98.0), std::clamp(r.y() + dy, -r.height() + 2, 98.0));
+        } else {
+            if (corner_ == 0 || corner_ == 2) r.setLeft(std::min(r.left() + dx, r.right() - 2));
+            else r.setRight(std::max(r.right() + dx, r.left() + 2));
+            if (corner_ == 0 || corner_ == 1) r.setTop(std::min(r.top() + dy, r.bottom() - 2));
+            else r.setBottom(std::max(r.bottom() + dy, r.top() + 2));
+        }
+        boxes[sel] = r;
+        update();
+        if (onMove) onMove(sel, r, false);
+    }
+    void mouseReleaseEvent(QMouseEvent *) override {
+        if (dragging_ && moved_ && onMove && sel >= 0 && sel < int(boxes.size())) onMove(sel, boxes[sel], true);
+        dragging_ = moved_ = false;
+    }
+    void mouseDoubleClickEvent(QMouseEvent *e) override {
+        const int i = boxAt(e->position());
+        if (i >= 0 && onOpen) onOpen(i);
+    }
+    void keyPressEvent(QKeyEvent *e) override {
+        if (sel < 0 || sel >= int(boxes.size())) return QLabel::keyPressEvent(e);
+        if (e->key() == Qt::Key_Delete || e->key() == Qt::Key_Backspace) {
+            if (onDelete) onDelete(sel);
+            return;
+        }
+        const double step = e->modifiers() & Qt::ShiftModifier ? 2.0 : 0.5;
+        QRectF r = boxes[sel];
+        switch (e->key()) {
+        case Qt::Key_Left: r.translate(-step, 0); break;
+        case Qt::Key_Right: r.translate(step, 0); break;
+        case Qt::Key_Up: r.translate(0, -step); break;
+        case Qt::Key_Down: r.translate(0, step); break;
+        default: return QLabel::keyPressEvent(e);
+        }
+        boxes[sel] = r;
+        update();
+        if (onMove) onMove(sel, r, true);
     }
 
 private:
@@ -85,10 +216,14 @@ private:
         setPixmap(pm);
     }
     QImage img_;
+    bool dragging_ = false, moved_ = false;
+    int corner_ = -1;
+    QPointF start_;
+    QRectF startBox_;
 };
 }  // namespace
 
-void ControlWindow::openAdvancedEdit(int start) {
+void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     if (!cur_.on || slides_.empty()) { toast("Open a song or presentation first."); return; }
     Json *item0 = curItem();
     if (!item0 || !themeSource(*item0)) { toast("Open a song or presentation first."); return; }
@@ -108,11 +243,14 @@ void ControlWindow::openAdvancedEdit(int start) {
     h2->setStyleSheet("font-size:14pt; font-weight:700;");
     auto *titleL = new QLabel(cur_.title, &d);
     titleL->setProperty("hint", true);
+    auto *addBoxTop = Style::button(QString::fromUtf8("＋ T  ") + t("Text box"), t("Add a text box on top of this slide (for names, notes, a prayer list …)"), &d);
+    addBoxTop->setObjectName("aeAddBoxTop");
     auto *shapeBtn = Style::button(Style::amp(nm("Shape, box & objects…")), nm("The full Shape & Text editor for this slide's style: the text box, its fill and objects"), &d);
     auto *doneBtn = Style::button(t("Done"), QString(), &d, true);
     head->addWidget(h2);
     head->addWidget(titleL);
     head->addStretch(1);
+    head->addWidget(addBoxTop);
     head->addWidget(shapeBtn);
     head->addWidget(doneBtn);
     v->addLayout(head);
@@ -192,7 +330,7 @@ void ControlWindow::openAdvancedEdit(int start) {
         Json *it = item();
         if (!it || i < 0 || i >= int(slides_.size())) return QImage();
         const Slide &sl = slides_[i];
-        Json payload = sl.hasMedia() && sl.text.isEmpty() ? Json{{"text", ""}} : sl.renderPayload(i);
+        Json payload = sl.hasMedia() && sl.text.isEmpty() && !sl.boxes.is_array() ? Json{{"text", ""}} : sl.renderPayload(i);
         payload["theme"] = themeForSlide(*it, i);
         const Json m = slideMedia(i);
         ThumbCache::instance().beginPaint();
@@ -581,6 +719,307 @@ void ControlWindow::openAdvancedEdit(int start) {
     mediaScroll->setWidget(mediaW);
     tabs->addTab(mediaScroll, t("Media"));
 
+    // ================= Objects tab: text boxes on top of the slide =================
+    // Kept with the slide (slideActions[i].boxes) in the same form as a theme's text objects, and drawn
+    // over the slide's words wherever the slide is shown.
+    auto *objScroll = new QScrollArea;
+    objScroll->setWidgetResizable(true);
+    objScroll->setFrameShape(QFrame::NoFrame);
+    objScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *objW = new QWidget;
+    objScroll->setWidget(objW);
+    auto *ov = new QVBoxLayout(objW);
+    ov->setSpacing(6);
+    ov->addWidget(new QLabel("<b>" + t("Text boxes on this slide") + "</b>", objW));
+    auto *objHint = new QLabel(t("Add text on top of the slide, such as names for a prayer list. Drag a box on the slide to move it, drag a corner to resize it. Arrow keys nudge it; Delete removes it."), objW);
+    objHint->setProperty("hint", true);
+    objHint->setWordWrap(true);
+    ov->addWidget(objHint);
+    auto *objBtns = new QHBoxLayout;
+    auto *addBox = Style::button(QString::fromUtf8("＋ ") + t("Text box"), t("Add a text box to this slide"), objW, true);
+    addBox->setObjectName("aeAddBox");
+    auto *dupBox = Style::button(t("Duplicate"), QString(), objW);
+    dupBox->setObjectName("aeDupBox");
+    auto *delBox = Style::button(t("Delete"), QString(), objW);
+    delBox->setObjectName("aeDelBox");
+    objBtns->addWidget(addBox);
+    objBtns->addWidget(dupBox);
+    objBtns->addWidget(delBox);
+    objBtns->addStretch(1);
+    ov->addLayout(objBtns);
+    auto *boxList = new QListWidget(objW);
+    boxList->setObjectName("aeBoxes");
+    boxList->setMaximumHeight(120);
+    ov->addWidget(boxList);
+    auto *boxEd = new QWidget(objW);
+    auto *bv = new QVBoxLayout(boxEd);
+    bv->setContentsMargins(0, 0, 0, 0);
+    auto *boxText = new QPlainTextEdit(boxEd);
+    boxText->setObjectName("aeBoxText");
+    boxText->setPlaceholderText(t("Type here (one name per line)"));
+    boxText->setMinimumHeight(110);
+    bv->addWidget(boxText);
+    auto *bform = new QFormLayout;
+    bform->setLabelAlignment(Qt::AlignRight);
+    auto *boxFont = new QFontComboBox(boxEd);
+    boxFont->setObjectName("aeBoxFont");
+    boxFont->setEditable(true);
+    boxFont->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    boxFont->setMinimumContentsLength(8);
+    bform->addRow(t("Font"), boxFont);
+    auto *boxSize = new QSpinBox(boxEd);
+    boxSize->setObjectName("aeBoxSize");
+    boxSize->setRange(8, 400);
+    auto *boxColor = Style::button(QString(), t("Text colour"), boxEd);
+    boxColor->setObjectName("aeBoxColor");
+    boxColor->setFixedWidth(46);
+    auto *boxBold = new QCheckBox(t("Bold"), boxEd);
+    boxBold->setObjectName("aeBoxBold");
+    auto *boxAlign = new QComboBox(boxEd);
+    boxAlign->setObjectName("aeBoxAlign");
+    boxAlign->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    boxAlign->setMinimumContentsLength(5);
+    for (auto [k, l] : {std::pair{"left", "Left"}, std::pair{"center", "Centre"}, std::pair{"right", "Right"}}) boxAlign->addItem(t(l), QString(k));
+    {
+        auto *w = new QWidget(boxEd);
+        auto *h = new QHBoxLayout(w);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->addWidget(boxSize);
+        h->addWidget(boxColor);
+        h->addWidget(boxBold);
+        h->addWidget(boxAlign, 1);
+        bform->addRow(t("Size"), w);
+    }
+    QDoubleSpinBox *boxPos[4];
+    {
+        auto *w = new QWidget(boxEd);
+        auto *h = new QGridLayout(w);   // two by two, so it fits a narrow panel
+        h->setContentsMargins(0, 0, 0, 0);
+        const char *keys[4] = {"X", "Y", "W", "H"};
+        for (int k = 0; k < 4; ++k) {
+            boxPos[k] = new QDoubleSpinBox(w);
+            boxPos[k]->setObjectName(QString("aeBox%1").arg(keys[k]));
+            boxPos[k]->setRange(k < 2 ? -50 : 2, k < 2 ? 100 : 150);
+            boxPos[k]->setDecimals(1);
+            boxPos[k]->setSuffix("%");
+            boxPos[k]->setPrefix(QString(keys[k]) + " ");
+            h->addWidget(boxPos[k], k / 2, k % 2);
+        }
+        bform->addRow(t("Position"), w);
+    }
+    bv->addLayout(bform);
+    auto *toAll = Style::button(t("Put this box on every slide"), t("Copy this text box to the other slides of this song or presentation"), boxEd);
+    toAll->setObjectName("aeBoxToAll");
+    bv->addWidget(toAll, 0, Qt::AlignLeft);
+    ov->addWidget(boxEd);
+    ov->addStretch(1);
+    tabs->addTab(objScroll, t("Objects"));
+
+    int selBox = -1;
+    QTimer boxLater;   // typing: the slide list, main window and projector catch up after a pause
+    boxLater.setSingleShot(true);
+    boxLater.setInterval(500);
+    auto boxesOf = [&](int i) -> Json & {
+        Json &a = act(i);
+        if (!a["boxes"].is_array()) a["boxes"] = Json::array();
+        return a["boxes"];
+    };
+    auto boxCount = [&](int i) {
+        Json *src = source();
+        return src ? int(pj::at(pj::at(pj::at(*src, "slideActions"), std::to_string(i).c_str()), "boxes").size()) : 0;
+    };
+    auto boxName = [](const Json &b) {
+        const QString c = pj::str(b, "content").trimmed();
+        const QString first = c.section('\n', 0, 0);
+        return first.isEmpty() ? t("Text") : first + (c.contains('\n') ? QString::fromUtf8("…") : QString());
+    };
+    // the slide's look after a box change: this editor now, everything else (and live) now or shortly
+    auto boxesChanged = [&](bool everywhere) {
+        Json *src = source();
+        if (!src) return;
+        if (boxCount(cur) == 0) {
+            act(cur).erase("boxes");
+            tidyAct(cur);
+        }
+        if (everywhere) {
+            boxLater.stop();
+            textChanged();
+            return;
+        }
+        saveSoon();
+        slides_ = slidesFor(*curItem());
+        preview->setImage(render(cur, QSize(1280, 720)));
+        boxLater.start();
+    };
+    std::function<void()> fillBoxes = [&] {
+        const int n = boxCount(cur);
+        selBox = n ? std::clamp(selBox, -1, n - 1) : -1;
+        preview->boxes.clear();
+        {
+            QSignalBlocker b(boxList);
+            boxList->clear();
+            for (int i = 0; i < n; ++i) {
+                const Json &bx = boxesOf(cur)[i];
+                const Json &box = pj::at(bx, "box");
+                preview->boxes.push_back(QRectF(pj::num(box, "x"), pj::num(box, "y"), pj::num(box, "w", 30), pj::num(box, "h", 10)));
+                boxList->addItem(QString::fromUtf8("T   ") + boxName(bx));
+            }
+            boxList->setCurrentRow(selBox);
+        }
+        if (!n) tidyAct(cur);
+        preview->sel = selBox;
+        preview->update();
+        boxEd->setEnabled(selBox >= 0);
+        dupBox->setEnabled(selBox >= 0);
+        delBox->setEnabled(selBox >= 0);
+        if (selBox < 0) return;
+        const Json B = Themes::normObject(boxesOf(cur)[selBox]);
+        const bool was = filling;
+        filling = true;
+        if (!boxText->hasFocus()) {
+            QSignalBlocker b(boxText);
+            boxText->setPlainText(pj::str(B, "content"));
+        }
+        const Json tx = pj::at(B, "text");
+        boxFont->setCurrentFont(QFont(pj::str(tx, "font", "Segoe UI")));
+        boxFont->setEditText(pj::str(tx, "font", "Segoe UI"));
+        boxSize->setValue(int(pj::num(tx, "size", 60)));
+        boxColor->setStyleSheet(QString("background:%1;").arg(pj::str(tx, "color", "#ffffff")));
+        boxBold->setChecked(pj::num(tx, "weight", 600) >= 600 || pj::boolean(tx, "bold"));
+        boxAlign->setCurrentIndex(std::max(0, boxAlign->findData(pj::str(tx, "align", "center"))));
+        const Json &bb = pj::at(B, "box");
+        const double v[4] = {pj::num(bb, "x"), pj::num(bb, "y"), pj::num(bb, "w"), pj::num(bb, "h")};
+        for (int k = 0; k < 4; ++k) {
+            QSignalBlocker b(boxPos[k]);
+            boxPos[k]->setValue(v[k]);
+        }
+        filling = was;
+    };
+    auto setBox = [&](const std::string &path, const Json &val, bool everywhere) {
+        if (filling || selBox < 0 || selBox >= boxCount(cur)) return;
+        pj::setPath(boxesOf(cur)[selBox], path, val);
+        boxesChanged(everywhere);
+        fillBoxes();
+    };
+    auto newBox = [&](int at) {
+        // in the slide's own font and text colour, in the middle, ready to type in
+        const Json tx = pj::at(effTheme(at), "text");
+        Json b = {{"id", uid()}, {"type", "text"}, {"name", "Text"}, {"content", ""},
+                  {"box", {{"x", 30}, {"y", 38}, {"w", 40}, {"h", 24}, {"padding", 4}, {"fill", {{"on", false}}}}},
+                  {"text", {{"font", ss(pj::str(tx, "font", "Segoe UI"))}, {"size", 60}, {"weight", 600}, {"color", ss(pj::str(tx, "color", "#ffffff"))},
+                            {"align", "center"}, {"valign", "middle"}, {"scaling", "fit"}, {"shadow", pj::at(tx, "shadow")}}}};
+        const int n = boxCount(at);   // each new one a little lower and to the right, so it doesn't hide the last
+        b["box"]["x"] = 30 + (n % 5) * 3;
+        b["box"]["y"] = 38 + (n % 5) * 3;
+        return b;
+    };
+    auto addTextBox = [&] {
+        if (!source()) return;
+        boxesOf(cur).push_back(newBox(cur));
+        selBox = boxCount(cur) - 1;
+        tabs->setCurrentWidget(objScroll);
+        boxesChanged(true);
+        boxText->setFocus();
+    };
+    connect(addBox, &QPushButton::clicked, &d, addTextBox);
+    connect(dupBox, &QPushButton::clicked, &d, [&] {
+        if (selBox < 0) return;
+        Json b = boxesOf(cur)[selBox];
+        b["id"] = uid();
+        b["box"]["x"] = pj::num(b["box"], "x") + 3;
+        b["box"]["y"] = pj::num(b["box"], "y") + 3;
+        boxesOf(cur).push_back(b);
+        selBox = boxCount(cur) - 1;
+        boxesChanged(true);
+    });
+    auto deleteBox = [&](int i) {
+        if (i < 0 || i >= boxCount(cur)) return;
+        Json &arr = boxesOf(cur);
+        arr.erase(arr.begin() + i);
+        selBox = std::min(i, boxCount(cur) - 1);
+        boxesChanged(true);
+    };
+    connect(delBox, &QPushButton::clicked, &d, [&] { deleteBox(selBox); });
+    connect(toAll, &QPushButton::clicked, &d, [&] {
+        if (selBox < 0) return;
+        const Json b = boxesOf(cur)[selBox];
+        int added = 0;
+        for (int i = 0; i < int(slides_.size()); ++i) {
+            if (i == cur) continue;
+            Json c = b;
+            c["id"] = uid();
+            boxesOf(i).push_back(c);
+            ++added;
+        }
+        boxesChanged(true);
+        Style::toast(&d, t(QString("Added to %1 more slides").arg(added)));
+    });
+    connect(boxList, &QListWidget::currentRowChanged, &d, [&](int r) {
+        selBox = r;
+        fillBoxes();
+    });
+    connect(boxText, &QPlainTextEdit::textChanged, &d, [&] {
+        if (filling || selBox < 0) return;
+        Json &b = boxesOf(cur)[selBox];
+        b["content"] = ss(boxText->toPlainText());
+        b["name"] = ss(boxName(b));
+        if (QListWidgetItem *li = boxList->item(selBox)) li->setText(QString::fromUtf8("T   ") + boxName(b));
+        boxesChanged(false);
+    });
+    connect(&boxLater, &QTimer::timeout, &d, [&] {
+        if (!item()) return;
+        noSlideMacro_ = true;
+        if (!liveKey_.isEmpty() && liveKey_ == cur_.key && liveIdx_ == cur) goLive(liveIdx_);
+        noSlideMacro_ = false;
+        gridLater.start();
+        if (QListWidgetItem *li = list->item(cur)) li->setIcon(QIcon(QPixmap::fromImage(render(cur, QSize(352, 198)))));
+    });
+    connect(boxFont, &QComboBox::textActivated, &d, [&](const QString &f) { if (!f.trimmed().isEmpty()) setBox("text.font", ss(f.trimmed()), true); });
+    connect(boxSize, &QSpinBox::valueChanged, &d, [&](int v) { setBox("text.size", v, true); });
+    connect(boxBold, &QCheckBox::toggled, &d, [&](bool on) { setBox("text.weight", on ? 700 : 400, true); });
+    connect(boxAlign, &QComboBox::activated, &d, [&] { setBox("text.align", ss(boxAlign->currentData().toString()), true); });
+    connect(boxColor, &QPushButton::clicked, &d, [&] {
+        if (selBox < 0) return;
+        const QColor c = QColorDialog::getColor(QColor(pj::str(pj::at(boxesOf(cur)[selBox], "text"), "color", "#ffffff")), &d, t("Text colour"));
+        if (c.isValid()) setBox("text.color", ss(c.name()), true);
+    });
+    for (int k = 0; k < 4; ++k) {
+        static const char *keys[4] = {"box.x", "box.y", "box.w", "box.h"};
+        connect(boxPos[k], &QDoubleSpinBox::valueChanged, &d, [&, k](double v) { setBox(keys[k], v, true); });
+    }
+    // the slide picture: pick, drag and resize boxes
+    preview->setFocusPolicy(Qt::ClickFocus);
+    preview->setMouseTracking(true);
+    preview->onSelect = [&](int i) {
+        selBox = i;
+        if (i >= 0) tabs->setCurrentWidget(objScroll);
+        fillBoxes();
+    };
+    preview->onMove = [&](int i, const QRectF &r, bool done) {
+        if (i < 0 || i >= boxCount(cur)) return;
+        Json &b = boxesOf(cur)[i]["box"];
+        b["x"] = std::round(r.x() * 10) / 10;
+        b["y"] = std::round(r.y() * 10) / 10;
+        b["w"] = std::round(r.width() * 10) / 10;
+        b["h"] = std::round(r.height() * 10) / 10;
+        if (!done) {   // only this editor's picture while the mouse moves
+            slides_[cur].boxes = boxesOf(cur);
+            Json *it = item();
+            if (it) preview->setImage(render(cur, QSize(960, 540)));
+            return;
+        }
+        boxesChanged(true);
+    };
+    preview->onOpen = [&](int i) {
+        selBox = i;
+        tabs->setCurrentWidget(objScroll);
+        fillBoxes();
+        boxText->setFocus();
+        boxText->selectAll();
+    };
+    preview->onDelete = deleteBox;
+    connect(addBoxTop, &QPushButton::clicked, &d, addTextBox);
+
     // a media setting changed: keep it on this slide, and update the projector in place if it's showing
     connect(mediaEd, &MediaPropsEditor::changed, &d, [&] {
         Json *src = source();
@@ -684,6 +1123,7 @@ void ControlWindow::openAdvancedEdit(int start) {
             list->setCurrentRow(cur);
         }
         filling = false;
+        fillBoxes();
         thumbsLater.start();
     };
     connect(&thumbsLater, &QTimer::timeout, &d, [&] {
@@ -714,12 +1154,20 @@ void ControlWindow::openAdvancedEdit(int start) {
         if (r < 0 || r == cur) return;
         if (wordsLater.isActive()) saveWords();
         cur = r;
+        selBox = -1;
         words->clearFocus();
         fillAll();
     });
     connect(scopeOne, &QRadioButton::toggled, &d, [&](bool on) { allSlides = !on; });
     connect(shapeBtn, &QPushButton::clicked, &d, [&] {
-        openThemeEditor("item");
+        // this slide only, showing this slide (its words, or none, and its text boxes)
+        if (cur < int(slides_.size())) {
+            Json smp = slides_[cur].renderPayload(cur);
+            if (pj::str(smp, "text").isEmpty()) smp["text"] = " ";
+            openThemeEditor("slide", QString(), smp, false, cur);
+        } else {
+            openThemeEditor("item");
+        }
         slides_ = slidesFor(*curItem());
         fillAll();
     });
@@ -727,6 +1175,7 @@ void ControlWindow::openAdvancedEdit(int start) {
 
     fillList();
     fillAll();
+    if (withBox) QTimer::singleShot(0, &d, addTextBox);
     d.exec();
     if (wordsLater.isActive()) saveWords();
     gridLater.stop();

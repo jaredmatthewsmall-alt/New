@@ -268,6 +268,12 @@ ControlWindow::ControlWindow(MediaEngine *engine, ScreenManager *screens, Remote
     FontLibrary::instance().start();
 
     connect(screens_, &ScreenManager::groupChanged, this, [this](const QString &kind, bool on) {
+        // remembered, so the screens that were showing come back on when Pillar starts again
+        const char *key = kind == "stage" ? "stageOn" : "audienceOn";
+        if (!restoringScreens_ && pj::boolean(S(), key) != on) {
+            S()[key] = on;
+            saveSoon();
+        }
         if (kind == "stage") {
             const bool was = stageOpen_;
             stageOpen_ = on;
@@ -278,6 +284,7 @@ ControlWindow::ControlWindow(MediaEngine *engine, ScreenManager *screens, Remote
             setOn(btnOutput_, on);
             btnOutput_->setText(on ? t("Live") : t("Show"));
         }
+        paintScreenToggles();
     });
     connect(screens_, &ScreenManager::nav, this, &ControlWindow::nav);
     connect(screens_, &ScreenManager::displaysChanged, this, [this] { pushSettings(); });
@@ -320,6 +327,25 @@ ControlWindow::ControlWindow(MediaEngine *engine, ScreenManager *screens, Remote
     renderTimers();
     renderMacros();
     screens_->apply();
+    // the audience and stage screens that were on when Pillar closed (only to a display, never covering the controls)
+    if (!qEnvironmentVariableIsSet("PILLAR_SELFTEST_DIR")) {
+        restoringScreens_ = true;
+        auto onDisplays = [this](const char *g) {   // every screen of the group has a display of its own
+            QString ctl;
+            for (const DisplayInfo &d : screens_->displays()) if (d.control) ctl = d.key;
+            const auto tg = screens_->targets();
+            const Json cfg = screensCfg();
+            if (pj::at(cfg, g).empty()) return false;
+            for (const auto &sc : pj::at(cfg, g)) {
+                const QString k = tg.value(pj::str(sc, "id"));
+                if (k.isEmpty() || k == "window" || k == ctl) return false;
+            }
+            return true;
+        };
+        if (pj::boolean(S(), "audienceOn") && onDisplays("audience")) setGroup("audience", true);
+        if (pj::boolean(S(), "stageOn") && onDisplays("stage")) setGroup("stage", true);
+        restoringScreens_ = false;
+    }
     sendStage();
     wireRemote();
     setPreviewScreen(pj::str(S(), "previewScreen") == "stage" ? "stage" : "audience");
@@ -846,6 +872,7 @@ std::vector<Slide> ControlWindow::slidesFor(const Json &it) {
             for (int i = 0; i < int(out.size()); ++i) {
                 const Json &a = pj::at(acts, std::to_string(i).c_str());
                 if (out[i].hasMedia() && pj::at(a, "mediaProps").is_object()) out[i].media["props"] = pj::at(a, "mediaProps");
+                if (pj::at(a, "boxes").is_array() && !pj::at(a, "boxes").empty()) out[i].boxes = pj::at(a, "boxes");   // text boxes added on the slide
             }
     }
     return out;
@@ -1385,6 +1412,9 @@ Json ControlWindow::slideTheme(const Json &it, int i) {
         return Json();
     }
     const std::string key = std::to_string(i);
+    // a look made for this slide alone (Shape & Text ▸ This slide only) comes first
+    const Json &own = pj::at(pj::at(pj::at(*src, "slideActions"), key.c_str()), "theme");
+    if (own.is_object()) return own;
     const Json &per = pj::at(*src, "slideThemes");
     if (per.is_object() && per.contains(key))
         if (Json *l = findLayout(pj::toQString(per[key]))) return pj::at(*l, "theme");
@@ -1413,7 +1443,8 @@ Json ControlWindow::themeForSlide(const Json &it, int i) {
     // Advanced Edit's text changes (font, size, colour, …) for the whole song or presentation, then for
     // this slide: laid over whichever theme the slide uses, so changing the theme keeps them
     const Json *src = themeSource(it);
-    Json over = src ? pj::at(*src, "textStyle") : Json();
+    // (a slide with its own look already has the song's or presentation's text changes in it)
+    Json over = src && !pj::at(slideAction(it, i), "theme").is_object() ? pj::at(*src, "textStyle") : Json();
     const Json own = pj::at(slideAction(it, i), "textStyle");
     if (own.is_object()) over = pj::merge(over.is_object() ? over : Json::object(), own);
     if (over.is_object() && !over.empty()) {
@@ -1478,12 +1509,24 @@ void ControlWindow::setDefaultLayout(const QString &kind, const QString &ref) {
     pj::obj(S(), "themeFor")[ss(kind)] = ss(ref);
     pushSettings();
     refreshAfterTheme();
+    paintDefaultThemeButtons();
+    if (kind == "bible" && bv_.book) showChapter(bv_.book, bv_.chapter, bv_.sel, bv_.only);   // the verse slides in the new look
+    if (themeBrowser_ && themeBrowser_->isVisible()) themeBrowser_->render();
 }
 
 Json *ControlWindow::scopeTarget(const QString &scope) {
     if (scope.startsWith("song:")) return findSong(scope.mid(5));
     if (scope.startsWith("pres:")) return findPres(scope.mid(5));
     if (scope.startsWith("theme:")) return findLayout(scope.mid(6));
+    if (scope.startsWith("slide:")) {   // one slide of the open song or presentation
+        Json *it = curItem();
+        Json *src = it ? themeSource(*it) : nullptr;
+        if (!src) return nullptr;
+        Json &acts = pj::obj(*src, "slideActions");
+        const std::string key = std::to_string(scope.mid(6).toInt());
+        if (!acts.contains(key) || !acts[key].is_object()) acts[key] = Json::object();
+        return &acts[key];
+    }
     if (scope.startsWith("item:"))
         for (auto &pl : pj::arr(st(), "playlists"))
             for (auto &it : pj::arr(pl, "items"))
@@ -1517,6 +1560,32 @@ std::vector<Slide> ControlWindow::slideCopies() const {
         out.push_back(c);
     }
     return out;
+}
+
+void ControlWindow::shiftSlideActions(Json &owner, int at, int delta, int copyFrom) {
+    if (!delta || !pj::at(owner, "slideActions").is_object()) return;
+    Json &acts = owner["slideActions"];
+    Json out = Json::object();
+    for (auto it = acts.begin(); it != acts.end(); ++it) {
+        bool ok = false;
+        const int k = QString::fromStdString(it.key()).toInt(&ok);
+        if (!ok) { out[it.key()] = it.value(); continue; }
+        if (k < at) out[it.key()] = it.value();
+        else if (delta > 0) out[std::to_string(k + delta)] = it.value();
+        else if (k >= at - delta) out[std::to_string(k + delta)] = it.value();
+        // else: the slide was removed, and its settings with it
+    }
+    if (delta > 0 && copyFrom >= 0 && out.contains(std::to_string(copyFrom)))
+        out[std::to_string(at)] = out[std::to_string(copyFrom)];
+    acts = out;
+}
+
+Json *ControlWindow::slideActsOwner() {
+    Json *it = curItem();
+    SlideSource src = slideSource();
+    if (!it || !src.obj) return nullptr;
+    if (src.kind == "song" && !pj::str(*src.obj, "arrangement").trimmed().isEmpty()) return nullptr;
+    return themeSource(*it);
 }
 
 void ControlWindow::writeSlides(const std::vector<Slide> &slides) {
@@ -1661,7 +1730,10 @@ void ControlWindow::slideMenu(int section, int i, const QPoint &pos) {
         act->setData(a);
     };
     add("show", QString::fromUtf8("▶"), "Show", "Click");
-    if (themeSource(*it)) add("adv", QString::fromUtf8("✎"), "Advanced edit…", "Ctrl+E");
+    if (themeSource(*it)) {
+        add("adv", QString::fromUtf8("✎"), "Advanced edit…", "Ctrl+E");
+        add("addbox", QString::fromUtf8("T"), "Add text box…");
+    }
     if (src.obj) {
         add("edit", QString::fromUtf8("✎"), "Edit slide…", "F2");
         if (sl.src >= 0) {
@@ -1848,16 +1920,19 @@ void ControlWindow::slideCtxAction(const QString &a, int i) {
     if (a == "show") return goLive(i);
     if (a == "edit") return editSlide(i, false);
     if (a == "adv") return openAdvancedEdit(i);
+    if (a == "addbox") return openAdvancedEdit(i, true);
     if (a == "insert") return editSlide(i, true);
     if (a == "dup") {
         Slide c = slides[i];
         c.label.clear();
         slides.insert(slides.begin() + i + 1, c);
+        if (Json *src = slideActsOwner()) shiftSlideActions(*src, i + 1, 1, i);
         return writeSlides(slides);
     }
     if (a == "del") {
         if (!ask("Delete this slide?")) return;
         slides.erase(slides.begin() + i);
+        if (Json *src = slideActsOwner()) shiftSlideActions(*src, i, -1);
         return writeSlides(slides);
     }
     if (a == "whole") return editCurrent();
@@ -1925,8 +2000,11 @@ void ControlWindow::editSlide(int i, bool insert) {
         v.reference = slides[i].reference;
         v.ownRef = slides[i].ownRef;
     }
-    if (insert) slides.insert(slides.begin() + std::min(i + 1, int(slides.size())), v);
-    else if (i < int(slides.size())) slides[i] = v;
+    if (insert) {
+        slides.insert(slides.begin() + std::min(i + 1, int(slides.size())), v);
+        if (Json *src = slideActsOwner())
+            shiftSlideActions(*src, std::min(i + 1, int(slides.size()) - 1), 1);
+    } else if (i < int(slides.size())) slides[i] = v;
     else slides.push_back(v);
     writeSlides(slides);
 }
@@ -1965,7 +2043,9 @@ void ControlWindow::mediaDropped(int section, int index, bool insert, const QStr
     if (slides.size() == 1 && Slides::isBlank(slides[0])) { slides.clear(); at = 0; }   // a new presentation's empty slide
     Slide s;
     s.media = Slides::mediaForPath(path, false);
-    slides.insert(slides.begin() + std::min(at, int(slides.size())), s);
+    const int pos = std::min(at, int(slides.size()));
+    slides.insert(slides.begin() + pos, s);
+    if (Json *src = slideActsOwner()) shiftSlideActions(*src, pos, 1);
     writeSlides(slides);
     Style::toast(this, t(QString("Added slide %1").arg(at + 1)));
 }

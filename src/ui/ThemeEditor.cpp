@@ -808,6 +808,19 @@ ThemeEditor::ThemeEditor(ControlWindow *w, std::vector<Scope> scopes, const QStr
 }
 
 Json ThemeEditor::loadScope(const QString &scope) {
+    // one slide: its own look if it has one, otherwise the one it shows now (with its text changes)
+    if (scope.startsWith("slide:")) {
+        Json *tg = w_->scopeTarget(scope);
+        Json *it = w_->curItem();
+        Json th = Themes::normTheme(tg && pj::at(*tg, "theme").is_object() ? pj::at(*tg, "theme")
+                                    : it ? w_->themeForSlide(*it, scope.mid(6).toInt()) : pj::at(w_->S(), "theme"));
+        if (tg && pj::at(*tg, "theme").is_object() && pj::at(*tg, "textStyle").is_object())
+            th["text"] = pj::merge(pj::at(th, "text"), pj::at(*tg, "textStyle"));
+        Json objs = Json::array();
+        for (const auto &o : pj::at(th, "objects")) objs.push_back(pj::str(o, "id") == "main" ? Json{{"id", "main"}} : Themes::normObject(o));
+        th["objects"] = objs;
+        return th;
+    }
     Json src = pj::at(w_->S(), "theme");
     if (scope != "default")
         if (Json *tg = w_->scopeTarget(scope); tg && pj::at(*tg, "theme").is_object()) src = pj::at(*tg, "theme");
@@ -1026,7 +1039,7 @@ void ThemeEditor::keyPressEvent(QKeyEvent *e) {
 // =====================================================================================
 // ControlWindow entry point
 // =====================================================================================
-void ControlWindow::openThemeEditor(const QString &pref, const QString &label, const Json &sample, bool textTab) {
+void ControlWindow::openThemeEditor(const QString &pref, const QString &label, const Json &sample, bool textTab, int sampleIdx) {
     std::vector<ThemeEditor::Scope> scopes = {{"default", t(QString::fromUtf8("Default theme — all slides"))}};
     QString itemScope;
     bool itemHasTheme = false;
@@ -1051,8 +1064,13 @@ void ControlWindow::openThemeEditor(const QString &pref, const QString &label, c
             itemHasTheme = pj::at(*it, "theme").is_object();
         }
     }
+    // "slide": this slide only (from Advanced Edit), with the wider choices still in the list
+    if (pref == "slide" && sampleIdx >= 0 && !itemScope.isEmpty())
+        scopes.push_back({QString("slide:%1").arg(sampleIdx), t(QString("This slide only — slide %1").arg(sampleIdx + 1))});
     QString scope = "default";
-    if (pref.contains(':')) {
+    if (pref == "slide" && sampleIdx >= 0 && !itemScope.isEmpty()) scope = QString("slide:%1").arg(sampleIdx);
+    else if (pref == "slide") scope = itemScope.isEmpty() ? QString("default") : itemScope;
+    else if (pref.contains(':')) {
         scopes = {{pref, label.isEmpty() ? pref : label}};
         scope = pref;
     } else if (pref != "default" && !itemScope.isEmpty() && (itemHasTheme || pref == "item")) scope = itemScope;
@@ -1060,7 +1078,10 @@ void ControlWindow::openThemeEditor(const QString &pref, const QString &label, c
     // Sample: the slide that's open (or live), otherwise a short lyric
     Json smp;
     int idx = -1;
-    if (sample.is_object()) smp = sample;
+    if (sample.is_object()) {
+        smp = sample;
+        idx = sampleIdx;
+    }
     else {
         const int sIdx = cur_.on && !liveKey_.isEmpty() && liveKey_ == cur_.key ? std::max(0, liveIdx_) : 0;
         if (sIdx < int(slides_.size()) && !slides_[sIdx].text.isEmpty()) {

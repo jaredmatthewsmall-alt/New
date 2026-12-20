@@ -286,12 +286,19 @@ void ControlWindow::openScreens() {
         (*s)["name"] = ss(n);
         apply();
     });
+    // choosing where a screen goes means "show it there": switch its group on if it was off
+    auto turnOn = [&, this] {
+        QString g;
+        if (!findScreen(scrSel, &g)) return;
+        if (g == "stage" ? !stageOpen_ : !outputOpen_) setGroup(g == "stage" ? "stage" : "audience", true);
+    };
     connect(disp, &QComboBox::activated, &d, [&] {
         Json *s = findScreen(scrSel, nullptr);
         if (!s) return;
         const QString val = disp->currentData().toString();
         (*s)["display"] = val == "auto" ? Json() : Json(ss(val));
         apply();
+        turnOn();
     });
     connect(res, &QComboBox::activated, &d, [&] {
         if (Json *s = findScreen(scrSel, nullptr)) { (*s)["resolution"] = ss(res->currentData().toString()); apply(); }
@@ -306,6 +313,7 @@ void ControlWindow::openScreens() {
             if (dd.key == key && dd.control && !ask("This display shows the Pillar controls. Send this screen there anyway? It will cover the controls.")) return;
         (*s)["display"] = ss(key);
         apply();
+        turnOn();
     };
     connect(remove, &QPushButton::clicked, &d, [&, this] {
         QString g;

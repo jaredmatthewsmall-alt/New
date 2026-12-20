@@ -20,6 +20,8 @@ public:
     QString id() const { return id_; }
     QString target;        // display key it was opened on ("window" or the screen's name)
     bool closingByApp = false;
+    bool onDisplay = false;  // full screen on a display (not a test window): kept there whatever else happens
+    void keepShowing();      // back to full screen and redrawn, if Windows minimized or hid it
 
     SlideView *slideView() const { return slide_; }
     StageView *stageView() const { return stage_; }
@@ -32,6 +34,7 @@ protected:
     void keyPressEvent(QKeyEvent *e) override;
     void closeEvent(QCloseEvent *e) override;
     void resizeEvent(QResizeEvent *) override;
+    void changeEvent(QEvent *e) override;
 
 private:
     Kind kind_;

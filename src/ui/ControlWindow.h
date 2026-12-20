@@ -159,14 +159,22 @@ public:
     void useLayout(const QString &ref, int slide = -1);
     void clearItemTheme(int slide = -1);
     void setDefaultLayout(const QString &kind, const QString &ref);
+    // The theme every song ("song"), presentation or sermon ("pres") or Bible passage ("bible") starts
+    // with: a button showing it, whose menu picks another (Bible panel, Settings)
+    QToolButton *defaultThemeButton(const QString &kind, QWidget *parent);
+    void paintDefaultThemeButtons();
+    void paintScreenToggles();
     void refreshAfterTheme();
     // pref: "default", "item" or "" (choose), or a scope like "theme:<ref>" with a label and sample
-    void openThemeEditor(const QString &pref = QString(), const QString &label = QString(), const Json &sample = Json(), bool textTab = false);
+    // pref "slide" with sampleIdx: that slide of the open item only (its words as the sample)
+    void openThemeEditor(const QString &pref = QString(), const QString &label = QString(), const Json &sample = Json(), bool textTab = false,
+                         int sampleIdx = -1);
     void toggleThemeBrowser(int slide = -2);
     Json *scopeTarget(const QString &scope);
     void openMediaInspector(const Json &ref);   // { fileId } / { item } / { live: true }
     // Advanced Edit: every slide of the open song or presentation, with its words, text style and media settings
-    void openAdvancedEdit(int slide = -1);
+    // withBox: start by adding a text box on that slide (right-click a slide ▸ Add text box)
+    void openAdvancedEdit(int slide = -1, bool withBox = false);
     // Sharing with other Pillar users (.pillarpack): export the ticked songs, presentations and themes;
     // import one (toFile / clashChoice: for the self-test, no file dialog or question)
     void exportPack(const Pack::Selection &preselect = {}, const QString &toFile = QString());
@@ -261,6 +269,11 @@ private:
     void slideCtxAction(const QString &a, int i);
     void editSlide(int i, bool insert);
     void writeSlides(const std::vector<Slide> &slides);
+    // Per-slide settings (slideActions, keyed by slide number) follow their slides: `delta` slides were
+    // inserted at `at` (delta > 0) or removed from it (delta < 0). copyFrom >= 0 copies that slide's
+    // settings (numbered after the shift) to the inserted slide, for Duplicate.
+    static void shiftSlideActions(Json &owner, int at, int delta, int copyFrom = -1);
+    Json *slideActsOwner();   // where the current item's slideActions live, when its slides can be rewritten
     std::vector<Slide> slideCopies() const;
     // Change one slide in its song's/presentation's own text (works with an arrangement too).
     // `fn` gets every slide, the one to change, and the song's arrangement; false = nothing changed.
@@ -411,6 +424,7 @@ private:
     QLabel *liveLabel_ = nullptr, *stagePreview_ = nullptr;
     SlideView *preview_ = nullptr;
     QPushButton *btnPvScreen_ = nullptr;
+    QPushButton *btnAudOn_ = nullptr, *btnStgOn_ = nullptr;   // under the live preview: screens on/off
     QWidget *mediaBar_ = nullptr;
     QLabel *mediaTime_ = nullptr;
     QSlider *mediaProg_ = nullptr, *mediaVol_ = nullptr;
@@ -429,6 +443,8 @@ private:
     QWidget *macroBox_ = nullptr;
     QVBoxLayout *macroLayout_ = nullptr;
     QPointer<ThemeBrowser> themeBrowser_;
+    std::vector<QPointer<QToolButton>> defThemeBtns_;
+    bool restoringScreens_ = false;
     QString lastExport_;
     Pack::MergeResult lastImport_;
     QMenu *langMenu_ = nullptr;

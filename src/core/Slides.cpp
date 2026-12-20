@@ -9,6 +9,10 @@
 
 Json Slide::renderPayload(int idx) const {
     Json p = {{"idx", idx}, {"text", ss(text)}};
+    if (boxes.is_array() && !boxes.empty()) {
+        p["boxes"] = boxes;
+        if (text.isEmpty()) p["text"] = " ";   // a slide of only text boxes (a prayer list) still shows
+    }
     if (!parts.empty()) {
         Json a = Json::array();
         for (auto &pt : parts) a.push_back({{"n", pt.n}, {"text", ss(pt.text)}});

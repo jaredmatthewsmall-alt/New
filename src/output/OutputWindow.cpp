@@ -42,6 +42,26 @@ void OutputWindow::keyPressEvent(QKeyEvent *e) {
     QWidget::keyPressEvent(e);
 }
 
+void OutputWindow::changeEvent(QEvent *e) {
+    QWidget::changeEvent(e);
+    // Switching programs (Alt+Tab, clicking another app) must never take the projector away: if
+    // Windows minimizes it, put it straight back
+    if (e->type() == QEvent::WindowStateChange && onDisplay && !closingByApp && (windowState() & Qt::WindowMinimized))
+        QTimer::singleShot(0, this, &OutputWindow::keepShowing);
+}
+
+void OutputWindow::keepShowing() {
+    if (!onDisplay || closingByApp) return;
+    if ((windowState() & Qt::WindowMinimized) || !isVisible() || !isFullScreen()) {
+        setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowFullScreen);
+        showFullScreen();
+    }
+    raise();
+    update();
+    if (slide_) slide_->update();
+    if (stage_) stage_->update();
+}
+
 void OutputWindow::closeEvent(QCloseEvent *e) {
     if (!closingByApp) emit closedByUser();
     e->accept();
