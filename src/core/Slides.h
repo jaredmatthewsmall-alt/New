@@ -27,6 +27,7 @@ struct Slide {
     int v1 = 0, v2 = 0;         // Bible: first and last verse on the slide
     Json media;                 // null, or { id, path, type, name, mode, loop, props, inSlide }
     Json boxes;                 // text boxes laid on this slide (Advanced Edit ▸ Objects), like a theme's text objects
+    bool canvas = false;        // the slide has its own objects (Edit): drawn even with no words on it
 
     bool hasMedia() const { return media.is_object() && pj::truthy(pj::at(media, "path")); }
     // The payload the renderer and stage display read (text, parts, reference, …)

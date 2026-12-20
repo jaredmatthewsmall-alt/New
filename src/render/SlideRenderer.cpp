@@ -274,9 +274,9 @@ QPainterPath roundRect(const QRectF &r, double radius) {
 }
 
 // The box itself: shadow, fill (with optional holes), border; feathered if asked
-void paintBoxFill(QPainter &p, const QRectF &local, const Json &b, double U, bool cutout, const QPainterPath *holes) {
+void paintBoxFill(QPainter &p, const QRectF &local, const Json &b, double U, bool cutout, const QPainterPath *holes, const QPainterPath *outline = nullptr) {
     const double radius = pj::num(b, "radius") * U;
-    const QPainterPath shape = roundRect(local, radius);
+    const QPainterPath shape = outline ? *outline : roundRect(local, radius);
     const Json &fill = pj::at(b, "fill"), &stroke = pj::at(b, "stroke"), &shadow = pj::at(b, "shadow");
     const bool fillOn = pj::boolean(fill, "on");
     auto paint = [&](QPainter &q) {
@@ -309,7 +309,13 @@ void paintBoxFill(QPainter &p, const QRectF &local, const Json &b, double U, boo
             pen.setJoinStyle(Qt::MiterJoin);
             q.setPen(pen);
             q.setBrush(Qt::NoBrush);
-            q.drawPath(roundRect(local.adjusted(w / 2, w / 2, -w / 2, -w / 2), std::max(0.0, radius - w / 2)));
+            if (outline) {
+                QPainterPath inner;
+                inner.addEllipse(local.adjusted(w / 2, w / 2, -w / 2, -w / 2));
+                q.drawPath(inner);
+            } else {
+                q.drawPath(roundRect(local.adjusted(w / 2, w / 2, -w / 2, -w / 2), std::max(0.0, radius - w / 2)));
+            }
             q.setPen(Qt::NoPen);
         }
     };
@@ -572,9 +578,37 @@ void drawShape(Ctx &c, const Json &O) {
     p.save();
     p.setOpacity(p.opacity() * pj::num(b, "opacity", 1));
     const QRectF local = enterBox(p, rect, pj::num(b, "rotation"));
-    const QPainterPath shape = roundRect(local, pj::num(b, "radius") * c.U);
+    const QString kind = pj::str(O, "shape", "rect");
+    if (kind == "line" && pj::str(O, "type") != "image") {
+        // a line across the middle of its box, in the border's colour and width (the fill's if the border is off)
+        const Json &stroke = pj::at(b, "stroke"), &fill = pj::at(b, "fill");
+        const bool so = pj::boolean(stroke, "on");
+        const QColor col = so ? hexColor(pj::at(stroke, "color")) : hexColor(pj::at(fill, "color"), pj::num(fill, "alpha", 1));
+        QPen pen(col, std::max(1.0, pj::num(stroke, "width", 6) * c.U), Qt::SolidLine, Qt::RoundCap);
+        const QLineF ln(local.left(), local.center().y(), local.right(), local.center().y());
+        if (pj::boolean(pj::at(b, "shadow"), "on")) {
+            const Json &sh = pj::at(b, "shadow");
+            QPainterPathStroker st;
+            st.setWidth(pen.widthF());
+            st.setCapStyle(Qt::RoundCap);
+            QPainterPath lp;
+            lp.moveTo(ln.p1());
+            lp.lineTo(ln.p2());
+            const QPainterPath outline = st.createStroke(lp);
+            ImageFx::drawShadow(p, outline, hexColor(pj::at(sh, "color"), pj::num(sh, "alpha", 0.6)), pj::num(sh, "blur", 40) * c.U,
+                                QPointF(pj::num(sh, "x") * c.U, pj::num(sh, "y", 12) * c.U), &outline);
+        }
+        p.setPen(pen);
+        p.drawLine(ln);
+        p.setPen(Qt::NoPen);
+        p.restore();
+        return;
+    }
+    QPainterPath shape;
+    if (kind == "ellipse") shape.addEllipse(local);
+    else shape = roundRect(local, pj::num(b, "radius") * c.U);
     if (!behind.isNull()) ImageFx::drawClipped(p, shape, ImageFx::blurred(behind, pj::num(pj::at(b, "blur"), "amount", 24) * c.U));
-    paintBoxFill(p, local, b, c.U, false, nullptr);
+    paintBoxFill(p, local, b, c.U, false, nullptr, kind == "ellipse" ? &shape : nullptr);
     if (pj::str(O, "type") == "image" && pj::truthy(pj::at(O, "media"))) {
         QImage img = loadImage(pj::str(O, "media"));
         p.save();
@@ -659,6 +693,8 @@ void drawSlide(QPainter &painter, QSize size, const Json &payload, const Json &s
     if (!hasMain) list.push_back({{"id", "main"}});
     // a picture or video slide with only text boxes on it: the boxes alone, over the picture
     if (pj::boolean(payload, "boxesOnly")) list = Json::array();
+    // a slide with its own objects and no words (Edit): its objects, without an empty words box
+    const bool noMain = pj::boolean(payload, "noMain");
     // a picture or video on the slide takes the place of the theme's own background
     const bool overMedia = pj::boolean(payload, "overMedia");
     // text boxes added on this slide (Advanced Edit ▸ Objects) go on top
@@ -666,7 +702,7 @@ void drawSlide(QPainter &painter, QSize size, const Json &payload, const Json &s
     const int idx = pj::integer(payload, "idx", -1);
     for (const auto &o : list) {
         if (pj::str(o, "id") == "main") {
-            if (pj::boolean(pj::at(T, "box"), "visible", true)) {
+            if (!noMain && pj::boolean(pj::at(T, "box"), "visible", true)) {
                 TextBoxArgs a;
                 a.src = {pj::str(payload, "text"), &pj::at(payload, "parts"), pj::boolean(payload, "showNumbers")};
                 a.reference = pj::str(payload, "reference");

@@ -1,6 +1,9 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
 ## Coming in the next version
+- **Advanced Edit is rebuilt like ProPresenter's Edit view: every slide is its own canvas of objects.** A slide starts from its template; the first change gives it its own copy of the background, the words' box and the template's shapes, so each slide can be edited on its own.
+- **A toolbar to build slides:** ＋ Text, **Shape** (rectangle, rounded rectangle, ellipse, line), **Media** (a picture on the slide, or the slide's background picture or video), **Template** (for this slide or all slides; the slide keeps the objects added on it), **Background** colour, and **＋ Slide**, Duplicate and Delete.
+- **Every object can be picked, moved and restyled:** the Objects list shows everything on the slide front to back (with bring to front / send to back and show or hide), and the new **Shape** tab sets position, size, rotation, corners, opacity, fill, border and shadow.
 - Fixed: a text box (or words) added over a picture or video slide turned the slide black with white letters. Like ProPresenter, the picture now stays and the text sits on top of it; a picture on a slide takes the place of the theme's own background, in Pillar and on the screens.
 
 ## What's new in 1.3.3

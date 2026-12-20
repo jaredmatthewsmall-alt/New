@@ -157,6 +157,14 @@ public:
     Json slideTheme(const Json &it, int i);
     Json themeForSlide(const Json &it, int i);
     Json slideAction(const Json &it, int i);
+    // A slide's own canvas (Edit, as in ProPresenter): its template's look and objects plus the objects
+    // added on it ("own"), kept in slideActions[i].theme with canvas: true.
+    // slideCanvas: what the slide's canvas is (made up from its template if it has none yet; not saved).
+    // makeCanvas: the same, saved on the slide (the first edit), its text boxes folded in.
+    // retemplateSlide: the slide takes its template's look again, keeping the objects added on it.
+    Json slideCanvas(const Json &it, int i);
+    Json *makeCanvas(int i);
+    void retemplateSlide(const Json &it, int i, const Json &templ = Json());
     void useLayout(const QString &ref, int slide = -1);
     void clearItemTheme(int slide = -1);
     void setDefaultLayout(const QString &kind, const QString &ref);

@@ -1152,7 +1152,15 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
                                                          {"text", "Prayer list\n\nSecond slide\n\nThird slide"}});
             w->openPres(prid);
             wait(200);
-            auto boxesAt = [&](int i) { return pj::at(w->slideAction(*w->curItem(), i), "boxes"); };
+            // a slide's text boxes: added on it (its own objects), or from before slides had their own objects
+            auto boxesAt = [&](int i) {
+                Json out = Json::array();
+                const Json a = w->slideAction(*w->curItem(), i);
+                for (const auto &b : pj::at(a, "boxes")) out.push_back(b);
+                for (const auto &o : pj::at(pj::at(a, "theme"), "objects"))
+                    if (pj::boolean(o, "own") && pj::str(o, "type") == "text") out.push_back(o);
+                return out;
+            };
             QString typed;
             double xBefore = -1, xAfter = -1;
             bool editorBoxShown = false;
@@ -1173,7 +1181,7 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
                 wait(900);
                 typed = boxesAt(0).size() == 1 ? pj::str(boxesAt(0)[0], "content") : QString();
                 aeAfter = preview->pixmap().toImage();
-                editorBoxShown = boxes->count() == 1 && boxes->item(0)->text().contains("Jim Smith");
+                editorBoxShown = boxes->count() >= 2 && boxes->item(0)->text().contains("Jim Smith");   // on top of the slide's other objects
                 // drag the box 20% of the slide to the right
                 const Json bx = pj::at(boxesAt(0)[0], "box");
                 xBefore = pj::num(bx, "x");
@@ -1261,7 +1269,8 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             chk(SlideRenderer::listed("Jim\n\nMary", "number") == "1.  Jim\n\n2.  Mary" &&
                     SlideRenderer::listed("Jim", "bullet") == QString::fromUtf8("\u2022  Jim") && SlideRenderer::listed("Jim", "") == "Jim",
                 "list markers: numbers skip blank lines, bullets, or none", SlideRenderer::listed("Jim\n\nMary", "number"));
-            chk(boxesAt(1).empty() && w->slides_[0].boxes.size() == 1 && w->slides_[1].boxes.empty(), "the text box is on that slide only", QString());
+            chk(boxesAt(1).empty() && boxesAt(0).size() == 1 && w->slides_[0].canvas && !w->slides_[1].canvas && pj::at(w->slideAction(*w->curItem(), 0), "boxes").is_null(),
+                "the text box is on that slide only, one of the slide's own objects", QString());
             // a picture on the slide takes the place of the theme's black background (text boxes or words over it)
             {
                 QImage red(320, 180, QImage::Format_RGB32);
@@ -1331,9 +1340,18 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             w->goLive(0);
             wait(300);
             const Json lp = w->lastPayload_;
-            chk(pj::at(lp, "boxes").size() == 1, "the live slide carries its text box", QString::fromStdString(lp.dump()).left(200));
+            auto ownIn = [](const Json &th) {
+                int n = 0;
+                for (const auto &o : pj::at(th, "objects")) if (pj::boolean(o, "own")) ++n;
+                return n;
+            };
+            chk(ownIn(pj::at(lp, "theme")) == 1, "the live slide carries its text box", QString::fromStdString(lp.dump()).left(200));
             Json noBox = lp;
-            noBox.erase("boxes");
+            {
+                Json keep = Json::array();
+                for (const auto &o : pj::at(noBox["theme"], "objects")) if (!pj::boolean(o, "own")) keep.push_back(o);
+                noBox["theme"]["objects"] = keep;
+            }
             const QImage withImg = SlideRenderer::renderImage(QSize(640, 360), lp, w->previewSettings());
             const QImage withoutImg = SlideRenderer::renderImage(QSize(640, 360), noBox, w->previewSettings());
             chk(meanDiff(withImg, withoutImg) > 0.3, "the text box is drawn on the slide", QString::number(meanDiff(withImg, withoutImg)));
@@ -1355,6 +1373,79 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             chk(w->slides_.size() == 4 && boxesAt(0).size() == 1 && boxesAt(1).size() == 1 && boxesAt(2).size() == 1 && boxesAt(3).empty(),
                 "Duplicate slide keeps the text boxes with their slides",
                 QString::fromStdString(pj::at(*w->themeSource(*w->curItem()), "slideActions").dump()).left(300));
+            // ---- ProPresenter-style editing: every slide its own canvas of objects ----
+            {
+                const int before = int(w->slides_.size());
+                bool made = false, alphaSet = false, newSlide = false, lineMade = false;
+                QTimer::singleShot(1200, qApp, [&] {
+                    QWidget *m = QApplication::activeModalWidget();
+                    if (!m || m->objectName() != "advancedEdit") return;
+                    auto *ell = m->findChild<QAction *>("aeAddEllipse");
+                    if (!ell) return;
+                    ell->trigger();
+                    wait(300);
+                    const Json cv = pj::at(w->slideAction(*w->curItem(), 3), "theme");
+                    int at = -1;
+                    for (int k = 0; k < int(pj::at(cv, "objects").size()); ++k)
+                        if (pj::str(cv["objects"][k], "shape") == "ellipse" && pj::boolean(cv["objects"][k], "own")) at = k;
+                    made = pj::boolean(cv, "canvas") && at >= 0;
+                    if (auto *alpha = m->findChild<QDoubleSpinBox *>("aeShpFillAlpha")) alpha->setValue(50);
+                    wait(300);
+                    const Json cv2 = pj::at(w->slideAction(*w->curItem(), 3), "theme");
+                    if (at >= 0) alphaSet = std::abs(pj::num(pj::path(cv2["objects"][at], "box.fill"), "alpha") - 0.5) < 0.01;
+                    if (auto *ln = m->findChild<QAction *>("aeAddLine")) ln->trigger();
+                    wait(300);
+                    const Json a3 = w->slideAction(*w->curItem(), 3);
+                    for (const auto &o : pj::at(pj::at(a3, "theme"), "objects"))
+                        if (pj::str(o, "shape") == "line") lineMade = true;
+                    m->grab().save(QDir(dir).filePath("48-edit-view-shapes.png"));
+                    if (auto *b = m->findChild<QPushButton *>("aeNewSlide")) b->click();
+                    wait(400);
+                    newSlide = int(w->slides_.size()) == before + 1 && w->slides_[4].text.isEmpty();
+                    m->close();
+                });
+                w->openAdvancedEdit(3);
+                wait(200);
+                chk(made, "Edit: adding a shape makes the slide's own canvas, with the ellipse on it", QString());
+                chk(alphaSet, "the Shape tab sets the picked object's fill", QString());
+                chk(lineMade, "a line can be added", QString());
+                chk(newSlide, "Edit: + Slide adds an empty slide after this one", QString::number(w->slides_.size()));
+                // live, the ellipse is drawn as an ellipse (its box's corner stays clear)
+                w->goLive(3);
+                wait(300);
+                const QImage li = SlideRenderer::renderImage(QSize(640, 360), w->lastPayload_, w->previewSettings());
+                li.save(QDir(dir).filePath("48b-ellipse-live.png"));
+                const QColor in = li.pixelColor(320, 90), corner = li.pixelColor(int(640 * 0.36), int(360 * 0.21));
+                chk(in.blue() > 60 && in.blue() > in.red() + 30 && corner.blue() < in.blue() - 30, "an ellipse is drawn round, at half opacity",
+                    in.name() + " " + corner.name());
+                // a line across its box
+                {
+                    const Json lp2 = {{"text", " "}, {"noMain", true},
+                                      {"theme", {{"objects", Json::array({Json{{"id", "main"}}, Json{{"id", "l1"}, {"type", "shape"}, {"shape", "line"},
+                                                                         {"box", {{"x", 10}, {"y", 45}, {"w", 80}, {"h", 10}, {"stroke", {{"on", true}, {"color", "#ffffff"}, {"width", 20}}}}}}})}}}};
+                    const QImage l = SlideRenderer::renderImage(QSize(640, 360), lp2, w->previewSettings());
+                    const QColor on = l.pixelColor(320, 180), off = l.pixelColor(320, 165);
+                    chk(on.red() > 200 && off.red() < 100, "a line is drawn across the middle of its box", on.name() + " " + off.name());
+                }
+                // a template put on the slide keeps the objects added on it
+                QString ref;
+                for (const auto &th : pj::at(w->st(), "themes"))
+                    for (const auto &l : pj::at(th, "slides")) if (ref.isEmpty()) ref = pj::str(th, "id") + "/" + pj::str(l, "id");
+                if (!ref.isEmpty()) {
+                    w->useLayout(ref, 3);
+                    const Json cv = pj::at(w->slideAction(*w->curItem(), 3), "theme");
+                    int own = 0;
+                    for (const auto &o : pj::at(cv, "objects")) if (pj::boolean(o, "own")) ++own;
+                    Json lt = Themes::normTheme(pj::at(*w->findLayout(ref), "theme"));
+                    chk(pj::boolean(cv, "canvas") && own == 2 && pj::at(cv, "text") == pj::at(lt, "text"),
+                        "a new template on a slide gives it the template's look and keeps its own shapes", QString::number(own));
+                }
+                // a slide with its own objects and no words still shows them (over its picture, too)
+                Slide cs;
+                cs.canvas = true;
+                const Json cp = cs.renderPayload(0);
+                chk(pj::boolean(cp, "noMain") && pj::str(cp, "text") == " ", "a slide of only objects is still drawn, without an empty words box", QString());
+            }
             {
                 Json o = {{"slideActions", {{"0", {{"a", 0}}}, {"1", {{"a", 1}}}, {"2", {{"a", 2}}}}}};
                 ControlWindow::shiftSlideActions(o, 1, -1);

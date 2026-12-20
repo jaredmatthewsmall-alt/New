@@ -327,7 +327,7 @@ void ControlWindow::paintMediaBar() {
 void ControlWindow::paintClearIcons() {
     // white: that layer is showing, so there's something to clear
     const QString text = pj::str(lastPayload_, "text").trimmed();
-    const bool slide = !text.isEmpty() || !pj::at(lastPayload_, "boxes").empty();
+    const bool slide = !text.isEmpty() || !pj::at(lastPayload_, "boxes").empty() || pj::boolean(lastPayload_, "noMain");
     const bool logo = (media_.is_object() && pj::boolean(media_, "logo")) || logoOn_;
     const bool active[4] = {pj::boolean(stageMsg_, "on"), logo, slide, media_.is_object() && !pj::boolean(media_, "logo")};
     for (int i = 0; i < int(clearIcons_.size()) && i < 4; ++i) {

@@ -55,6 +55,11 @@ Json normObject(const Json &o) {
                 {"media", pj::truthy(pj::at(o, "media")) ? pj::at(o, "media") : Json(nullptr)},
                 {"fit", ss(pj::str(o, "fit", "contain"))},
                 {"slides", pj::at(o, "slides").is_array() ? pj::at(o, "slides") : Json(nullptr)}};
+    // a shape's outline: "rect" (corners rounded by box.radius), "ellipse" or "line" (across the box)
+    const QString kind = pj::str(o, "shape", "rect");
+    out["shape"] = ss(kind == "ellipse" || kind == "line" ? kind : QString("rect"));
+    // added on the slide itself (Edit), not part of its template: kept when another template is put on it
+    if (pj::boolean(o, "own")) out["own"] = true;
     out["box"] = pj::merge(pj::merge(base["box"], objectBox), pj::at(o, "box"));
     out["text"] = pj::merge(pj::merge(base["text"], objectText), pj::at(o, "text"));
     if (out["content"].get<std::string>().empty()) out["content"] = "";

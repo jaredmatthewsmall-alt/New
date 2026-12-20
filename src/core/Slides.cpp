@@ -15,6 +15,10 @@ Json Slide::renderPayload(int idx) const {
         // a picture or video slide with text boxes on it: just the boxes, over the picture
         if (text.isEmpty() && hasMedia()) p["boxesOnly"] = true;
     }
+    if (canvas && text.isEmpty()) {   // its own shapes, pictures and text boxes, without an empty words box
+        p["text"] = " ";
+        p["noMain"] = true;
+    }
     if (!parts.empty()) {
         Json a = Json::array();
         for (auto &pt : parts) a.push_back({{"n", pt.n}, {"text", ss(pt.text)}});

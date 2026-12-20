@@ -895,6 +895,7 @@ std::vector<Slide> ControlWindow::slidesFor(const Json &it) {
                 const Json &a = pj::at(acts, std::to_string(i).c_str());
                 if (out[i].hasMedia() && pj::at(a, "mediaProps").is_object()) out[i].media["props"] = pj::at(a, "mediaProps");
                 if (pj::at(a, "boxes").is_array() && !pj::at(a, "boxes").empty()) out[i].boxes = pj::at(a, "boxes");   // text boxes added on the slide
+                if (pj::boolean(pj::at(a, "theme"), "canvas")) out[i].canvas = true;   // its own objects (Edit)
             }
     }
     return out;
@@ -1020,7 +1021,7 @@ void ControlWindow::goLive(int i) {
             hidden_ = false;
             sendLive({{"text", ""}, {"label", pj::at(sl.media, "name")}});
         }
-        if (sl.boxes.is_array() && !sl.boxes.empty()) {   // text boxes over the picture (a prayer list)
+        if ((sl.boxes.is_array() && !sl.boxes.empty()) || sl.canvas) {   // text boxes or the slide's own objects over the picture
             hidden_ = false;
             Json p = sl.renderPayload(i);
             p["type"] = ss(cur_.kind);
@@ -1228,7 +1229,7 @@ GridSection ControlWindow::sectionFor(const Json &it, const std::vector<Slide> &
         if (!sl.label.isEmpty()) { gc = Slides::groupColor(sl.label); group = sl.label; }
         GridCard c;
         Json act = slideAction(it, i);
-        if (!sl.hasMedia() || !sl.text.isEmpty() || (sl.boxes.is_array() && !sl.boxes.empty())) {
+        if (!sl.hasMedia() || !sl.text.isEmpty() || (sl.boxes.is_array() && !sl.boxes.empty()) || sl.canvas) {
             c.payload = sl.renderPayload(i);
             c.payload["theme"] = themeForSlide(it, i);
         }
@@ -1498,6 +1499,98 @@ Json ControlWindow::slideAction(const Json &it, int i) {
     return Json();
 }
 
+namespace {
+// a template's objects for one slide: those for every slide, and those set for this slide
+Json objectsForSlide(const Json &objs, int i) {
+    Json out = Json::array();
+    if (!objs.is_array()) return out;
+    for (const auto &o : objs) {
+        if (pj::str(o, "id") == "main") { out.push_back({{"id", "main"}}); continue; }
+        const Json &sl = pj::at(o, "slides");
+        bool on = !sl.is_array() || sl.empty();
+        if (sl.is_array()) for (const auto &x : sl) if (pj::toNumber(x, -99) == i) on = true;
+        if (!on) continue;
+        Json c = Themes::normObject(o);
+        c.erase("slides");
+        if (!pj::truthy(pj::at(c, "id"))) c["id"] = uid();
+        out.push_back(c);
+    }
+    return out;
+}
+}  // namespace
+
+Json ControlWindow::slideCanvas(const Json &it, int i) {
+    const Json act = slideAction(it, i);
+    const Json &own = pj::at(act, "theme");
+    if (pj::boolean(own, "canvas")) {
+        Json th = Themes::normTheme(own);
+        if (pj::at(act, "textStyle").is_object()) th["text"] = pj::merge(pj::at(th, "text"), pj::at(act, "textStyle"));
+        th["objects"] = objectsForSlide(pj::at(th, "objects"), i);
+        return th;
+    }
+    Json th = Themes::normTheme(themeForSlide(it, i));
+    Json objs = objectsForSlide(pj::at(th, "objects"), i);
+    bool hasMain = false;
+    for (const auto &o : objs) if (pj::str(o, "id") == "main") hasMain = true;
+    if (!hasMain) objs.push_back({{"id", "main"}});
+    // text boxes added on the slide before it had a canvas: on top, as its own objects
+    for (const auto &b : pj::at(act, "boxes")) {
+        Json c = Themes::normObject(b);
+        c["type"] = "text";
+        c["own"] = true;
+        c.erase("slides");
+        if (!pj::truthy(pj::at(c, "id"))) c["id"] = uid();
+        objs.push_back(c);
+    }
+    th["objects"] = objs;
+    th["canvas"] = true;
+    return th;
+}
+
+Json *ControlWindow::makeCanvas(int i) {
+    Json *it = curItem();
+    Json *src = it ? themeSource(*it) : nullptr;
+    if (!src || i < 0) return nullptr;
+    Json &acts = pj::obj(*src, "slideActions");
+    const std::string key = std::to_string(i);
+    if (!acts[key].is_object()) acts[key] = Json::object();
+    Json &a = acts[key];
+    if (!pj::boolean(pj::at(a, "theme"), "canvas")) {
+        a["theme"] = slideCanvas(*it, i);   // with the song's and the slide's text changes in it
+        a.erase("boxes");
+        a.erase("textStyle");
+    }
+    return &a["theme"];
+}
+
+void ControlWindow::retemplateSlide(const Json &it, int i, const Json &templ) {
+    Json *src = themeSource(it);
+    if (!src || !pj::at(*src, "slideActions").is_object()) return;
+    Json &acts = (*src)["slideActions"];
+    const std::string key = std::to_string(i);
+    if (!acts.contains(key) || !acts[key].is_object()) return;
+    Json &a = acts[key];
+    Json own = Json::array();
+    const Json &cv = pj::at(a, "theme");
+    if (!pj::boolean(cv, "canvas")) return;
+    for (const auto &o : pj::at(cv, "objects")) if (pj::boolean(o, "own")) own.push_back(o);
+    a.erase("theme");
+    if (own.empty()) {   // nothing added on it: it simply follows its template again
+        if (templ.is_object()) a["theme"] = templ;
+        if (a.empty()) acts.erase(key);
+        return;
+    }
+    Json th = Themes::normTheme(templ.is_object() ? templ : themeForSlide(it, i));
+    Json objs = objectsForSlide(pj::at(th, "objects"), i);
+    bool hasMain = false;
+    for (const auto &o : objs) if (pj::str(o, "id") == "main") hasMain = true;
+    if (!hasMain) objs.push_back({{"id", "main"}});
+    for (const auto &o : own) objs.push_back(o);
+    th["objects"] = objs;
+    th["canvas"] = true;
+    a["theme"] = th;
+}
+
 void ControlWindow::refreshAfterTheme() {
     saveSoon();
     rebuildCur();
@@ -1514,11 +1607,13 @@ void ControlWindow::useLayout(const QString &ref, int slide) {
     if (!src) { toast("Open a song, presentation or Bible passage first."); return; }
     if (slide >= 0) {
         pj::obj(*src, "slideThemes")[std::to_string(slide)] = ss(ref);
+        retemplateSlide(*it, slide);   // a slide with its own objects takes the new look and keeps them
         Style::toast(this, t("Slide") + QString(" %1: ").arg(slide + 1) + layoutName(ref));
     } else {
         src->erase("theme");
         src->erase("slideThemes");
         (*src)["themeRef"] = ss(ref);
+        for (int i = 0; i < int(slides_.size()); ++i) retemplateSlide(*it, i);
         Style::toast(this, itemTitle(*it) + ": " + layoutName(ref));
     }
     refreshAfterTheme();
@@ -1530,10 +1625,12 @@ void ControlWindow::clearItemTheme(int slide) {
     if (!src) return;
     if (slide >= 0) {
         if (pj::at(*src, "slideThemes").is_object()) (*src)["slideThemes"].erase(std::to_string(slide));
+        retemplateSlide(*it, slide);
     } else {
         src->erase("theme");
         src->erase("themeRef");
         src->erase("slideThemes");
+        for (int i = 0; i < int(slides_.size()); ++i) retemplateSlide(*it, i);
     }
     refreshAfterTheme();
     toast("Now using the default theme");

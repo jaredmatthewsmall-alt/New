@@ -1,5 +1,11 @@
-// Advanced Edit, like ProPresenter's editor: every slide of the open song or presentation down the
-// left, the slide large in the middle, and on the right
+// Advanced Edit, built like ProPresenter's Edit view: a toolbar (add text, shapes and media; the slide's
+// template and background; new, duplicate and delete slide), every slide of the open song or
+// presentation down the left, the slide large in the middle (its objects picked, dragged and typed in on
+// it), and on the right
+//  - Objects and Shape: everything on the slide, front to back. Each slide is its own canvas: it starts
+//    from its template and, from its first change, keeps its own copy (slideActions[i].theme with
+//    canvas: true; see ControlWindow::slideCanvas). Objects added on it are marked "own" and stay when
+//    another template is put on the slide.
 //  - Text: the slide's words, and its font, size, weight, B/I/U/S, colour, alignment, capitals,
 //    scaling, line and letter spacing, outline and shadow, for this slide or every slide. These are
 //    kept as changes laid over the theme (textStyle), so the slides keep following their theme
@@ -31,6 +37,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -134,6 +141,7 @@ class Preview : public QLabel {
 public:
     using QLabel::QLabel;
     std::vector<QRectF> boxes;   // in percent of the slide, like the boxes' own x, y, w, h
+    std::vector<bool> pickable;  // false: picked from the Objects list only (hidden, or the whole-slide background)
     int sel = -1;
     std::function<void(int)> onSelect;                    // -1: none
     std::function<void(int, const QRectF &, bool)> onMove;  // while dragging (done = false), and when let go
@@ -171,6 +179,7 @@ protected:
         p.setRenderHint(QPainter::Antialiasing);
         for (int i = 0; i < int(boxes.size()); ++i) {
             const QRectF r = toWidget(boxes[i]);
+            if (i != sel && i < int(pickable.size()) && !pickable[i]) continue;
             if (i == sel) {
                 p.setPen(QPen(QColor("#fdc906"), 1.5));
                 p.setBrush(Qt::NoBrush);
@@ -195,7 +204,7 @@ protected:
     }
     int boxAt(const QPointF &pos) const {
         for (int i = int(boxes.size()) - 1; i >= 0; --i)   // the top one first
-            if (toWidget(boxes[i]).adjusted(-3, -3, 3, 3).contains(pos)) return i;
+            if ((i >= int(pickable.size()) || pickable[i]) && toWidget(boxes[i]).adjusted(-3, -3, 3, 3).contains(pos)) return i;
         return -1;
     }
     void mousePressEvent(QMouseEvent *e) override {
@@ -313,16 +322,58 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     h2->setStyleSheet("font-size:14pt; font-weight:700;");
     auto *titleL = new QLabel(cur_.title, &d);
     titleL->setProperty("hint", true);
-    auto *addBoxTop = Style::button(QString::fromUtf8("＋ T  ") + t("Text box"), t("Add a text box on top of this slide (for names, notes, a prayer list …)"), &d);
+    // the toolbar, as in ProPresenter's editor: add text, shapes and media; the slide's template and
+    // background; new, duplicate and delete slide
+    auto *addBoxTop = Style::button(QString::fromUtf8("＋ T  ") + t("Text"), t("Add a text box on top of this slide (for names, notes, a prayer list …)"), &d);
     addBoxTop->setObjectName("aeAddBoxTop");
-    auto *shapeBtn = Style::button(Style::amp(nm("Shape, box & objects…")), nm("The full Shape & Text editor for this slide's style: the text box, its fill and objects"), &d);
+    auto menuButton = [&](const QString &name, const QString &label, const QString &tip) {
+        auto *b = new QToolButton(&d);
+        b->setObjectName(name);
+        b->setText(label + QString::fromUtf8("  ▾"));
+        b->setToolTip(tip);
+        b->setPopupMode(QToolButton::InstantPopup);
+        b->setStyleSheet("QToolButton::menu-indicator { image: none; width: 0; }");
+        b->setMenu(new QMenu(b));
+        return b;
+    };
+    auto *shapeMenuBtn = menuButton("aeShapeMenu", QString::fromUtf8("▭  ") + t("Shape"), t("Add a shape: rectangle, rounded rectangle, ellipse or line"));
+    auto *mediaMenuBtn = menuButton("aeMediaMenu", QString::fromUtf8("🖼  ") + t("Media"), t("A picture on the slide, or the slide's background picture or video"));
+    auto *templMenuBtn = menuButton("aeTemplateMenu", QString::fromUtf8("▦  ") + t("Template"), t("The theme this slide, or every slide, is built on"));
+    auto *bgBtn = Style::button(t(QString::fromUtf8("Background…")), t("This slide's background colour"), &d);
+    bgBtn->setObjectName("aeBgColor");
+    auto *newSlideBtn = Style::button(QString::fromUtf8("＋ ") + t("Slide"), t("A new empty slide after this one"), &d);
+    newSlideBtn->setObjectName("aeNewSlide");
+    auto *dupSlideBtn = Style::button(t("Duplicate"), t("Duplicate slide"), &d);
+    dupSlideBtn->setObjectName("aeDupSlide");
+    auto *delSlideBtn = Style::button(t("Delete"), t("Delete slide"), &d);
+    delSlideBtn->setObjectName("aeDelSlide");
     auto *doneBtn = Style::button(t("Done"), QString(), &d, true);
+    auto vsep = [&] {
+        auto *l = new QFrame(&d);
+        l->setFixedSize(1, 22);
+        l->setStyleSheet("background:#3a404c;");
+        head->addSpacing(4);
+        head->addWidget(l);
+        head->addSpacing(4);
+    };
     head->addWidget(h2);
-    head->addWidget(titleL);
-    head->addStretch(1);
-    head->addWidget(addBoxTop);
-    head->addWidget(shapeBtn);
+    head->addWidget(titleL, 1);
     head->addWidget(doneBtn);
+    v->addLayout(head);
+    // the toolbar on its own row, so the window still fits a small laptop screen
+    auto *toolsRow = new QHBoxLayout;
+    std::swap(head, toolsRow);   // vsep adds to `head`
+    head->addWidget(addBoxTop);
+    head->addWidget(shapeMenuBtn);
+    head->addWidget(mediaMenuBtn);
+    vsep();
+    head->addWidget(templMenuBtn);
+    head->addWidget(bgBtn);
+    vsep();
+    head->addWidget(newSlideBtn);
+    head->addWidget(dupSlideBtn);
+    head->addWidget(delSlideBtn);
+    head->addStretch(1);
     v->addLayout(head);
 
     auto *split = new QSplitter(Qt::Horizontal, &d);
@@ -401,14 +452,25 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         Json *it = item();
         if (!it || i < 0 || i >= int(slides_.size())) return QImage();
         const Slide &sl = slides_[i];
-        Json payload = sl.hasMedia() && sl.text.isEmpty() && !sl.boxes.is_array() ? Json{{"text", ""}} : sl.renderPayload(i);
-        if (i == inlSlide && inlTarget >= 0 && pj::at(payload, "boxes").is_array() && inlTarget < int(payload["boxes"].size()))
-            payload["boxes"][inlTarget]["content"] = " ";   // the editor on top shows it while typing
+        const bool hasBoxes = sl.boxes.is_array() && !sl.boxes.empty();
+        Json payload = sl.hasMedia() && sl.text.isEmpty() && !hasBoxes && !sl.canvas ? Json{{"text", ""}} : sl.renderPayload(i);
+        Json th = themeForSlide(*it, i);
+        if (sl.canvas || hasBoxes) {   // its own objects, text boxes among them (as they'll be once it's edited)
+            th = slideCanvas(*it, i);
+            payload.erase("boxes");
+            payload.erase("boxesOnly");
+            if (sl.text.isEmpty()) {
+                payload["text"] = " ";
+                payload["noMain"] = true;
+            }
+        }
+        if (i == inlSlide && inlTarget >= 0 && inlTarget < int(pj::at(th, "objects").size()))
+            th["objects"][inlTarget]["content"] = " ";   // the editor on top shows it while typing
         if (i == inlSlide && inlTarget == -1 && pj::truthy(pj::at(payload, "text"))) {
             payload["text"] = " ";
             payload.erase("parts");
         }
-        payload["theme"] = themeForSlide(*it, i);
+        payload["theme"] = th;
         const Json m = slideMedia(i);
         ThumbCache::instance().beginPaint();
         return ThumbCache::instance().get(payload, previewSettings(), m.is_object() ? m : Json(), px, true);
@@ -503,6 +565,10 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         if (allSlides) {
             Json &over = pj::obj(*src, "textStyle");
             pj::setPath(over, key, val);
+            // slides with their own objects keep their look in themselves: the change goes there as well
+            if (pj::at(*src, "slideActions").is_object())
+                for (auto it = (*src)["slideActions"].begin(); it != (*src)["slideActions"].end(); ++it)
+                    if (it.value().is_object() && pj::boolean(pj::at(it.value(), "theme"), "canvas")) pj::setPath(it.value()["theme"]["text"], key, val);
             // a change to every slide wins over the same change made to one slide
             if (pj::at(*src, "slideActions").is_object())
                 for (auto it = (*src)["slideActions"].begin(); it != (*src)["slideActions"].end(); ++it)
@@ -796,9 +862,10 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     mediaScroll->setWidget(mediaW);
     tabs->addTab(mediaScroll, t("Media"));
 
-    // ================= Objects tab: text boxes on top of the slide =================
-    // Kept with the slide (slideActions[i].boxes) in the same form as a theme's text objects, and drawn
-    // over the slide's words wherever the slide is shown.
+    // ================= Objects tab: everything on the slide, as in ProPresenter =================
+    // The slide's canvas: its template's look and objects (background, bars, logo …), its words ("Slide
+    // text"), and the text boxes, shapes and pictures added on it. Kept with the slide
+    // (slideActions[i].theme, canvas: true) from its first change; until then it follows its template.
     auto *objScroll = new QScrollArea;
     objScroll->setWidgetResizable(true);
     objScroll->setFrameShape(QFrame::NoFrame);
@@ -807,8 +874,8 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     objScroll->setWidget(objW);
     auto *ov = new QVBoxLayout(objW);
     ov->setSpacing(6);
-    ov->addWidget(new QLabel("<b>" + t("Text boxes on this slide") + "</b>", objW));
-    auto *objHint = new QLabel(t("Add text on top of the slide, such as names for a prayer list. Double-click a box on the slide to type in it; drag it to move it, drag a corner to resize it. Arrow keys nudge it; Delete removes it."), objW);
+    ov->addWidget(new QLabel("<b>" + t("Objects on this slide") + "</b>", objW));
+    auto *objHint = new QLabel(t("Click an object on the slide to pick it, drag it to move it, drag a corner to resize it. Double-click text to type in it. Arrow keys nudge it; Delete removes it. Top of the list is in front."), objW);
     objHint->setProperty("hint", true);
     objHint->setWordWrap(true);
     ov->addWidget(objHint);
@@ -826,8 +893,26 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     ov->addLayout(objBtns);
     auto *boxList = new QListWidget(objW);
     boxList->setObjectName("aeBoxes");
-    boxList->setMaximumHeight(120);
+    boxList->setMinimumHeight(120);
+    boxList->setMaximumHeight(190);
     ov->addWidget(boxList);
+    auto *arrange = new QHBoxLayout;
+    QPushButton *arr[4];
+    {
+        const char *glyph[4] = {"⤒", "▲", "▼", "⤓"}, *tip[4] = {"Bring to front", "Bring forward", "Send backward", "Send to back"}, *nmx[4] = {"Front", "Forward", "Backward", "Back"};
+        for (int k = 0; k < 4; ++k) {
+            arr[k] = Style::iconButton(QString::fromUtf8(glyph[k]), t(tip[k]), objW);
+            arr[k]->setObjectName(QString("aeArrange%1").arg(nmx[k]));
+            arrange->addWidget(arr[k]);
+        }
+    }
+    auto *boxVisible = new QCheckBox(t("Show"), objW);
+    boxVisible->setObjectName("aeBoxVisible");
+    boxVisible->setToolTip(t("Untick to hide this object on the slide"));
+    arrange->addSpacing(8);
+    arrange->addWidget(boxVisible);
+    arrange->addStretch(1);
+    ov->addLayout(arrange);
     auto *boxEd = new QWidget(objW);
     auto *bv = new QVBoxLayout(boxEd);
     bv->setContentsMargins(0, 0, 0, 0);
@@ -887,57 +972,207 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         bform->addRow(t("Align"), w);
     }
     bform->addRow(t("List"), boxListStyle);
+    bv->addLayout(bform);
+    auto *toAll = Style::button(t("Put this on every slide"), t("Copy this object to the other slides of this song or presentation"), objW);
+    toAll->setObjectName("aeBoxToAll");
+    ov->addWidget(boxEd);
+    ov->addWidget(toAll, 0, Qt::AlignLeft);
+    ov->addStretch(1);
+    tabs->addTab(objScroll, t("Objects"));
+
+    // ================= Shape tab: the picked object's place, size and look =================
+    auto *shpScroll = new QScrollArea;
+    shpScroll->setWidgetResizable(true);
+    shpScroll->setFrameShape(QFrame::NoFrame);
+    shpScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *shpW = new QWidget;
+    shpScroll->setWidget(shpW);
+    auto *spv = new QVBoxLayout(shpW);
+    spv->setSpacing(6);
+    auto *shpHead = new QLabel(shpW);
+    shpHead->setObjectName("aeShapeHead");
+    shpHead->setWordWrap(true);
+    spv->addWidget(shpHead);
+    auto *shpBody = new QWidget(shpW);
+    auto *sform = new QFormLayout(shpBody);
+    sform->setContentsMargins(0, 0, 0, 0);
+    sform->setLabelAlignment(Qt::AlignRight);
+    spv->addWidget(shpBody);
+    auto dspin = [&](const QString &name, double mn, double mx, double step, int dec, const QString &suffix) {
+        auto *sp = new QDoubleSpinBox(shpBody);
+        sp->setObjectName(name);
+        sp->setRange(mn, mx);
+        sp->setSingleStep(step);
+        sp->setDecimals(dec);
+        sp->setSuffix(suffix);
+        sp->setKeyboardTracking(false);
+        return sp;
+    };
     QDoubleSpinBox *boxPos[4];
     {
-        auto *w = new QWidget(boxEd);
+        auto *w = new QWidget(shpBody);
         auto *h = new QGridLayout(w);   // two by two, so it fits a narrow panel
         h->setContentsMargins(0, 0, 0, 0);
         const char *keys[4] = {"X", "Y", "W", "H"};
         for (int k = 0; k < 4; ++k) {
-            boxPos[k] = new QDoubleSpinBox(w);
-            boxPos[k]->setObjectName(QString("aeBox%1").arg(keys[k]));
-            boxPos[k]->setRange(k < 2 ? -50 : 2, k < 2 ? 100 : 150);
-            boxPos[k]->setDecimals(1);
-            boxPos[k]->setSuffix("%");
+            boxPos[k] = dspin(QString("aeBox%1").arg(keys[k]), k < 2 ? -100 : 1, k < 2 ? 200 : 300, 0.5, 1, "%");
             boxPos[k]->setPrefix(QString(keys[k]) + " ");
             h->addWidget(boxPos[k], k / 2, k % 2);
         }
-        bform->addRow(t("Position"), w);
+        sform->addRow(t("Position"), w);
     }
-    bv->addLayout(bform);
-    auto *toAll = Style::button(t("Put this box on every slide"), t("Copy this text box to the other slides of this song or presentation"), boxEd);
-    toAll->setObjectName("aeBoxToAll");
-    bv->addWidget(toAll, 0, Qt::AlignLeft);
-    ov->addWidget(boxEd);
-    ov->addStretch(1);
-    tabs->addTab(objScroll, t("Objects"));
+    auto *shpRot = dspin("aeShpRotation", -360, 360, 1, 0, QString::fromUtf8("°"));
+    auto *shpRadius = dspin("aeShpRadius", 0, 540, 1, 0, QString());
+    shpRadius->setToolTip(t("Corner radius"));
+    {
+        auto *w = new QWidget(shpBody);
+        auto *h = new QHBoxLayout(w);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->addWidget(shpRot);
+        h->addWidget(new QLabel(t("Corners"), w));
+        h->addWidget(shpRadius);
+        h->addStretch(1);
+        sform->addRow(t("Rotation"), w);
+    }
+    auto *shpOpacity = dspin("aeShpOpacity", 0, 100, 5, 0, "%");
+    sform->addRow(t("Opacity"), shpOpacity);
+    auto *shpPad = dspin("aeShpPadding", 0, 200, 1, 0, QString());
+    shpPad->setToolTip(t("Space between the box's edge and its text"));
+    sform->addRow(t("Padding"), shpPad);
+    auto colorBtn2 = [&](const QString &name) {
+        auto *b = new QPushButton(shpBody);
+        b->setObjectName(name);
+        b->setFixedSize(40, 22);
+        return b;
+    };
+    auto *fillOn = new QCheckBox(shpBody);
+    fillOn->setObjectName("aeShpFill");
+    auto *fillColor = colorBtn2("aeShpFillColor");
+    auto *fillAlpha = dspin("aeShpFillAlpha", 0, 100, 5, 0, "%");
+    {
+        auto *w = new QWidget(shpBody);
+        auto *h = new QHBoxLayout(w);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->addWidget(fillOn);
+        h->addWidget(fillColor);
+        h->addWidget(fillAlpha);
+        h->addStretch(1);
+        sform->addRow(t("Fill"), w);
+    }
+    auto *strokeOn = new QCheckBox(shpBody);
+    strokeOn->setObjectName("aeShpStroke");
+    auto *strokeColor = colorBtn2("aeShpStrokeColor");
+    auto *strokeW = dspin("aeShpStrokeWidth", 0, 120, 1, 0, QString());
+    {
+        auto *w = new QWidget(shpBody);
+        auto *h = new QHBoxLayout(w);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->addWidget(strokeOn);
+        h->addWidget(strokeColor);
+        h->addWidget(strokeW);
+        h->addStretch(1);
+        sform->addRow(t("Border"), w);
+    }
+    auto *shadowOn = new QCheckBox(shpBody);
+    shadowOn->setObjectName("aeShpShadow");
+    auto *shadowColor = colorBtn2("aeShpShadowColor");
+    auto *shadowBlur = dspin("aeShpShadowBlur", 0, 300, 1, 0, QString());
+    shadowBlur->setToolTip(t("Blur"));
+    {
+        auto *w = new QWidget(shpBody);
+        auto *h = new QHBoxLayout(w);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->addWidget(shadowOn);
+        h->addWidget(shadowColor);
+        h->addWidget(shadowBlur);
+        h->addStretch(1);
+        sform->addRow(t("Shadow"), w);
+    }
+    auto *shpKind = new QComboBox(shpBody);
+    shpKind->setObjectName("aeShpKind");
+    for (auto [k, l] : {std::pair{"rect", "Rectangle"}, std::pair{"ellipse", "Ellipse"}, std::pair{"line", "Line"}}) shpKind->addItem(t(l), QString(k));
+    auto *shpKindLabel = new QLabel(t("Shape"), shpBody);
+    sform->addRow(shpKindLabel, shpKind);
+    auto *imgPick = Style::button(nm("Choose picture…"), QString(), shpBody);
+    imgPick->setObjectName("aeShpPicture");
+    auto *imgFit = new QComboBox(shpBody);
+    imgFit->setObjectName("aeShpFit");
+    for (auto [k, l] : {std::pair{"contain", "Fit"}, std::pair{"cover", "Fill"}, std::pair{"fill", "Stretch"}}) imgFit->addItem(t(l), QString(k));
+    auto *imgRow = new QWidget(shpBody);
+    {
+        auto *h = new QHBoxLayout(imgRow);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->addWidget(imgPick);
+        h->addWidget(imgFit);
+        h->addStretch(1);
+    }
+    auto *imgLabel = new QLabel(t("Picture"), shpBody);
+    sform->addRow(imgLabel, imgRow);
+    spv->addStretch(1);
+    tabs->addTab(shpScroll, t("Shape"));
 
-    int selBox = -1;
+    int selBox = -1;   // the picked object: its place in the slide's objects (bottom first), -1 none
     QTimer boxLater;   // typing: the slide list, main window and projector catch up after a pause
     boxLater.setSingleShot(true);
     boxLater.setInterval(500);
-    auto boxesOf = [&](int i) -> Json & {
-        Json &a = act(i);
-        if (!a["boxes"].is_array()) a["boxes"] = Json::array();
-        return a["boxes"];
+    // the slide's objects as they are now (its template's, until it has its own)
+    auto canvasView = [&](int i) -> Json {
+        Json *it = item();
+        return it && i >= 0 && i < int(slides_.size()) ? slideCanvas(*it, i) : Json::object();
     };
-    auto boxCount = [&](int i) {
-        Json *src = source();
-        return src ? int(pj::at(pj::at(pj::at(*src, "slideActions"), std::to_string(i).c_str()), "boxes").size()) : 0;
+    auto viewObj = [&](int i, int k) -> Json {
+        const Json cv = canvasView(i);
+        const Json &L = pj::at(cv, "objects");
+        if (k < 0 || k >= int(L.size())) return Json::object();
+        if (pj::str(L[k], "id") == "main") return {{"id", "main"}, {"type", "main"}, {"box", pj::at(cv, "box")}, {"text", pj::at(cv, "text")}};
+        return Themes::normObject(L[k]);
     };
-    auto boxName = [](const Json &b) {
-        const QString c = pj::str(b, "content").trimmed();
-        const QString first = c.section('\n', 0, 0);
-        return first.isEmpty() ? t("Text") : first + (c.contains('\n') ? QString::fromUtf8("…") : QString());
+    auto boxCount = [&](int i) { return int(pj::at(canvasView(i), "objects").size()); };
+    // the slide keeps its own objects from now on (the first change made here)
+    auto ensureCanvas = [&](int i) -> Json * {
+        Json *cv = makeCanvas(i);
+        if (cv && i >= 0 && i < int(slides_.size())) {
+            slides_[i].canvas = true;
+            slides_[i].boxes = Json();
+        }
+        return cv;
     };
-    // the slide's look after a box change: this editor now, everything else (and live) now or shortly
+    // an object to change (the slide's own copy); the slide text's box is the canvas's own box
+    auto objRef = [&](int k) -> Json & {
+        static Json none;
+        Json *cv = ensureCanvas(cur);
+        if (!cv) { none = Json::object(); return none; }
+        Json &L = (*cv)["objects"];
+        if (!L.is_array() || k < 0 || k >= int(L.size())) { none = Json::object(); return none; }
+        return pj::str(L[k], "id") == "main" ? *cv : L[k];
+    };
+    auto objName = [](const Json &o) {
+        const QString type = pj::str(o, "type");
+        if (type == "main") return t("Slide text");
+        QString n = pj::str(o, "name");
+        if (type == "text") {
+            const QString c = pj::str(o, "content").trimmed();
+            const QString first = c.section('\n', 0, 0);
+            if (!first.isEmpty()) return first + (c.contains('\n') ? QString::fromUtf8("…") : QString());
+            return n.isEmpty() || n == "Text" ? t("Text") : n;
+        }
+        if (!n.isEmpty()) return t(n);
+        if (type == "image") return baseName(pj::str(o, "media"));
+        const QString k = pj::str(o, "shape", "rect");
+        return t(k == "ellipse" ? "Ellipse" : k == "line" ? "Line" : "Shape");
+    };
+    auto objIcon = [](const Json &o) {
+        const QString type = pj::str(o, "type");
+        if (type == "main") return QString::fromUtf8("¶");
+        if (type == "text") return QString("T");
+        if (type == "image") return QString::fromUtf8("🖼");
+        const QString k = pj::str(o, "shape", "rect");
+        return k == "ellipse" ? QString::fromUtf8("◯") : k == "line" ? QString::fromUtf8("╱") : QString::fromUtf8("▭");
+    };
+    // the slide's look after an object change: this editor now, everything else (and live) now or shortly
     auto boxesChanged = [&](bool everywhere) {
         Json *src = source();
         if (!src) return;
-        if (boxCount(cur) == 0) {
-            act(cur).erase("boxes");
-            tidyAct(cur);
-        }
         if (everywhere) {
             boxLater.stop();
             textChanged();
@@ -949,30 +1184,94 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         boxLater.start();
     };
     std::function<void()> fillBoxes = [&] {
-        const int n = boxCount(cur);
+        const Json cv = canvasView(cur);
+        const Json &L = pj::at(cv, "objects");
+        const int n = int(L.size());
         selBox = n ? std::clamp(selBox, -1, n - 1) : -1;
         preview->boxes.clear();
+        preview->pickable.clear();
         {
             QSignalBlocker b(boxList);
             boxList->clear();
-            for (int i = 0; i < n; ++i) {
-                const Json &bx = boxesOf(cur)[i];
-                const Json &box = pj::at(bx, "box");
-                preview->boxes.push_back(QRectF(pj::num(box, "x"), pj::num(box, "y"), pj::num(box, "w", 30), pj::num(box, "h", 10)));
-                boxList->addItem(QString::fromUtf8("T   ") + boxName(bx));
+            for (int k = 0; k < n; ++k) {
+                const Json o = viewObj(cur, k);
+                const Json &box = pj::at(o, "box");
+                const QRectF r(pj::num(box, "x"), pj::num(box, "y"), pj::num(box, "w", 30), pj::num(box, "h", 10));
+                const bool vis = pj::at(box, "visible") != Json(false);
+                // the whole-slide background is picked from the list, so clicks reach what's on it
+                const bool whole = r.x() <= 0.5 && r.y() <= 0.5 && r.right() >= 99.5 && r.bottom() >= 99.5 && pj::str(o, "type") != "main";
+                preview->boxes.push_back(r);
+                preview->pickable.push_back(vis && !whole);
             }
-            boxList->setCurrentRow(selBox);
+            for (int k = n - 1; k >= 0; --k) {   // top of the list is in front
+                const Json o = viewObj(cur, k);
+                auto *li = new QListWidgetItem(objIcon(o) + "   " + objName(o));
+                li->setData(Qt::UserRole, k);
+                if (pj::at(pj::at(o, "box"), "visible") == Json(false)) li->setForeground(QColor("#6b717a"));
+                boxList->addItem(li);
+                if (k == selBox) boxList->setCurrentItem(li);
+            }
+            if (selBox < 0) boxList->setCurrentRow(-1);
         }
-        if (!n) tidyAct(cur);
         preview->sel = selBox;
         preview->update();
-        boxEd->setEnabled(selBox >= 0);
-        dupBox->setEnabled(selBox >= 0);
-        delBox->setEnabled(selBox >= 0);
-        if (selBox < 0) return;
-        const Json B = Themes::normObject(boxesOf(cur)[selBox]);
+        const Json B = selBox >= 0 ? viewObj(cur, selBox) : Json::object();
+        const QString type = pj::str(B, "type");
+        const bool isText = type == "text", isMain = type == "main";
+        boxEd->setVisible(isText);
+        boxEd->setEnabled(isText);
+        dupBox->setEnabled(selBox >= 0 && !isMain);
+        delBox->setEnabled(selBox >= 0 && !isMain);
+        toAll->setEnabled(selBox >= 0 && !isMain);
+        for (auto *a : arr) a->setEnabled(selBox >= 0);
+        boxVisible->setEnabled(selBox >= 0);
+        shpBody->setEnabled(selBox >= 0);
+        shpHead->setText(selBox < 0 ? t("Pick an object on the slide, or in the Objects list.") : "<b>" + objIcon(B) + "  " + objName(B).toHtmlEscaped() + "</b>");
         const bool was = filling;
         filling = true;
+        {
+            QSignalBlocker b(boxVisible);
+            boxVisible->setChecked(pj::at(pj::at(B, "box"), "visible") != Json(false));
+        }
+        // the Shape tab
+        const Json &bb = pj::at(B, "box");
+        const double v[4] = {pj::num(bb, "x"), pj::num(bb, "y"), pj::num(bb, "w"), pj::num(bb, "h")};
+        for (int k = 0; k < 4; ++k) {
+            QSignalBlocker b(boxPos[k]);
+            boxPos[k]->setValue(v[k]);
+        }
+        auto setSp = [](QDoubleSpinBox *sp, double x) { QSignalBlocker b(sp); sp->setValue(x); };
+        auto setCk = [](QCheckBox *c, bool on) { QSignalBlocker b(c); c->setChecked(on); };
+        auto swatch = [](QPushButton *b, const QString &c) { b->setStyleSheet("background:" + c + "; border:1px solid #666; border-radius:4px;"); };
+        setSp(shpRot, pj::num(bb, "rotation"));
+        setSp(shpRadius, pj::num(bb, "radius"));
+        setSp(shpOpacity, pj::num(bb, "opacity", 1) * 100);
+        setSp(shpPad, pj::num(bb, "padding", 20));
+        const Json &fl = pj::at(bb, "fill"), &sk = pj::at(bb, "stroke"), &sh = pj::at(bb, "shadow");
+        setCk(fillOn, pj::boolean(fl, "on"));
+        swatch(fillColor, pj::str(fl, "color", "#011f53"));
+        setSp(fillAlpha, pj::num(fl, "alpha", 1) * 100);
+        setCk(strokeOn, pj::boolean(sk, "on"));
+        swatch(strokeColor, pj::str(sk, "color", "#ffffff"));
+        setSp(strokeW, pj::num(sk, "width", 4));
+        setCk(shadowOn, pj::boolean(sh, "on"));
+        swatch(shadowColor, pj::str(sh, "color", "#000000"));
+        setSp(shadowBlur, pj::num(sh, "blur", 40));
+        const bool isShape = type == "shape", isImage = type == "image";
+        shpKind->setVisible(isShape);
+        shpKindLabel->setVisible(isShape);
+        {
+            QSignalBlocker b(shpKind);
+            shpKind->setCurrentIndex(std::max(0, shpKind->findData(pj::str(B, "shape", "rect"))));
+        }
+        imgRow->setVisible(isImage);
+        imgLabel->setVisible(isImage);
+        {
+            QSignalBlocker b(imgFit);
+            imgFit->setCurrentIndex(std::max(0, imgFit->findData(pj::str(B, "fit", "contain"))));
+        }
+        shpPad->setEnabled(isText || isMain);
+        if (!isText) { filling = was; return; }
         if (!boxText->hasFocus()) {
             QSignalBlocker b(boxText);
             boxText->setPlainText(pj::str(B, "content"));
@@ -986,39 +1285,46 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         boxAlign->setCurrentIndex(std::max(0, boxAlign->findData(pj::str(tx, "align", "center"))));
         boxVAlign->setCurrentIndex(std::max(0, boxVAlign->findData(pj::str(tx, "valign", "middle"))));
         boxListStyle->setCurrentIndex(std::max(0, boxListStyle->findData(pj::str(tx, "list"))));
-        const Json &bb = pj::at(B, "box");
-        const double v[4] = {pj::num(bb, "x"), pj::num(bb, "y"), pj::num(bb, "w"), pj::num(bb, "h")};
-        for (int k = 0; k < 4; ++k) {
-            QSignalBlocker b(boxPos[k]);
-            boxPos[k]->setValue(v[k]);
-        }
         filling = was;
     };
     auto setBox = [&](const std::string &path, const Json &val, bool everywhere) {
         if (filling || selBox < 0 || selBox >= boxCount(cur)) return;
-        pj::setPath(boxesOf(cur)[selBox], path, val);
+        pj::setPath(objRef(selBox), path, val);
         boxesChanged(everywhere);
         fillBoxes();
     };
+    auto ownCount = [&](int i) {
+        int n = 0;
+        const Json cv = canvasView(i);
+        for (const auto &o : pj::at(cv, "objects")) if (pj::boolean(o, "own")) ++n;
+        return n;
+    };
     auto newBox = [&](int at) {
-        // in the slide's own font and text colour, in the middle, ready to type in
+        // in the slide's own font and text colour, at the top left, ready to type in
         const Json tx = pj::at(effTheme(at), "text");
-        Json b = {{"id", uid()}, {"type", "text"}, {"name", "Text"}, {"content", ""},
+        Json b = {{"id", uid()}, {"type", "text"}, {"name", "Text"}, {"content", ""}, {"own", true},
                   {"box", {{"x", 30}, {"y", 38}, {"w", 40}, {"h", 24}, {"padding", 4}, {"fill", {{"on", false}}}}},
                   {"text", {{"font", ss(pj::str(tx, "font", "Segoe UI"))}, {"size", 60}, {"weight", 600}, {"color", ss(pj::str(tx, "color", "#ffffff"))},
                             {"align", "left"}, {"valign", "top"}, {"scaling", "fit"}, {"shadow", pj::at(tx, "shadow")}}}};
-        const int n = boxCount(at);   // each new one a little lower and to the right, so it doesn't hide the last
+        const int n = ownCount(at);   // each new one a little lower and to the right, so it doesn't hide the last
         b["box"]["x"] = 30 + (n % 5) * 3;
         b["box"]["y"] = 38 + (n % 5) * 3;
         return b;
+    };
+    // a new object on top of the slide, picked
+    auto addObj = [&](const Json &o) {
+        Json *cv = ensureCanvas(cur);
+        if (!cv) return -1;
+        (*cv)["objects"].push_back(o);
+        selBox = int((*cv)["objects"].size()) - 1;
+        return selBox;
     };
     // Settings ▸ "Type and format on the slide": no side text box, a new box opens for typing on the slide
     const bool onSlide = pj::boolean(S(), "editOnSlide");
     std::function<void(int)> openOnSlide;   // set below, with the editor over the slide
     auto addTextBox = [&] {
         if (!source()) return;
-        boxesOf(cur).push_back(newBox(cur));
-        selBox = boxCount(cur) - 1;
+        if (addObj(newBox(cur)) < 0) return;
         tabs->setCurrentWidget(objScroll);
         boxesChanged(true);
         if (onSlide && openOnSlide) {
@@ -1028,49 +1334,104 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
             boxText->setFocus();
         }
     };
+    // shapes: rectangle, rounded rectangle, ellipse, line
+    auto addShape = [&](const QString &kind) {
+        if (!source()) return;
+        const int n = ownCount(cur) % 5;
+        Json o = {{"id", uid()}, {"type", "shape"}, {"own", true}, {"name", ""}, {"shape", ss(kind == "round" ? QString("rect") : kind)},
+                  {"box", {{"x", 30 + n * 3}, {"y", 30 + n * 3}, {"w", 40}, {"h", 30}, {"padding", 0}, {"radius", kind == "round" ? 40 : 0},
+                           {"fill", {{"on", true}, {"color", "#2f5fc4"}, {"alpha", 1}}}, {"stroke", {{"on", false}, {"color", "#ffffff"}, {"width", 6}}}}}};
+        if (kind == "ellipse") { o["box"]["w"] = 30; o["box"]["h"] = 30 * 16.0 / 9.0; o["box"]["y"] = 20 + n * 3; o["box"]["x"] = 35 + n * 3; }
+        if (kind == "line") {
+            o["box"] = {{"x", 20 + n * 3}, {"y", 48 + n * 3}, {"w", 60}, {"h", 4}, {"padding", 0},
+                        {"fill", {{"on", false}, {"color", "#ffffff"}, {"alpha", 1}}}, {"stroke", {{"on", true}, {"color", "#ffffff"}, {"width", 8}}}};
+        }
+        addObj(o);
+        tabs->setCurrentWidget(shpScroll);
+        boxesChanged(true);
+    };
+    auto addPicture = [&](const QString &path) {
+        if (!source() || path.isEmpty()) return;
+        QSize px = SlideRenderer::loadImage(path).size();
+        double w = 40, h = 40;
+        if (px.width() > 0 && px.height() > 0) h = std::min(80.0, w * px.height() / px.width() * 16.0 / 9.0);
+        const int n = ownCount(cur) % 5;
+        addObj({{"id", uid()}, {"type", "image"}, {"own", true}, {"name", ""}, {"media", ss(path)}, {"fit", "contain"},
+                {"box", {{"x", 30 + n * 3}, {"y", (100 - h) / 2 + n * 3}, {"w", w}, {"h", h}, {"padding", 0}, {"fill", {{"on", false}}}}}});
+        tabs->setCurrentWidget(shpScroll);
+        boxesChanged(true);
+    };
     connect(addBox, &QPushButton::clicked, &d, addTextBox);
     connect(dupBox, &QPushButton::clicked, &d, [&] {
-        if (selBox < 0) return;
-        Json b = boxesOf(cur)[selBox];
+        if (selBox < 0 || viewObj(cur, selBox)["type"] == "main") return;
+        Json b = objRef(selBox);
         b["id"] = uid();
+        b["own"] = true;
         b["box"]["x"] = pj::num(b["box"], "x") + 3;
         b["box"]["y"] = pj::num(b["box"], "y") + 3;
-        boxesOf(cur).push_back(b);
-        selBox = boxCount(cur) - 1;
+        addObj(b);
         boxesChanged(true);
     });
     auto deleteBox = [&](int i) {
         if (i < 0 || i >= boxCount(cur)) return;
-        Json &arr = boxesOf(cur);
-        arr.erase(arr.begin() + i);
-        selBox = std::min(i, boxCount(cur) - 1);
+        if (viewObj(cur, i)["type"] == "main") {
+            Style::toast(&d, t("The slide text can't be deleted. Untick Show to hide it."));
+            return;
+        }
+        Json *cv = ensureCanvas(cur);
+        if (!cv) return;
+        Json &arr2 = (*cv)["objects"];
+        arr2.erase(arr2.begin() + i);
+        selBox = std::min(i, int(arr2.size()) - 1);
         boxesChanged(true);
     };
     connect(delBox, &QPushButton::clicked, &d, [&] { deleteBox(selBox); });
     connect(toAll, &QPushButton::clicked, &d, [&] {
-        if (selBox < 0) return;
-        const Json b = boxesOf(cur)[selBox];
+        if (selBox < 0 || viewObj(cur, selBox)["type"] == "main") return;
+        const Json b = objRef(selBox);
         int added = 0;
         for (int i = 0; i < int(slides_.size()); ++i) {
             if (i == cur) continue;
             Json c = b;
             c["id"] = uid();
-            boxesOf(i).push_back(c);
-            ++added;
+            c["own"] = true;
+            if (Json *cv = ensureCanvas(i)) {
+                (*cv)["objects"].push_back(c);
+                ++added;
+            }
         }
         boxesChanged(true);
         Style::toast(&d, t(QString("Added to %1 more slides").arg(added)));
     });
+    // layer order: to the front, one up, one down, to the back
+    for (int k = 0; k < 4; ++k)
+        connect(arr[k], &QPushButton::clicked, &d, [&, k] {
+            if (selBox < 0) return;
+            Json *cv = ensureCanvas(cur);
+            if (!cv) return;
+            Json &L = (*cv)["objects"];
+            const int n = int(L.size()), i = selBox;
+            const int to = k == 0 ? n - 1 : k == 1 ? std::min(n - 1, i + 1) : k == 2 ? std::max(0, i - 1) : 0;
+            if (to == i) return;
+            Json o = L[i];
+            L.erase(L.begin() + i);
+            L.insert(L.begin() + to, o);
+            selBox = to;
+            boxesChanged(true);
+        });
+    connect(boxVisible, &QCheckBox::toggled, &d, [&](bool on) { setBox("box.visible", on, true); });
     connect(boxList, &QListWidget::currentRowChanged, &d, [&](int r) {
-        selBox = r;
+        if (filling) return;
+        QListWidgetItem *li = boxList->item(r);
+        selBox = li ? li->data(Qt::UserRole).toInt() : -1;
         fillBoxes();
     });
     connect(boxText, &QPlainTextEdit::textChanged, &d, [&] {
-        if (filling || selBox < 0) return;
-        Json &b = boxesOf(cur)[selBox];
+        if (filling || selBox < 0 || viewObj(cur, selBox)["type"] != "text") return;
+        Json &b = objRef(selBox);
         b["content"] = ss(boxText->toPlainText());
-        b["name"] = ss(boxName(b));
-        if (QListWidgetItem *li = boxList->item(selBox)) li->setText(QString::fromUtf8("T   ") + boxName(b));
+        for (int r = 0; r < boxList->count(); ++r)
+            if (boxList->item(r)->data(Qt::UserRole).toInt() == selBox) boxList->item(r)->setText("T   " + objName(Themes::normObject(b)));
         boxesChanged(false);
     });
     connect(&boxLater, &QTimer::timeout, &d, [&] {
@@ -1089,38 +1450,68 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     connect(boxListStyle, &QComboBox::activated, &d, [&] { setBox("text.list", ss(boxListStyle->currentData().toString()), true); });
     connect(boxColor, &QPushButton::clicked, &d, [&] {
         if (selBox < 0) return;
-        const QColor c = QColorDialog::getColor(QColor(pj::str(pj::at(boxesOf(cur)[selBox], "text"), "color", "#ffffff")), &d, t("Text colour"));
+        const QColor c = QColorDialog::getColor(QColor(pj::str(pj::at(viewObj(cur, selBox), "text"), "color", "#ffffff")), &d, t("Text colour"));
         if (c.isValid()) setBox("text.color", ss(c.name()), true);
     });
     for (int k = 0; k < 4; ++k) {
         static const char *keys[4] = {"box.x", "box.y", "box.w", "box.h"};
         connect(boxPos[k], &QDoubleSpinBox::valueChanged, &d, [&, k](double v) { setBox(keys[k], v, true); });
     }
-    // the slide picture: pick, drag and resize boxes
+    connect(shpRot, &QDoubleSpinBox::valueChanged, &d, [&](double v) { setBox("box.rotation", v, true); });
+    connect(shpRadius, &QDoubleSpinBox::valueChanged, &d, [&](double v) { setBox("box.radius", v, true); });
+    connect(shpOpacity, &QDoubleSpinBox::valueChanged, &d, [&](double v) { setBox("box.opacity", v / 100.0, true); });
+    connect(shpPad, &QDoubleSpinBox::valueChanged, &d, [&](double v) { setBox("box.padding", v, true); });
+    connect(fillOn, &QCheckBox::toggled, &d, [&](bool on) { setBox("box.fill.on", on, true); });
+    connect(fillAlpha, &QDoubleSpinBox::valueChanged, &d, [&](double v) { setBox("box.fill.alpha", v / 100.0, true); });
+    connect(strokeOn, &QCheckBox::toggled, &d, [&](bool on) { setBox("box.stroke.on", on, true); });
+    connect(strokeW, &QDoubleSpinBox::valueChanged, &d, [&](double v) { setBox("box.stroke.width", v, true); });
+    connect(shadowOn, &QCheckBox::toggled, &d, [&](bool on) { setBox("box.shadow.on", on, true); });
+    connect(shadowBlur, &QDoubleSpinBox::valueChanged, &d, [&](double v) { setBox("box.shadow.blur", v, true); });
+    auto pickColor = [&](QPushButton *b, const std::string &path, const char *def, bool turnOn) {
+        connect(b, &QPushButton::clicked, &d, [&, path, def, turnOn] {
+            if (selBox < 0) return;
+            const QColor c = QColorDialog::getColor(QColor(pj::toQString(pj::path(viewObj(cur, selBox), path), def)), &d);
+            if (!c.isValid()) return;
+            setBox(path, ss(c.name()), true);
+            if (turnOn) setBox(path.substr(0, path.rfind('.')) + ".on", true, true);   // picking a colour turns it on
+        });
+    };
+    pickColor(fillColor, "box.fill.color", "#011f53", true);
+    pickColor(strokeColor, "box.stroke.color", "#ffffff", true);
+    pickColor(shadowColor, "box.shadow.color", "#000000", true);
+    connect(shpKind, &QComboBox::activated, &d, [&] { setBox("shape", ss(shpKind->currentData().toString()), true); });
+    connect(imgFit, &QComboBox::activated, &d, [&] { setBox("fit", ss(imgFit->currentData().toString()), true); });
+    connect(imgPick, &QPushButton::clicked, &d, [&] {
+        const QString f = QFileDialog::getOpenFileName(&d, t("Picture"), QString(), nm("Pictures (*.png *.jpg *.jpeg *.gif *.bmp *.webp);;All files (*)"));
+        if (!f.isEmpty()) setBox("media", ss(f), true);
+    });
+    // the slide picture: pick, drag and resize objects
     preview->setFocusPolicy(Qt::ClickFocus);
     preview->setMouseTracking(true);
     preview->onSelect = [&](int i) {
         selBox = i;
-        if (i >= 0) tabs->setCurrentWidget(objScroll);
+        if (i >= 0) {
+            const QString type = pj::str(viewObj(cur, i), "type");
+            if (type == "text") tabs->setCurrentWidget(objScroll);
+            else if (type != "main" || tabs->currentWidget() == objScroll) tabs->setCurrentWidget(shpScroll);
+        }
         fillBoxes();
     };
     preview->onMove = [&](int i, const QRectF &r, bool done) {
         if (i < 0 || i >= boxCount(cur)) return;
-        Json &b = boxesOf(cur)[i]["box"];
+        Json &b = objRef(i)["box"];
         b["x"] = std::round(r.x() * 10) / 10;
         b["y"] = std::round(r.y() * 10) / 10;
         b["w"] = std::round(r.width() * 10) / 10;
         b["h"] = std::round(r.height() * 10) / 10;
         if (!done) {   // only this editor's picture while the mouse moves
-            slides_[cur].boxes = boxesOf(cur);
-            Json *it = item();
-            if (it) preview->setImage(render(cur, QSize(960, 540)));
+            if (item()) preview->setImage(render(cur, QSize(960, 540)));
             return;
         }
         boxesChanged(true);
     };
     preview->onDelete = deleteBox;
-    connect(addBoxTop, &QPushButton::clicked, &d, addTextBox);
+
 
     // a media setting changed: keep it on this slide, and update the projector in place if it's showing
     connect(mediaEd, &MediaPropsEditor::changed, &d, [&] {
@@ -1375,7 +1766,7 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         double weight = 600;
         if (inlTarget >= 0) {
             if (inlTarget >= boxCount(cur)) return;
-            const Json B = Themes::normObject(boxesOf(cur)[inlTarget]);
+            const Json B = viewObj(cur, inlTarget);
             const Json &tx = pj::at(B, "text");
             font = pj::str(tx, "font", font);
             color = pj::str(tx, "color", color);
@@ -1460,12 +1851,14 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         Json *it = item();
         if (!it || cur >= int(slides_.size())) return;
         QString text;
+        if (target >= 0 && viewObj(cur, target)["type"] == "main") target = -1;   // the slide text: its words
         if (target >= 0) {
-            if (target >= boxCount(cur)) return;
+            if (target >= boxCount(cur) || viewObj(cur, target)["type"] != "text") return;
+            ensureCanvas(cur);   // typed into here, it becomes the slide's own
             selBox = target;
             tabs->setCurrentWidget(objScroll);
             fillBoxes();
-            text = pj::str(boxesOf(cur)[target], "content");
+            text = pj::str(viewObj(cur, target), "content");
         } else {
             if (words->isReadOnly()) {
                 Style::toast(&d, t("This slide's words are changed in the song's lyrics."));
@@ -1527,7 +1920,7 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
     connect(fbColor, &QToolButton::clicked, &d, [&] {
         if (inlTarget < 0 || inlTarget >= boxCount(cur)) return;
         inlBusy = true;
-        const QColor c = QColorDialog::getColor(QColor(pj::str(pj::at(boxesOf(cur)[inlTarget], "text"), "color", "#ffffff")), &d, t("Text colour"));
+        const QColor c = QColorDialog::getColor(QColor(pj::str(pj::at(viewObj(cur, inlTarget), "text"), "color", "#ffffff")), &d, t("Text colour"));
         inlBusy = false;
         if (c.isValid()) formatBox("text.color", ss(c.name()));
         else inl->setFocus();
@@ -1579,16 +1972,135 @@ void ControlWindow::openAdvancedEdit(int start, bool withBox) {
         fillAll();
     });
     connect(scopeOne, &QRadioButton::toggled, &d, [&](bool on) { allSlides = !on; });
-    connect(shapeBtn, &QPushButton::clicked, &d, [&] {
-        // this slide only, showing this slide (its words, or none, and its text boxes)
-        if (cur < int(slides_.size())) {
-            Json smp = slides_[cur].renderPayload(cur);
-            if (pj::str(smp, "text").isEmpty()) smp["text"] = " ";
-            openThemeEditor("slide", QString(), smp, false, cur);
-        } else {
-            openThemeEditor("item");
+    // ----- the toolbar -----
+    {
+        QMenu *m = shapeMenuBtn->menu();
+        m->addAction(QString::fromUtf8("▭   ") + t("Rectangle"), &d, [&] { addShape("rect"); })->setObjectName("aeAddRect");
+        m->addAction(QString::fromUtf8("▢   ") + t("Rounded rectangle"), &d, [&] { addShape("round"); })->setObjectName("aeAddRound");
+        m->addAction(QString::fromUtf8("◯   ") + t("Ellipse"), &d, [&] { addShape("ellipse"); })->setObjectName("aeAddEllipse");
+        m->addAction(QString::fromUtf8("╱   ") + t("Line"), &d, [&] { addShape("line"); })->setObjectName("aeAddLine");
+    }
+    {
+        QMenu *m = mediaMenuBtn->menu();
+        m->addAction(QString::fromUtf8("🖼   ") + nm("Picture on the slide…"), &d, [&] {
+            const QString f = QFileDialog::getOpenFileName(&d, t("Picture"), QString(), nm("Pictures (*.png *.jpg *.jpeg *.gif *.bmp *.webp);;All files (*)"));
+            addPicture(f);
+        })->setObjectName("aeAddPicture");
+        m->addAction(QString::fromUtf8("🎞   ") + nm("Background picture or video…"), &d, [&] { chooseBg->click(); });
+        QAction *rm = m->addAction(nm("Remove background"), &d, [&] { removeBg->click(); });
+        connect(m, &QMenu::aboutToShow, &d, [&, rm] { rm->setEnabled(removeBg->isVisible()); });
+    }
+    // Template: the theme the slide is built on (its own objects stay), for this slide or every slide
+    connect(templMenuBtn->menu(), &QMenu::aboutToShow, &d, [&] {
+        QMenu *m = templMenuBtn->menu();
+        m->clear();
+        Json s2 = previewSettings();
+        s2["transition"] = 0;
+        Json sample = cur < int(slides_.size()) ? slides_[cur].renderPayload(cur) : Json{{"text", "Amazing grace"}};
+        sample.erase("boxes");
+        sample.erase("noMain");
+        if (pj::str(sample, "text").trimmed().isEmpty()) sample["text"] = ss(t("Slide text"));
+        auto icon = [&](const Json &theme) {
+            Json payload = sample;
+            payload["theme"] = theme.is_object() ? theme : pj::at(S(), "theme");
+            QImage img = SlideRenderer::renderImage(QSize(192, 108), payload, s2);
+            img.setDevicePixelRatio(2);
+            return QIcon(QPixmap::fromImage(img));
+        };
+        auto apply = [&](const QString &ref, bool all) {
+            finishInline();
+            if (ref.isEmpty()) clearItemTheme(all ? -1 : cur);
+            else useLayout(ref, all ? -1 : cur);
+            slides_ = slidesFor(*curItem());
+            selBox = -1;
+            fillAll();
+        };
+        for (bool all : {false, true}) {
+            QMenu *sub = m->addMenu(all ? t("All slides") : t("This slide"));
+            sub->setObjectName(all ? "aeTemplateAll" : "aeTemplateOne");
+            sub->addAction(icon(Json()), t("Default theme"), &d, [apply, all] { apply(QString(), all); });
+            for (const auto &th : pj::at(st(), "themes"))
+                for (const auto &l : pj::at(th, "slides")) {
+                    const QString ref = pj::str(th, "id") + "/" + pj::str(l, "id");
+                    const QString name = pj::at(th, "slides").size() > 1 ? pj::str(th, "name") + QString::fromUtf8(" ▸ ") + pj::str(l, "name") : pj::str(th, "name");
+                    sub->addAction(icon(pj::at(l, "theme")), name, &d, [apply, ref, all] { apply(ref, all); });
+                }
         }
-        slides_ = slidesFor(*curItem());
+        m->addSeparator();
+        m->addAction(QString::fromUtf8("✎  ") + nm("Edit this slide's look in the theme editor…"), &d, [&] {
+            finishInline();
+            if (cur < int(slides_.size())) {
+                Json smp = slides_[cur].renderPayload(cur);
+                if (pj::str(smp, "text").isEmpty()) smp["text"] = " ";
+                openThemeEditor("slide", QString(), smp, false, cur);
+            } else {
+                openThemeEditor("item");
+            }
+            slides_ = slidesFor(*curItem());
+            fillAll();
+        });
+    });
+    // Background colour: a colour filling the slide, behind everything on it
+    connect(bgBtn, &QPushButton::clicked, &d, [&] {
+        if (!source()) return;
+        const Json L0 = pj::at(canvasView(cur), "objects");
+        int at = -1;
+        for (int k = 0; k < int(L0.size()); ++k) {
+            const Json o = viewObj(cur, k);
+            const Json &b = pj::at(o, "box");
+            if (pj::str(o, "type") == "shape" && pj::str(o, "shape", "rect") == "rect" && pj::num(b, "x") <= 0.5 && pj::num(b, "y") <= 0.5 &&
+                pj::num(b, "x") + pj::num(b, "w") >= 99.5 && pj::num(b, "y") + pj::num(b, "h") >= 99.5) { at = k; break; }
+        }
+        const QColor was = at >= 0 ? QColor(pj::str(pj::at(pj::at(viewObj(cur, at), "box"), "fill"), "color", "#000000")) : QColor("#000000");
+        const QColor c = QColorDialog::getColor(was, &d, t("Background colour"));
+        if (!c.isValid()) return;
+        Json *cv = ensureCanvas(cur);
+        if (!cv) return;
+        Json &L = (*cv)["objects"];
+        if (at < 0) {
+            L.insert(L.begin(), Json{{"id", uid()}, {"type", "shape"}, {"own", true}, {"name", "Background"}, {"shape", "rect"},
+                                     {"box", {{"x", 0}, {"y", 0}, {"w", 100}, {"h", 100}, {"padding", 0}, {"fill", {{"on", true}, {"color", ss(c.name())}, {"alpha", 1}}}}}});
+            at = 0;
+        } else {
+            L[at]["box"]["fill"]["on"] = true;
+            L[at]["box"]["fill"]["color"] = ss(c.name());
+            L[at]["box"]["fill"]["alpha"] = 1;
+        }
+        selBox = at;
+        boxesChanged(true);
+    });
+    // building slides: a new empty one after this, a copy of this, or delete it
+    connect(newSlideBtn, &QPushButton::clicked, &d, [&] {
+        finishInline();
+        if (wordsLater.isActive()) saveWords();
+        if (!slideSource().obj) { Style::toast(&d, t("Slides can be added to songs and presentations.")); return; }
+        std::vector<Slide> all = slideCopies();
+        const int at = std::min(cur + 1, int(all.size()));
+        all.insert(all.begin() + at, Slide());
+        if (Json *o = slideActsOwner()) shiftSlideActions(*o, at, 1);
+        writeSlides(all);   // (a song with an arrangement says why it can't)
+        cur = std::min(at, int(slides_.size()) - 1);
+        selBox = -1;
+        fillList();
+        fillAll();
+    });
+    connect(dupSlideBtn, &QPushButton::clicked, &d, [&] {
+        finishInline();
+        if (wordsLater.isActive()) saveWords();
+        const int n = int(slides_.size());
+        slideCtxAction("dup", cur);
+        if (int(slides_.size()) > n) ++cur;
+        fillList();
+        fillAll();
+    });
+    connect(delSlideBtn, &QPushButton::clicked, &d, [&] {
+        finishInline();
+        if (wordsLater.isActive()) saveWords();
+        if (slides_.size() <= 1) { Style::toast(&d, t("A song or presentation keeps at least one slide.")); return; }
+        slideCtxAction("del", cur);
+        cur = std::min(cur, int(slides_.size()) - 1);
+        selBox = -1;
+        fillList();
         fillAll();
     });
     connect(doneBtn, &QPushButton::clicked, &d, &QDialog::accept);
