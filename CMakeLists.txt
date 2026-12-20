@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Pillar VERSION 1.3.0 DESCRIPTION "Church presentation software with a built-in searchable Bible" LANGUAGES CXX)
+project(Pillar VERSION 1.3.1 DESCRIPTION "Church presentation software with a built-in searchable Bible" LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -117,6 +117,7 @@ set(PILLAR_SOURCES
     src/ui/ShareDialog.cpp
     src/ui/OnlineBiblesDialog.cpp
     src/ui/MoreBiblesDialog.cpp
+    src/ui/Updater.cpp
     src/ui/ScreensDialog.cpp
     src/ui/VideoOutputsDialog.cpp
     src/ui/AudioDialog.cpp

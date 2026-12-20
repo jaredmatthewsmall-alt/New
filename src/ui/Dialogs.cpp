@@ -313,6 +313,23 @@ void ControlWindow::openSettings() {
     f->addRow(QString(), c24);
     connect(c24, &QCheckBox::toggled, &d, [this](bool on) { S()["clock24"] = on; pushSettings(); });
 
+    auto *upd = new QCheckBox(t("Check for updates when Pillar starts"), &d);
+    upd->setObjectName("settingsAutoUpdate");
+    upd->setChecked(pj::boolean(pj::at(s, "updates"), "auto", true));
+    auto *updNow = Style::button(t(QString::fromUtf8("Check now…")), QString(), &d);
+    auto *updRow = new QHBoxLayout;
+    updRow->addWidget(upd);
+    updRow->addStretch(1);
+    updRow->addWidget(updNow);
+    f->addRow(t("Updates"), updRow);
+    connect(upd, &QCheckBox::toggled, &d, [this](bool on) {
+        Json &u = S()["updates"];
+        if (!u.is_object()) u = Json::object();
+        u["auto"] = on;
+        saveSoon();
+    });
+    connect(updNow, &QPushButton::clicked, &d, [this] { checkForUpdates(true); });
+
     auto *theme = Style::button(Style::amp(t(QString::fromUtf8("Open the Shape & Text editor…"))), QString(), &d, true);
     f->addRow(t("Text style"), theme);
     connect(theme, &QPushButton::clicked, &d, [this, &d] { d.accept(); QTimer::singleShot(0, this, [this] { openThemeEditor("default"); }); });

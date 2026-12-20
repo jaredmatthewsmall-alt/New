@@ -348,6 +348,15 @@ ControlWindow::ControlWindow(MediaEngine *engine, ScreenManager *screens, Remote
     }
     sendStage();
     wireRemote();
+    // updates: a look at GitHub a few seconds after starting, then twice a day while Pillar stays open
+    if (!qEnvironmentVariableIsSet("PILLAR_SELFTEST_DIR") && pj::boolean(pj::at(S(), "updates"), "auto", true)) {
+        QTimer::singleShot(8000, this, [this] { checkForUpdates(false); });
+        updateTimer_.setInterval(12 * 3600 * 1000);
+        connect(&updateTimer_, &QTimer::timeout, this, [this] {
+            if (pj::boolean(pj::at(S(), "updates"), "auto", true)) checkForUpdates(false);
+        });
+        updateTimer_.start();
+    }
     setPreviewScreen(pj::str(S(), "previewScreen") == "stage" ? "stage" : "audience");
     qApp->installEventFilter(this);
 
@@ -531,6 +540,15 @@ QWidget *ControlWindow::buildHeader() {
     });
     l->addWidget(bMore);
     l->addStretch(1);
+    updateBtn_ = new QPushButton(h);
+    updateBtn_->setObjectName("updateButton");
+    updateBtn_->setCursor(Qt::PointingHandCursor);
+    updateBtn_->setStyleSheet("QPushButton{background:#f5b800; color:#14181f; font-weight:700; border:none; border-radius:13px; padding:4px 14px;}"
+                              "QPushButton:hover{background:#ffd24a;}");
+    updateBtn_->hide();
+    connect(updateBtn_, &QPushButton::clicked, this, &ControlWindow::openUpdate);
+    l->addWidget(updateBtn_);
+    l->addSpacing(14);
     clockLabel_ = new QLabel(h);
     clockLabel_->setStyleSheet("color:#c3c7ce; font-weight:600;");
     l->addWidget(clockLabel_);
@@ -676,6 +694,8 @@ void ControlWindow::buildMenus() {
     view->addSeparator();
     view->addAction(t("Full screen"), QKeySequence("F11"), this, [this] { isFullScreen() ? showNormal() : showFullScreen(); });
     QMenu *help = menuBar()->addMenu(t("&Help"));
+    help->addAction(t(QString::fromUtf8("Check for updates…")), this, [this] { checkForUpdates(true); });
+    help->addSeparator();
     help->addAction(t("About Pillar"), this, [this] {
         QMessageBox box(this);
         box.setWindowTitle("Pillar");

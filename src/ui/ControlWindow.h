@@ -225,6 +225,9 @@ public:
     // Online Bibles (the ESV, the NLT ...): the church's own keys and which translations to show
     void openOnlineBibles();
     void openMoreBibles();   // Get more Bibles…: optional translations, added or removed at any time
+    // ----- updates from Pillar's GitHub releases -----
+    void checkForUpdates(bool manual);   // manual: also says when it's up to date or couldn't check
+    void openUpdate();                   // "Pillar X is available": notes, Download and install, Skip for now
     OnlineBibleClient *onlineBibles() const { return online_; }
 
     // ----- remote -----
@@ -348,6 +351,13 @@ private:
     QDialog *onlineDlg_ = nullptr;
     QPointer<QDialog> moreBiblesDlg_;
     Json moreBiblesCatalog_;
+    void paintUpdateButton();
+    Json update_;                        // the newest release, when it's newer than this copy
+    QPushButton *updateBtn_ = nullptr;   // at the top of the window while an update is waiting
+    QPointer<QDialog> updateDlg_;
+    class QNetworkAccessManager *updateNet_ = nullptr;
+    QTimer updateTimer_;
+    bool updateChecking_ = false;
     qint64 companionToastAt_ = 0, onlineToastAt_ = 0;
     bool bibleLoading_ = false;
     bool noSlideMacro_ = false;   // going live again only to redraw (theme change): don't run its macro again

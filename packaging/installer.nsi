@@ -1,10 +1,10 @@
 ; Pillar installer: installs for the current user (no admin needed), makes Desktop and
 ; Start menu shortcuts with the Pillar icon, registers .pillar playlists and .pillarpack files, adds an uninstaller.
-; Build:  makensis -DVERSION=1.3.0 packaging\installer.nsi   (after build-windows.ps1 has filled dist\Pillar)
+; Build:  makensis -DVERSION=1.3.1 packaging\installer.nsi   (after build-windows.ps1 has filled dist\Pillar)
 
 Unicode true
 !ifndef VERSION
-  !define VERSION "1.3.0"
+  !define VERSION "1.3.1"
 !endif
 !define APP "Pillar"
 !define EXE "Pillar.exe"
@@ -27,6 +27,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" ""
 
 !include "MUI2.nsh"
 !include "Sections.nsh"
+!include "FileFunc.nsh"
 !define MUI_ICON "..\resources\icon.ico"
 !define MUI_UNICON "..\resources\icon.ico"
 !define MUI_HEADERIMAGE
@@ -70,6 +71,12 @@ FunctionEnd
 
 Section "Pillar" SecMain
   SectionIn RO
+  ; An update started from Pillar (/RELAUNCH): give Pillar a moment to save and close by itself
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R1
+  IfErrors +2 0
+    Sleep 2500
   ; Close a running copy so its files can be replaced
   nsExec::Exec 'taskkill /F /IM "${EXE}" /T'
   Sleep 500
@@ -121,6 +128,12 @@ FunctionEnd
 
 Function .onInstSuccess
   !insertmacro OptionalBiblesDone
+  ; Updated from inside Pillar: open the new Pillar
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R1
+  IfErrors +2 0
+    Exec '"$INSTDIR\${EXE}"'
 FunctionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN

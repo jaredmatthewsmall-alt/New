@@ -42,6 +42,8 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QCryptographicHash>
+#include <QTextBrowser>
 #include <QEventLoop>
 #include <QFile>
 #include <QLineEdit>
@@ -1376,6 +1378,83 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             qunsetenv("PILLAR_BIBLES_URL");
             w->fillBibleSelect();
             w->loadBible(keep);
+        }
+
+        // ---- Updates: a newer release on GitHub (a file here in its place), skipped, then downloaded and checked ----
+        {
+            QDir(dir).mkpath("update");
+            const QString setup = QDir(dir).filePath("update/Pillar-Setup-9.9.0.exe");
+            QByteArray payload(300000, 'P');
+            { QFile f(setup); f.open(QIODevice::WriteOnly); f.write(payload); }
+            const QString sha = QString::fromLatin1(QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex());
+            auto writeRel = [&](const QString &tag, const QString &digest) {
+                Json rel = {{"tag_name", ss(tag)}, {"html_url", "https://example.invalid/release"},
+                            {"body", "## What's new in 9.9\n- **Something new** for the test\n\n## What's new in 1.3\n- the old notes\n"},
+                            {"assets", Json::array({Json{{"name", "Pillar-Setup-9.9.0.exe"}, {"digest", ss(digest)},
+                                                         {"browser_download_url", ss(QUrl::fromLocalFile(setup).toString())}}})}};
+                QFile f(QDir(dir).filePath("update/latest.json"));
+                f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+                f.write(QByteArray::fromStdString(rel.dump()));
+            };
+            writeRel("v9.9.0", "sha256:" + sha);
+            qputenv("PILLAR_UPDATE_URL", QUrl::fromLocalFile(QDir(dir).filePath("update/latest.json")).toString().toUtf8());
+            w->S()["updates"] = Json::object();
+            auto upd = [&]() -> QDialog * { return w->updateDlg_ && w->updateDlg_->isVisible() ? w->updateDlg_.data() : nullptr; };
+            auto checkNow = [&](bool manual) {
+                w->checkForUpdates(manual);
+                for (int i = 0; i < 50 && w->updateChecking_; ++i) wait(100);
+                wait(200);
+            };
+            checkNow(false);
+            QDialog *d = upd();
+            QTextBrowser *notes = d ? d->findChild<QTextBrowser *>("updateNotes") : nullptr;
+            chk(d && notes && notes->toPlainText().contains("Something new") && !notes->toPlainText().contains("old notes"),
+                "a newer release opens the update window with its notes", notes ? notes->toPlainText().left(80) : QString());
+            if (d) d->grab().save(QDir(dir).filePath("51-update.png"));
+            QPushButton *skip = d ? d->findChild<QPushButton *>("updateSkip") : nullptr;
+            if (skip) skip->click();
+            wait(300);
+            chk(!upd() && w->updateBtn_ && !w->updateBtn_->isHidden() && w->updateBtn_->text().contains("9.9.0") &&
+                    pj::str(pj::at(w->S(), "updates"), "skipped") == "9.9.0",
+                "Skip for now closes it and puts an Update button at the top", w->updateBtn_ ? w->updateBtn_->text() : QString());
+            shot("52-update-button");
+            checkNow(false);
+            chk(!upd() && !w->updateBtn_->isHidden(), "a skipped version doesn't ask again by itself; the button stays", QString());
+            w->updateBtn_->click();
+            wait(200);
+            d = upd();
+            chk(d != nullptr, "the Update button opens the update window", QString());
+            QPushButton *go = d ? d->findChild<QPushButton *>("updateInstall") : nullptr;
+            if (go) go->click();
+            for (int i = 0; i < 50 && d && upd() && d->property("installer").toString().isEmpty(); ++i) wait(100);
+            const QString got = (upd() && d) ? d->property("installer").toString() : QString();
+            QFile gf(got);
+            chk(!got.isEmpty() && gf.open(QIODevice::ReadOnly) && gf.readAll() == payload,
+                "Download and install gets the installer and checks it", d ? d->findChild<QLabel *>("updateStatus")->text() : QString());
+            gf.close();
+            QFile::remove(got);
+            if (upd()) upd()->close();
+            wait(200);
+            // a file that isn't the one GitHub lists is never run
+            writeRel("v9.9.0", "sha256:" + QString(64, '0'));
+            w->update_ = Json();
+            w->S()["updates"] = Json::object();
+            checkNow(false);
+            d = upd();
+            go = d ? d->findChild<QPushButton *>("updateInstall") : nullptr;
+            if (go) go->click();
+            QLabel *st = d ? d->findChild<QLabel *>("updateStatus") : nullptr;
+            for (int i = 0; i < 50 && st && !st->text().contains("GitHub"); ++i) wait(100);
+            chk(st && st->text().contains("GitHub") && d->property("installer").toString().isEmpty() && go->isEnabled(),
+                "a download that doesn't match is refused", st ? st->text() : QString());
+            if (upd()) upd()->close();
+            wait(200);
+            // up to date: the button goes away
+            writeRel("v1.0.0", "sha256:" + sha);
+            checkNow(false);
+            chk(!upd() && w->updateBtn_->isHidden(), "when Pillar is up to date there's no Update button", QString());
+            qunsetenv("PILLAR_UPDATE_URL");
+            w->S()["updates"] = Json::object();
         }
 
         // ---- sharing ----
