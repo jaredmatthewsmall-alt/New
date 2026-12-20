@@ -90,7 +90,7 @@ void ControlWindow::openMoreBibles() {
     auto whereIs = [this](const QString &id) {
         for (const BibleInfo &bi : bibleLib_.list()) {
             if (bi.id != id || bi.online) continue;
-            return bi.file.startsWith(BibleLibrary::importDir()) ? QString("data") : QString("app");
+            return BibleLibrary::isImported(bi.file) ? QString("data") : QString("app");
         }
         return QString();
     };
@@ -143,7 +143,7 @@ void ControlWindow::openMoreBibles() {
         // removing: only Bibles added from here (in the data folder)
         for (const QString &id : remove) {
             for (const BibleInfo &bi : bibleLib_.list())
-                if (bi.id == id && bi.file.startsWith(BibleLibrary::importDir())) QFile::remove(bi.file);
+                if (bi.id == id && BibleLibrary::isImported(bi.file)) QFile::remove(bi.file);
             bibleLib_.forget(id);
             if (bible_ && bible_->id == id) loadBible("KJV");
         }

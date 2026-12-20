@@ -1977,11 +1977,12 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         w->bibleSearch_->setText("Psalm 23");
         w->handleBibleQuery(true);
         until([&] { return !w->slides().empty(); });
-        until([&] { for (const Hit &h : hits) if (h.path == "/f3") return true; return false; }, 2000);
+        // (a report for the chapter shown before can arrive first)
+        until([&] { for (const Hit &h : hits) if (h.path == "/f3" && h.query.contains("PSA.23")) return true; return false; }, 6000);
         chk(!w->slides().empty() && w->slides()[0].text == "Sample TLT line 1 of PSA.23." && w->slides()[0].reference.contains("TLT"),
             "an API.Bible chapter arrives and opens", w->slides().empty() ? QString("no slides") : w->slides()[0].text);
         QString fums;
-        for (const Hit &h : hits) if (h.path == "/f3") fums = h.query;
+        for (const Hit &h : hits) if (h.path == "/f3" && (fums.isEmpty() || h.query.contains("PSA.23"))) fums = h.query;
         chk(fums.contains("t=tok-PSA.23") && fums.contains("dId=") && fums.contains("sId=") && !fums.contains("uId"),
             "each chapter is reported to API.Bible's fair-use counter (anonymous ids only)", fums);
         const Hit psa = hitFor("/v1/bibles/fake-tlt-01/chapters/PSA.23");

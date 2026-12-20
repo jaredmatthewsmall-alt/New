@@ -103,6 +103,20 @@ QString BibleLibrary::builtinDir() {
 
 QString BibleLibrary::importDir() { return Store::dataDir() + "/bibles"; }
 
+bool BibleLibrary::isImported(const QString &file) {
+    auto real = [](const QString &p) {
+        const QFileInfo fi(p);
+        const QString c = fi.canonicalFilePath();
+        return QDir::cleanPath(c.isEmpty() ? fi.absoluteFilePath() : c);
+    };
+#ifdef Q_OS_WIN
+    const Qt::CaseSensitivity cs = Qt::CaseInsensitive;
+#else
+    const Qt::CaseSensitivity cs = Qt::CaseSensitive;
+#endif
+    return real(QFileInfo(file).absolutePath()).compare(real(importDir()), cs) == 0;
+}
+
 QString BibleLibrary::optionalDir() { return builtinDir() + "/optional"; }
 
 bool BibleLibrary::readHeader(const QString &file, BibleInfo &out) {

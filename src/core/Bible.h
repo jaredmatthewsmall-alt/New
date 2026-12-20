@@ -52,6 +52,7 @@ public:
     static const std::vector<BibleInfo> &builtins();
     static QString builtinDir();
     static QString importDir();   // <data>/bibles (imported files, and optional Bibles added from Pillar)
+    static bool isImported(const QString &file);   // the file is in importDir (same folder however the path is spelled)
     static QString optionalDir();   // the optional Bibles in the source tree (bibles/optional), while developing
     // A Bible file's id, name and language, from its first few kilobytes when they come first
     static bool readHeader(const QString &file, BibleInfo &out);
