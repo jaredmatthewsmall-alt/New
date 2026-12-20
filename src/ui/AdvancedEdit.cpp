@@ -573,7 +573,13 @@ void ControlWindow::openAdvancedEdit(int start) {
     mbh->addStretch(1);
     mbh->addWidget(resetMedia);
     mvv->addWidget(mediaBtns);
-    tabs->addTab(mediaW, t("Media"));
+    // scrolls on a short screen, so the window fits a small laptop
+    auto *mediaScroll = new QScrollArea;
+    mediaScroll->setWidgetResizable(true);
+    mediaScroll->setFrameShape(QFrame::NoFrame);
+    mediaScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    mediaScroll->setWidget(mediaW);
+    tabs->addTab(mediaScroll, t("Media"));
 
     // a media setting changed: keep it on this slide, and update the projector in place if it's showing
     connect(mediaEd, &MediaPropsEditor::changed, &d, [&] {

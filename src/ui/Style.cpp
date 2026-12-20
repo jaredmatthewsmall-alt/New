@@ -161,7 +161,8 @@ void fitToScreen(QWidget *w, int wantW, int wantH) {
     r.moveLeft(std::clamp(r.left(), avail.left(), avail.right() - r.width()));
     r.moveTop(std::clamp(r.top(), avail.top(), std::max(avail.top(), avail.bottom() - r.height())));
     w->move(r.topLeft());
-    if (wantW > maxW + 80 || wantH > maxH + 80) w->setWindowState(w->windowState() | Qt::WindowMaximized);
+    // (not maximised: a maximised window on Windows hangs its frame past the screen's edges, and the
+    // size above already uses the room there is)
 }
 
 }  // namespace Style
