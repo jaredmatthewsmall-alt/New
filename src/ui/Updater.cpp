@@ -58,10 +58,11 @@ bool selfTest() { return qEnvironmentVariableIsSet("PILLAR_SELFTEST_DIR"); }
 
 // Installed with the installer (it leaves its uninstaller next to Pillar.exe), so the new installer can update it
 bool canInstall() {
+    if (selfTest()) return true;   // the self-test downloads and checks the file but never runs it
 #ifdef Q_OS_WIN
     return QFileInfo::exists(QDir(QCoreApplication::applicationDirPath()).filePath("Uninstall Pillar.exe"));
 #else
-    return selfTest();   // the self-test downloads and checks the file but never runs it
+    return false;
 #endif
 }
 
