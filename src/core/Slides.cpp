@@ -12,6 +12,8 @@ Json Slide::renderPayload(int idx) const {
     if (boxes.is_array() && !boxes.empty()) {
         p["boxes"] = boxes;
         if (text.isEmpty()) p["text"] = " ";   // a slide of only text boxes (a prayer list) still shows
+        // a picture or video slide with text boxes on it: just the boxes, over the picture
+        if (text.isEmpty() && hasMedia()) p["boxesOnly"] = true;
     }
     if (!parts.empty()) {
         Json a = Json::array();

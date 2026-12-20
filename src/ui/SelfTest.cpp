@@ -1262,6 +1262,34 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
                     SlideRenderer::listed("Jim", "bullet") == QString::fromUtf8("\u2022  Jim") && SlideRenderer::listed("Jim", "") == "Jim",
                 "list markers: numbers skip blank lines, bullets, or none", SlideRenderer::listed("Jim\n\nMary", "number"));
             chk(boxesAt(1).empty() && w->slides_[0].boxes.size() == 1 && w->slides_[1].boxes.empty(), "the text box is on that slide only", QString());
+            // a picture on the slide takes the place of the theme's black background (text boxes or words over it)
+            {
+                QImage red(320, 180, QImage::Format_RGB32);
+                red.fill(QColor(220, 30, 30));
+                const QString redPath = QDir(dir).filePath("red-picture.png");
+                red.save(redPath);
+                const Json media = {{"path", ss(redPath)}, {"type", "image"}, {"name", "red"}};
+                const Json theme = {{"objects", Json::array({Json{{"id", "bg1"}, {"type", "shape"}, {"name", "Background"},
+                                                                 {"box", {{"x", 0}, {"y", 0}, {"w", 100}, {"h", 100}, {"fill", {{"on", true}, {"color", "#000000"}, {"alpha", 1}}}}}},
+                                                            Json{{"id", "main"}}})},
+                                    {"box", {{"fill", {{"on", true}, {"color", "#ffffff"}, {"alpha", 1}}}}}};
+                Slide ms;
+                ms.media = media;
+                ms.boxes = Json::array({Json{{"id", "b1"}, {"type", "text"}, {"content", "Jim"}, {"box", {{"x", 10}, {"y", 10}, {"w", 30}, {"h", 20}}},
+                                            {"text", {{"size", 60}, {"color", "#ffffff"}}}}});
+                Json bp = ms.renderPayload(0);
+                bp["theme"] = theme;
+                const QImage frame = SlideRenderer::loadImage(redPath);
+                const QImage withBoxes = SlideRenderer::renderImage(QSize(640, 360), bp, w->previewSettings(), QImage(), frame, media);
+                withBoxes.save(QDir(dir).filePath("47-picture-with-text-box.png"));
+                const QColor c1 = withBoxes.pixelColor(600, 330);
+                chk(pj::boolean(bp, "boxesOnly") && c1.red() > 180 && c1.green() < 80,
+                    "a picture slide with a text box still shows the picture (not the theme's black)", c1.name());
+                Json wp = {{"text", "Welcome"}, {"theme", theme}};
+                const QImage withWords = SlideRenderer::renderImage(QSize(640, 360), wp, w->previewSettings(), QImage(), frame, media);
+                const QColor c2 = withWords.pixelColor(8, 8);
+                chk(c2.red() > 180 && c2.green() < 80, "words over a picture: the picture takes the place of the theme's background", c2.name());
+            }
             // Settings ▸ type and format on the slide: no side text box, a format bar over the slide
             {
                 w->S()["editOnSlide"] = true;

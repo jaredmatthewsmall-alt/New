@@ -657,6 +657,10 @@ void drawSlide(QPainter &painter, QSize size, const Json &payload, const Json &s
     bool hasMain = false;
     for (const auto &o : list) if (pj::str(o, "id") == "main") hasMain = true;
     if (!hasMain) list.push_back({{"id", "main"}});
+    // a picture or video slide with only text boxes on it: the boxes alone, over the picture
+    if (pj::boolean(payload, "boxesOnly")) list = Json::array();
+    // a picture or video on the slide takes the place of the theme's own background
+    const bool overMedia = pj::boolean(payload, "overMedia");
     // text boxes added on this slide (Advanced Edit ▸ Objects) go on top
     for (const auto &b : pj::at(payload, "boxes")) list.push_back(b);
     const int idx = pj::integer(payload, "idx", -1);
@@ -674,6 +678,12 @@ void drawSlide(QPainter &painter, QSize size, const Json &payload, const Json &s
         }
         const Json O = Themes::normObject(o);
         if (!pj::boolean(pj::at(O, "box"), "visible", true)) continue;
+        if (overMedia && pj::str(O, "type") != "text") {
+            const Json &bx = pj::at(O, "box");
+            if (pj::num(bx, "x") <= 0.5 && pj::num(bx, "y") <= 0.5 && pj::num(bx, "x") + pj::num(bx, "w") >= 99.5 &&
+                pj::num(bx, "y") + pj::num(bx, "h") >= 99.5)
+                continue;   // the whole-slide background shape
+        }
         const Json &slides = pj::at(O, "slides");
         if (slides.is_array() && !slides.empty()) {
             bool on = false;
@@ -755,8 +765,15 @@ QImage renderImage(QSize size, const Json &payload, const Json &settings, const 
     QPainter p(&img);
     p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
     drawBackground(p, size, settings, background);
-    if (media.is_object() && (!mediaFrame.isNull() || pj::truthy(pj::at(media, "path")))) drawMedia(p, size, mediaFrame, media, 1.0);
-    drawSlide(p, size, payload, settings);
+    const bool withMedia = media.is_object() && (!mediaFrame.isNull() || pj::truthy(pj::at(media, "path")));
+    if (withMedia) drawMedia(p, size, mediaFrame, media, 1.0);
+    if (withMedia && !payload.contains("overMedia")) {
+        Json p2 = payload;
+        p2["overMedia"] = true;
+        drawSlide(p, size, p2, settings);
+    } else {
+        drawSlide(p, size, payload, settings);
+    }
     p.end();
     return img;
 }

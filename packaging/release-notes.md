@@ -1,5 +1,8 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
+## Coming in the next version
+- Fixed: a text box (or words) added over a picture or video slide turned the slide black with white letters. Like ProPresenter, the picture now stays and the text sits on top of it; a picture on a slide takes the place of the theme's own background, in Pillar and on the screens.
+
 ## What's new in 1.3.3
 - **A format bar on the slide:** when you type in a text box on the slide (Advanced Edit), a bar above it sets the font, size, colour, bold, left/centre/right, top/middle/bottom, and bullets or numbers, without leaving the slide.
 - **Settings ▸ Editing ▸ type and format text boxes on the slide:** hides the side text box; a new text box opens on the slide ready to type.

@@ -1020,6 +1020,16 @@ void ControlWindow::goLive(int i) {
             hidden_ = false;
             sendLive({{"text", ""}, {"label", pj::at(sl.media, "name")}});
         }
+        if (sl.boxes.is_array() && !sl.boxes.empty()) {   // text boxes over the picture (a prayer list)
+            hidden_ = false;
+            Json p = sl.renderPayload(i);
+            p["type"] = ss(cur_.kind);
+            p["theme"] = themeForSlide(*it, i);
+            p["overMedia"] = true;
+            p["position"] = ss(QString("%1 / %2").arg(i + 1).arg(slides_.size()));
+            p["label"] = pj::at(sl.media, "name");
+            sendLive(p);
+        }
         liveKey_ = cur_.key;
         liveIdx_ = i;
         markLive();
@@ -1030,6 +1040,8 @@ void ControlWindow::goLive(int i) {
     Json p = sl.renderPayload(i);
     p["type"] = ss(cur_.kind);
     p["theme"] = themeForSlide(*it, i);
+    // a picture or video showing behind: it takes the place of the theme's background
+    if (media_.is_object() && !pj::boolean(media_, "logo")) p["overMedia"] = true;
     p["notes"] = ss(sl.notes);
     p["position"] = ss(QString("%1 / %2").arg(i + 1).arg(slides_.size()));
     p["label"] = ss(!sl.liveLabel.isEmpty() ? sl.liveLabel : cur_.title + (sl.label.isEmpty() ? QString() : QString::fromUtf8(" — ") + sl.label));
@@ -1216,7 +1228,7 @@ GridSection ControlWindow::sectionFor(const Json &it, const std::vector<Slide> &
         if (!sl.label.isEmpty()) { gc = Slides::groupColor(sl.label); group = sl.label; }
         GridCard c;
         Json act = slideAction(it, i);
-        if (!sl.hasMedia() || !sl.text.isEmpty()) {
+        if (!sl.hasMedia() || !sl.text.isEmpty() || (sl.boxes.is_array() && !sl.boxes.empty())) {
             c.payload = sl.renderPayload(i);
             c.payload["theme"] = themeForSlide(it, i);
         }
