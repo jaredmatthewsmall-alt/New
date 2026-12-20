@@ -1,6 +1,7 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
 ## Coming in the next version
+- **New clear buttons beside the live preview**, like ProPresenter: a column of icons to clear the message, the logo, the slide text and the media, each lit while something is showing, and a round ✕ that clears everything (Esc).
 - **19 more free Bibles:** the ASV, Berean Standard Bible, Bible in Basic English, Darby, Douay-Rheims, Geneva Bible, Revised Version, Young's Literal, Literal Standard Version and Free Bible Version in English, and the Portuguese Tradução Brasileira, Latin Vulgate, Czech Kralická, Hungarian Károli, Finnish 1933/38, Serbian Daničić-Karadžić, Esperanto, Tagalog and Vietnamese Bibles. Tick them in the installer (*More Bibles*), or add or remove them at any time from Pillar: Bible panel ▸ translation list ▸ **Get more Bibles…**. A Bible's own book names can be typed (`Jan 3:16`).
 - **Audience and Stage on/off buttons** under the live preview. Pillar also remembers which screens were on and turns them back on when it starts, and choosing a display in Screen Configuration turns that screen on.
 - Fixed: switching to another program could show the desktop on the projector until something new was sent to it. The projector and stage screens now stay on top and put themselves back.

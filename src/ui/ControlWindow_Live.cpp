@@ -10,6 +10,10 @@
 #include "render/SlideRenderer.h"
 #include "render/SlideView.h"
 
+#include <QPainter>
+#include <QPainterPath>
+#include <QFrame>
+#include <QEnterEvent>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -23,6 +27,97 @@
 using I18n::t;
 
 namespace {
+// A clear button drawn as an icon, as in ProPresenter's column beside the live preview: white while
+// its layer is showing (property "active"), grey when there's nothing to clear, amber when "on"
+// (slide text hidden). The icons are drawn, so they're sharp at any display scaling.
+class ClearIcon : public QPushButton {
+public:
+    ClearIcon(const QString &kind, const QString &tip, QWidget *parent) : QPushButton(parent), kind_(kind) {
+        setObjectName("clear_" + kind);
+        setToolTip(tip);
+        setCursor(Qt::PointingHandCursor);
+        setFixedSize(44, 34);
+        setFlat(true);
+        setStyleSheet("QPushButton { border:none; background:transparent; } QPushButton:hover { background:#2a313b; border-radius:5px; }");
+    }
+protected:
+    void paintEvent(QPaintEvent *e) override {
+        QPushButton::paintEvent(e);
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const bool on = property("on").toBool(), active = property("active").toBool();
+        const QColor c = kind_ == "slide" && on ? QColor("#fdc906") : (on || active) ? QColor("#ffffff") : QColor("#5d6673");
+        p.setPen(QPen(c, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        const QPointF o(width() / 2.0, height() / 2.0);
+        auto R = [&](double x, double y, double w, double h) { return QRectF(o.x() + x, o.y() + y, w, h); };
+        if (kind_ == "messages") {   // a paper plane
+            QPainterPath pp;
+            pp.moveTo(o + QPointF(-10, -1));
+            pp.lineTo(o + QPointF(10, -9));
+            pp.lineTo(o + QPointF(3, 10));
+            pp.lineTo(o + QPointF(0, 1));
+            pp.closeSubpath();
+            p.drawPath(pp);
+            p.drawLine(o + QPointF(0, 1), o + QPointF(10, -9));
+        } else if (kind_ == "logo") {   // stacked layers
+            for (int i = 2; i >= 0; --i) {
+                QPolygonF d;
+                const double y = -5 + i * 4.5;
+                d << o + QPointF(0, y - 5) << o + QPointF(10, y) << o + QPointF(0, y + 5) << o + QPointF(-10, y);
+                if (i == 0) p.setBrush(c);
+                p.drawPolygon(d);
+                p.setBrush(Qt::NoBrush);
+            }
+        } else if (kind_ == "slide") {   // a slide with lines of text
+            p.drawRoundedRect(R(-11, -8, 22, 16), 2, 2);
+            p.drawLine(o + QPointF(-6, -3), o + QPointF(6, -3));
+            p.drawLine(o + QPointF(-6, 1), o + QPointF(6, 1));
+            p.drawLine(o + QPointF(-4, 5), o + QPointF(4, 5));
+        } else if (kind_ == "media") {   // a picture: sun and hills
+            p.drawRoundedRect(R(-11, -9, 22, 18), 2, 2);
+            p.drawEllipse(o + QPointF(-4.5, -3.5), 2.2, 2.2);
+            QPainterPath h;
+            h.moveTo(o + QPointF(-10, 7));
+            h.lineTo(o + QPointF(-3, 1));
+            h.lineTo(o + QPointF(1, 4));
+            h.lineTo(o + QPointF(5, -1));
+            h.lineTo(o + QPointF(10, 5));
+            p.drawPath(h);
+        }
+    }
+private:
+    QString kind_;
+};
+
+// Clear everything: a white circle with a cross
+class ClearAllButton : public QPushButton {
+public:
+    explicit ClearAllButton(QWidget *parent) : QPushButton(parent) {
+        setObjectName("clearAll");
+        setToolTip(I18n::t("Clear everything (Esc)"));
+        setCursor(Qt::PointingHandCursor);
+        setFixedSize(30, 30);
+        setFlat(true);
+        setStyleSheet("QPushButton { border:none; background:transparent; }");
+    }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QRectF r = QRectF(rect()).adjusted(3, 3, -3, -3);
+        p.setPen(Qt::NoPen);
+        p.setBrush(underMouse() ? QColor("#ffffff") : QColor("#e6e9ee"));
+        p.drawEllipse(r);
+        p.setPen(QPen(QColor("#1b1f25"), 2, Qt::SolidLine, Qt::RoundCap));
+        const QPointF c = r.center();
+        p.drawLine(c + QPointF(-4.5, -4.5), c + QPointF(4.5, 4.5));
+        p.drawLine(c + QPointF(4.5, -4.5), c + QPointF(-4.5, 4.5));
+    }
+    void enterEvent(QEnterEvent *e) override { QPushButton::enterEvent(e); update(); }
+    void leaveEvent(QEvent *e) override { QPushButton::leaveEvent(e); update(); }
+};
+
 void setOnL(QWidget *w, bool on) {
     if (!w || w->property("on").toBool() == on) return;
     w->setProperty("on", on);
@@ -49,17 +144,52 @@ QWidget *ControlWindow::buildRight() {
     head->addWidget(liveLabel_, 1);
     v->addLayout(head);
 
+    // the live preview, with the clear buttons in a column beside it (as in ProPresenter)
+    auto *pvBox = new QHBoxLayout;
+    pvBox->setSpacing(4);
+    auto *pvCol = new QVBoxLayout;
+    pvCol->setSpacing(0);
+    pvBox->addLayout(pvCol, 1);
     preview_ = new SlideView(engine_, w);
     preview_->setMinimumSize(200, 113);
     preview_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    v->addWidget(preview_);
+    pvCol->addWidget(preview_);
+    v->addLayout(pvBox);
+    auto *clearAllBtn = new ClearAllButton(w);
+    pvBox->addWidget(clearAllBtn, 0, Qt::AlignVCenter);
+    auto *icons = new QVBoxLayout;
+    icons->setSpacing(0);
+    icons->setContentsMargins(0, 0, 0, 0);
+    auto sep = [w] {
+        auto *f = new QFrame(w);
+        f->setFixedHeight(1);
+        f->setStyleSheet("background:#2f3640;");
+        return f;
+    };
+    auto *clrMsg = new ClearIcon("messages", t("Clear the message"), w);
+    auto *clrLogo = new ClearIcon("logo", t("Clear the logo"), w);
+    btnClearText_ = new ClearIcon("slide", t("Hide slide text (C)"), w);
+    btnClearMedia_ = new ClearIcon("media", t("Clear media: pictures and videos (M)"), w);
+    clearIcons_ = {clrMsg, clrLogo, btnClearText_, btnClearMedia_};
+    icons->addStretch(1);
+    for (int i = 0; i < int(clearIcons_.size()); ++i) {
+        if (i) icons->addWidget(sep());
+        icons->addWidget(clearIcons_[i]);
+    }
+    icons->addStretch(1);
+    pvBox->addLayout(icons);
+    connect(clearAllBtn, &QPushButton::clicked, this, &ControlWindow::clearAll);
+    connect(clrMsg, &QPushButton::clicked, this, [this] { runClear("messages", QString()); paintClearIcons(); });
+    connect(clrLogo, &QPushButton::clicked, this, [this] { runClear("logo", QString()); paintClearIcons(); });
+    connect(btnClearText_, &QPushButton::clicked, this, &ControlWindow::toggleHide);
+    connect(btnClearMedia_, &QPushButton::clicked, this, [this] { setMedia(Json()); });
     stagePreview_ = new QLabel(w);
     stagePreview_->setAlignment(Qt::AlignCenter);
     stagePreview_->setMinimumSize(200, 113);
     stagePreview_->setStyleSheet("background:#000; border:1px solid #2a2f37;");
     stagePreview_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     stagePreview_->hide();
-    v->addWidget(stagePreview_);
+    pvCol->addWidget(stagePreview_);
     auto *pvRow = new QHBoxLayout;
     // the screens themselves: on or off (as the toolbar's Live button and F5 do for the audience)
     btnAudOn_ = Style::button(QString(), t("Turn the audience screens on or off (F5)"), w);
@@ -149,19 +279,6 @@ QWidget *ControlWindow::buildRight() {
     connect(btnBlack_, &QPushButton::clicked, this, &ControlWindow::toggleBlack);
     connect(btnLogo_, &QPushButton::clicked, this, &ControlWindow::toggleLogo);
 
-    auto *cl = new QLabel(t("Clear").toUpper(), w);
-    cl->setProperty("sublabel", true);
-    v->addWidget(cl);
-    auto *cb = new QHBoxLayout;
-    cb->setSpacing(4);
-    auto *all = Style::button(t("All"), t("Clear everything (Esc)"), w);
-    btnClearText_ = Style::button(t("Slide"), t("Hide slide text (C)"), w);
-    btnClearMedia_ = Style::button(t("Media"), t("Remove media (M)"), w);
-    for (auto *b : {all, btnClearText_, btnClearMedia_}) cb->addWidget(b);
-    v->addLayout(cb);
-    connect(all, &QPushButton::clicked, this, &ControlWindow::clearAll);
-    connect(btnClearText_, &QPushButton::clicked, this, &ControlWindow::toggleHide);
-    connect(btnClearMedia_, &QPushButton::clicked, this, [this] { setMedia(Json()); });
     clearGroupsBox_ = new QWidget(w);
     clearGroupsLayout_ = new QGridLayout(clearGroupsBox_);   // two per row, so long names never crowd the column
     clearGroupsLayout_->setContentsMargins(0, 0, 0, 0);
@@ -207,7 +324,22 @@ void ControlWindow::paintMediaBar() {
     }
 }
 
+void ControlWindow::paintClearIcons() {
+    // white: that layer is showing, so there's something to clear
+    const QString text = pj::str(lastPayload_, "text").trimmed();
+    const bool slide = !text.isEmpty() || !pj::at(lastPayload_, "boxes").empty();
+    const bool logo = (media_.is_object() && pj::boolean(media_, "logo")) || logoOn_;
+    const bool active[4] = {pj::boolean(stageMsg_, "on"), logo, slide, media_.is_object() && !pj::boolean(media_, "logo")};
+    for (int i = 0; i < int(clearIcons_.size()) && i < 4; ++i) {
+        QPushButton *b = clearIcons_[i];
+        if (!b || b->property("active").toBool() == active[i]) continue;
+        b->setProperty("active", active[i]);
+        b->update();
+    }
+}
+
 void ControlWindow::tickMedia() {
+    paintClearIcons();
     if (!mediaBar_) return;
     const bool show = media_.is_object() && !pj::boolean(media_, "logo");
     mediaBar_->setVisible(show);

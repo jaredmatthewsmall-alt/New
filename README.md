@@ -79,7 +79,7 @@ The control window is laid out like ProPresenter:
 - **Left:** your **Playlists** (one per service, such as `2026-12-13`), the **items** in the selected playlist, and **Media** folders.
 - **Middle:** the slides of the open item as thumbnails. Click one to show it. The **Size** slider changes the thumbnail size.
 - **Bottom drawer:** **Media**, **Bible** and **Songs** tabs. The toolbar buttons open the same tabs.
-- **Right:** the live output, video playback controls, Black / Logo, the **Clear** buttons (All, Slide, Media), and the stage display tools.
+- **Right:** the live output, video playback controls, Black / Logo, the **clear** icons beside the live picture (message, logo, slide text, media; each lights up while something is showing) with a round ✕ that clears everything, and the stage display tools.
 
 1. Plug in the projector or TV and set Windows to **Extend** these displays (Win+P).
 2. Click **▶ Show** in the toolbar (or press F5), or **○ Audience Off** under the live preview. The output opens full-screen on the second screen. **○ Stage Off** next to it does the same for the stage screens. Pillar remembers which were on and turns them back on next time it starts (when their displays are connected and none would cover the Pillar controls). Choosing a display for a screen in Screen Configuration also turns that screen on.

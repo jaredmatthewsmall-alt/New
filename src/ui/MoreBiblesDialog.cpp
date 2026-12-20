@@ -117,7 +117,7 @@ void ControlWindow::openMoreBibles() {
     QPointer<QDialog> dp(d);
     status->setText(t(QString::fromUtf8("Getting the list…")));
     QNetworkReply *r = net->get(QNetworkRequest(QUrl(catalogBase() + "catalog.json")));
-    connect(r, &QNetworkReply::finished, d, [=, this] {
+    connect(r, &QNetworkReply::finished, d, [=] {
         r->deleteLater();
         Json cat;
         if (r->error() == QNetworkReply::NoError) cat = Json::parse(r->readAll().toStdString(), nullptr, false);
@@ -132,7 +132,7 @@ void ControlWindow::openMoreBibles() {
         install->setEnabled(true);
     });
 
-    connect(install, &QPushButton::clicked, d, [=, this] {
+    connect(install, &QPushButton::clicked, d, [=] {
         QStringList get, remove;
         for (int i = 0; i < list->count(); ++i) {
             QListWidgetItem *li = list->item(i);
@@ -159,7 +159,7 @@ void ControlWindow::openMoreBibles() {
         auto done = std::make_shared<QStringList>();
         auto failed = std::make_shared<QStringList>();
         auto next = std::make_shared<std::function<void()>>();
-        *next = [=, this] {
+        *next = [=] {
             if (!dp) return;
             if (left->isEmpty()) {
                 fillBibleSelect();
@@ -179,7 +179,7 @@ void ControlWindow::openMoreBibles() {
             const QString file = li->data(FileRole).toString(), sha = li->data(ShaRole).toString();
             status->setText(t(QString::fromUtf8("Downloading %1…").arg(li->text().section(QString::fromUtf8(" — "), 1))));
             QNetworkReply *fr = net->get(QNetworkRequest(QUrl(catalogBase() + file)));
-            connect(fr, &QNetworkReply::finished, d, [=, this] {
+            connect(fr, &QNetworkReply::finished, d, [=] {
                 fr->deleteLater();
                 const QByteArray data = fr->readAll();
                 // only a complete, unchanged file is kept

@@ -106,6 +106,7 @@ public:
     void clearMenu(const QPoint &globalPos, const QString &cur, const std::function<void(const QString &)> &set);
     void openClearGroups();
     void renderClearGroups();
+    void paintClearIcons();   // the clear column beside the live preview: lit while its layer shows
     const Json &liveMedia() const { return media_; }
     const Json &lastPayload() const { return lastPayload_; }
 
@@ -433,6 +434,7 @@ private:
     QSlider *mediaProg_ = nullptr, *mediaVol_ = nullptr;
     QPushButton *btnMediaMute_ = nullptr, *btnBlack_ = nullptr, *btnLogo_ = nullptr, *btnClearText_ = nullptr, *btnClearMedia_ = nullptr;
     QWidget *clearGroupsBox_ = nullptr;
+    std::vector<QPushButton *> clearIcons_;   // messages, logo, slide text, media
     QGridLayout *clearGroupsLayout_ = nullptr;
     QTabWidget *rtabs_ = nullptr;
     QWidget *stageScreensBox_ = nullptr;
