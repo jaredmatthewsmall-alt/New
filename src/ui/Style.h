@@ -21,5 +21,9 @@ inline QString amp(QString s) { return s.replace(QLatin1Char('&'), QLatin1String
 QPushButton *button(const QString &text, const QString &tip = QString(), QWidget *parent = nullptr, bool primary = false);
 // A short notice at the bottom of a window that fades away
 void toast(QWidget *window, const QString &message);
+// Size a window to `want` (logical pixels), but never bigger than the screen it opens on (laptops
+// with display scaling at 125–150% have little room), and centre it over its parent or the screen.
+// Very small screens get the window maximised instead.
+void fitToScreen(QWidget *window, int wantW, int wantH);
 
 }  // namespace Style

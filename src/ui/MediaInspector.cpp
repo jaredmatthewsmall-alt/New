@@ -75,7 +75,7 @@ void ControlWindow::openMediaInspector(const Json &refIn) {
 
     QDialog d(this);
     d.setWindowTitle(t("Media Inspector"));
-    d.resize(1100, 640);
+    Style::fitToScreen(&d, 1100, 640);
     auto *v = new QVBoxLayout(&d);
     auto *head = new QHBoxLayout;
     auto *h2 = new QLabel(t("Media Inspector"), &d);

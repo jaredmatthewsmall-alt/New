@@ -1,6 +1,8 @@
 #include "Style.h"
 
 #include <QApplication>
+#include <QScreen>
+#include <QWindow>
 #include <QGraphicsOpacityEffect>
 #include <QLabel>
 #include <QPalette>
@@ -140,6 +142,26 @@ void toast(QWidget *window, const QString &message) {
         QObject::connect(a, &QPropertyAnimation::finished, l, &QObject::deleteLater);
         a->start();
     });
+}
+
+void fitToScreen(QWidget *w, int wantW, int wantH) {
+    QWidget *parent = w->parentWidget() ? w->parentWidget()->window() : nullptr;
+    QScreen *scr = parent && parent->screen() ? parent->screen() : QGuiApplication::primaryScreen();
+    if (!scr) { w->resize(wantW, wantH); return; }
+    const QRect avail = scr->availableGeometry();
+    // room for the title bar and frame
+    const int maxW = avail.width() - 24, maxH = avail.height() - 48;
+    const int width = std::min(wantW, maxW), height = std::min(wantH, maxH);
+    w->setMinimumSize(std::min(w->minimumWidth(), width), std::min(w->minimumHeight(), height));
+    w->resize(width, height);
+    const QPoint centre = parent ? parent->frameGeometry().center() : avail.center();
+    QRect r(QPoint(0, 0), QSize(width, height + 32));
+    r.moveCenter(centre);
+    // keep it on the screen
+    r.moveLeft(std::clamp(r.left(), avail.left(), avail.right() - r.width()));
+    r.moveTop(std::clamp(r.top(), avail.top(), std::max(avail.top(), avail.bottom() - r.height())));
+    w->move(r.topLeft());
+    if (wantW > maxW + 80 || wantH > maxH + 80) w->setWindowState(w->windowState() | Qt::WindowMaximized);
 }
 
 }  // namespace Style

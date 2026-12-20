@@ -216,7 +216,7 @@ ThemeEditor::ThemeEditor(ControlWindow *w, std::vector<Scope> scopes, const QStr
     : QDialog(w), w_(w), scope_(scope), sample_(sample), sampleIdx_(sampleIdx) {
     setWindowTitle(t("Shape & Text"));
     setWindowFlag(Qt::WindowMaximizeButtonHint);
-    resize(1320, 800);
+    Style::fitToScreen(this, 1320, 800);
     commitTimer_.setSingleShot(true);
     commitTimer_.setInterval(120);
     connect(&commitTimer_, &QTimer::timeout, this, &ThemeEditor::commit);

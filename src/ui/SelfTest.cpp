@@ -990,6 +990,8 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         double sizeOn1 = 0, sizeOn0 = 0;
         bool boldAll = false, fontOn1 = false, perSlideGone = false;
         QImage before1, after1;
+        bool aeFits = false, aeOnScreen = false;
+        QString aeSizes;
         QTimer::singleShot(900, qApp, [&] {
             QWidget *m = QApplication::activeModalWidget();
             if (!m || m->objectName() != "advancedEdit") return;
@@ -1003,6 +1005,16 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
             auto *preview = m->findChild<QLabel *>("aePreview");
             if (!list || !sizeBox || !font || !words || !all || !one || !bold || !preview) return;
             before1 = preview->pixmap().toImage();
+            {   // with display scaling the slide picture fits its box, and the window fits the screen
+                const QSizeF ps = preview->pixmap().deviceIndependentSize();
+                const QRect scr = m->screen() ? m->screen()->availableGeometry() : QRect();
+                aeFits = ps.width() <= preview->width() + 1 && ps.height() <= preview->height() + 1 && ps.width() > preview->width() * 0.6;
+                aeOnScreen = scr.isNull() || scr.contains(m->frameGeometry().adjusted(2, 2, -2, -2));
+                aeSizes = QString("picture %1×%2 in %3×%4, window %5 on screen %6 (scale %7)")
+                              .arg(ps.width()).arg(ps.height()).arg(preview->width()).arg(preview->height())
+                              .arg(QString("%1,%2 %3×%4").arg(m->frameGeometry().x()).arg(m->frameGeometry().y()).arg(m->frameGeometry().width()).arg(m->frameGeometry().height()))
+                              .arg(QString("%1×%2").arg(scr.width()).arg(scr.height())).arg(m->devicePixelRatioF());
+            }
             // slide 2 only: font and size
             sizeBox->setValue(60);
             emit font->textActivated(fam);
@@ -1031,6 +1043,9 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
         });
         w->openAdvancedEdit(1);
         chk(sizeOn1 == 60 && sizeOn0 == size0 && fontOn1, "Advanced Edit: one slide's font and size", QString("%1 %2 %3").arg(sizeOn1).arg(sizeOn0).arg(fontOn1));
+        report << "INFO  Advanced Edit: " << aeSizes << "\n";
+        chk(aeFits, "Advanced Edit's slide picture fits its box (display scaling)", aeSizes);
+        chk(aeOnScreen, "Advanced Edit fits on the screen", aeSizes);
         chk(meanDiff(before1, after1) > 1.0, "the editor's picture of the slide changes with it", QString::number(meanDiff(before1, after1)));
         chk(boldAll, "a change to all slides applies to every slide", QString::fromStdString(pj::at(songJ(), "textStyle").dump()));
         chk(perSlideGone, "a change to all slides wins over one slide's own", QString::fromStdString(songJ().dump()).left(300));

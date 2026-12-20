@@ -222,7 +222,7 @@ void ControlWindow::openStageLayouts() {
 
     QDialog d(this);
     d.setWindowTitle(t("Stage Layouts"));
-    d.resize(1240, 720);
+    Style::fitToScreen(&d, 1240, 720);
     auto *v = new QVBoxLayout(&d);
     auto *head = new QHBoxLayout;
     auto *h2 = new QLabel(t("Stage Layouts"), &d);

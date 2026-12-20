@@ -76,8 +76,13 @@ protected:
 private:
     void repaintImage() {
         if (img_.isNull()) { setPixmap(QPixmap()); return; }
-        const QSize s = img_.size().scaled(size() - QSize(8, 8), Qt::KeepAspectRatio);
-        setPixmap(QPixmap::fromImage(img_.scaled(s * devicePixelRatioF(), Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        // made at the screen's real pixel size, and marked as such: with display scaling (125%, 150%)
+        // an unmarked picture is drawn that much too big and its edges are cut off
+        const qreal dpr = devicePixelRatioF();
+        const QSize s = img_.size().scaled((size() - QSize(8, 8)).expandedTo(QSize(16, 9)), Qt::KeepAspectRatio);
+        QPixmap pm = QPixmap::fromImage(img_.scaled(s * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        pm.setDevicePixelRatio(dpr);
+        setPixmap(pm);
     }
     QImage img_;
 };
@@ -96,7 +101,7 @@ void ControlWindow::openAdvancedEdit(int start) {
     d.setObjectName("advancedEdit");
     d.setWindowTitle(t("Advanced Edit"));
     d.setWindowFlag(Qt::WindowMaximizeButtonHint);
-    d.resize(1380, 820);
+    Style::fitToScreen(&d, 1380, 820);
     auto *v = new QVBoxLayout(&d);
     auto *head = new QHBoxLayout;
     auto *h2 = new QLabel(t("Advanced Edit"), &d);
@@ -138,7 +143,7 @@ void ControlWindow::openAdvancedEdit(int start) {
     auto *preview = new Preview(mid);
     preview->setObjectName("aePreview");
     preview->setAlignment(Qt::AlignCenter);
-    preview->setMinimumSize(480, 270);
+    preview->setMinimumSize(320, 180);
     preview->setStyleSheet("background:#111318; border-radius:6px;");
     mv->addWidget(preview, 1);
     auto *where = new QLabel(mid);
@@ -149,7 +154,7 @@ void ControlWindow::openAdvancedEdit(int start) {
     // ----- inspector -----
     auto *tabs = new QTabWidget(split);
     tabs->setObjectName("aeTabs");
-    tabs->setMinimumWidth(400);
+    tabs->setMinimumWidth(360);
     split->addWidget(tabs);
     split->setStretchFactor(1, 1);
     split->setSizes({220, 730, 430});
