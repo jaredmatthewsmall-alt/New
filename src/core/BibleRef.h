@@ -30,6 +30,7 @@ struct Verse {
 const QStringList &books();
 const QStringList &koreanBooks();
 const QStringList &japaneseBooks();
+const QStringList &spanishBooks();
 
 // Book index for a name or abbreviation in English, Korean or Japanese; -1 if unknown.
 int findBook(const QString &text);

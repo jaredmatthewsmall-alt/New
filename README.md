@@ -176,7 +176,7 @@ The Screen Configuration window works like ProPresenter's.
 
 ### Korean and Japanese
 - **Interface language:** choose **File ▸ Language ▸ English / 한국어 / 日本語**. The whole interface switches straight away, including menus, buttons, editors, timers, macros, messages and the stage display labels and clock, and the choice is remembered. Your own content (song lyrics, playlist names, Bible text) is never changed.
-- Built-in Bibles: **KJV**, **개역한글 (1961)** and **口語訳 (1955)**. All three are public domain. The ESV, NLT, Amplified and others can be read online with a free key (21n).
+- Built-in Bibles: **KJV**, **개역한글 (1961)** and **口語訳 (1955)**, and in Spanish the **Reina-Valera Antigua (1909)**, an option in the installer (tick *Spanish Bible* on the Components page; run Setup again to add or remove it; the portable zip always has it). All four are public domain. References can be typed in Spanish too (`Juan 3:16`, `Sal 23`, `1 Reyes 18:21`, `Hch 2:38`), with or without accents, and word search ignores accents (`jehova pastor`). The ESV, NLT, Amplified and others can be read online with a free key (21n).
 - References work in either language: `요 3:16`, `요한복음 3장 16절`, `시편 23편`, `ヨハネ3:16`, `ヨハネによる福音書3章16節`, and full-width digits like `３：１６`.
 - Word search works in Korean and Japanese, for example `사랑` or `「主はわたしの牧者」`.
 - Songs and text in any language display with Windows' Korean and Japanese fonts (Malgun Gothic, Yu Gothic, Meiryo). Korean lines break between words.

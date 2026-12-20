@@ -588,7 +588,15 @@ void ControlWindow::keywordSearch(const QString &q, int bookHint) {
     count->setForeground(QColor("#8d939c"));
     searchResults_->addItem(count);
     QStringList terms;
-    for (const QString &w : r.terms) terms << (isCJK(w) ? QString() : QString("\\b")) + QRegularExpression::escape(w);
+    // the search ignores accents, so the highlight does too ("jehova" marks "Jehová")
+    auto loose = [](const QString &w) {
+        static const QHash<QChar, QString> alt = {{'a', QString::fromUtf8("[aáàâä]")}, {'e', QString::fromUtf8("[eéèêë]")}, {'i', QString::fromUtf8("[iíìîï]")},
+                                                  {'o', QString::fromUtf8("[oóòôö]")}, {'u', QString::fromUtf8("[uúùûü]")}, {'n', QString::fromUtf8("[nñ]")}, {'c', QString::fromUtf8("[cç]")}};
+        QString p;
+        for (QChar c : w) p += alt.value(c, QRegularExpression::escape(QString(c)));
+        return p;
+    };
+    for (const QString &w : r.terms) terms << (isCJK(w) ? QString() : QString("\\b")) + loose(w);
     QRegularExpression re(terms.isEmpty() ? QString("$^") : "(" + terms.join('|') + ")", QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
     for (const SearchHit &h : r.hits) {
         const QString *txt = bible_->verse(h.book, h.chapter, h.verse);

@@ -46,6 +46,23 @@ const QStringList kJa = {
     "ピレモンへの手紙", "ヘブル人への手紙", "ヤコブの手紙", "ペテロの第一の手紙", "ペテロの第二の手紙", "ヨハネの第一の手紙",
     "ヨハネの第二の手紙", "ヨハネの第三の手紙", "ユダの手紙", "ヨハネの黙示録"};
 
+const QStringList kEs = {
+    "Génesis", "Éxodo", "Levítico", "Números", "Deuteronomio", "Josué", "Jueces", "Rut", "1 Samuel", "2 Samuel", "1 Reyes",
+    "2 Reyes", "1 Crónicas", "2 Crónicas", "Esdras", "Nehemías", "Ester", "Job", "Salmos", "Proverbios", "Eclesiastés",
+    "Cantares", "Isaías", "Jeremías", "Lamentaciones", "Ezequiel", "Daniel", "Oseas", "Joel", "Amós", "Abdías", "Jonás",
+    "Miqueas", "Nahúm", "Habacuc", "Sofonías", "Hageo", "Zacarías", "Malaquías", "Mateo", "Marcos", "Lucas", "Juan", "Hechos",
+    "Romanos", "1 Corintios", "2 Corintios", "Gálatas", "Efesios", "Filipenses", "Colosenses", "1 Tesalonicenses",
+    "2 Tesalonicenses", "1 Timoteo", "2 Timoteo", "Tito", "Filemón", "Hebreos", "Santiago", "1 Pedro", "2 Pedro", "1 Juan",
+    "2 Juan", "3 Juan", "Judas", "Apocalipsis"};
+
+// Spanish abbreviations and other names (accents are ignored when matching)
+const std::vector<std::pair<const char *, int>> kEsAlias = {
+    {"exodo", 1}, {"jue", 6}, {"jueces", 6}, {"1r", 10}, {"1re", 10}, {"1rey", 10}, {"2r", 11}, {"2re", 11}, {"2rey", 11},
+    {"1cr", 12}, {"1cro", 12}, {"2cr", 13}, {"2cro", 13}, {"esd", 14}, {"sal", 18}, {"salmo", 18}, {"cnt", 21},
+    {"cantar", 21}, {"cantardeloscantares", 21}, {"lm", 24}, {"os", 27}, {"abd", 30}, {"sof", 35}, {"zac", 37},
+    {"lc", 41}, {"hch", 43}, {"hech", 43}, {"hechosdelosapostoles", 43}, {"ef", 48}, {"fil", 49}, {"1ts", 51}, {"2ts", 52},
+    {"flm", 56}, {"stg", 58}, {"sant", 58}, {"ap", 65}, {"apoc", 65}};
+
 // Common English abbreviations (lower case, no spaces) -> book index
 const std::vector<std::pair<const char *, int>> kAlias = {
     {"gen", 0}, {"ge", 0}, {"gn", 0}, {"exo", 1}, {"ex", 1}, {"exod", 1}, {"lev", 2}, {"le", 2}, {"lv", 2},
@@ -95,7 +112,8 @@ const std::vector<std::pair<const char *, int>> kJaAbbr = {
 const QSet<int> kSingle = {30, 56, 62, 63, 64};
 
 QString norm(const QString &s) {
-    QString t = s.toLower();
+    static const QRegularExpression accents("[\\x{0300}-\\x{036f}]");   // Génesis = genesis; Korean and Japanese untouched
+    QString t = s.normalized(QString::NormalizationForm_D).remove(accents).normalized(QString::NormalizationForm_C).toLower();
     static const QRegularExpression ordinal(R"(^(first|1st|iii?|i)\s+)");
     auto m = ordinal.match(t);
     if (m.hasMatch()) {
@@ -128,8 +146,14 @@ struct Tables {
         alias.insert(norm("예레미야애가"), 24);
         for (int i = 0; i < kJa.size(); ++i) alias.insert(norm(kJa[i]), i);
         for (auto &[k, i] : kJaAbbr) alias.insert(norm(QString::fromUtf8(k)), i);
+        // Spanish: full names and abbreviations, without taking any English one
+        for (int i = 0; i < kEs.size(); ++i)
+            if (!alias.contains(norm(kEs[i])) && !full.contains(norm(kEs[i]))) alias.insert(norm(kEs[i]), i);
+        for (auto &[k, i] : kEsAlias)
+            if (!alias.contains(QString::fromUtf8(k))) alias.insert(QString::fromUtf8(k), i);
         for (int i = 0; i < kKo.size(); ++i) intl.push_back({norm(kKo[i]), i});
         for (int i = 0; i < kJa.size(); ++i) intl.push_back({norm(kJa[i]), i});
+        for (int i = 0; i < kEs.size(); ++i) intl.push_back({norm(kEs[i]), i});
     }
 };
 
@@ -143,6 +167,7 @@ const Tables &tables() {
 const QStringList &books() { return kBooks; }
 const QStringList &koreanBooks() { return kKo; }
 const QStringList &japaneseBooks() { return kJa; }
+const QStringList &spanishBooks() { return kEs; }
 
 int findBook(const QString &text) {
     const Tables &T = tables();

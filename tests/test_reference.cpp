@@ -49,12 +49,30 @@ int main(int argc, char **argv) {
         {"고전 13:4-7", 45, 13, 4}, {"창 1:1", 0, 1, 1}, {"계 22:21", 65, 22, 21}, {"요일 1:9", 61, 1, 9}, {"롬 8:28", 44, 8, 28},
         {"ヨハネ3:16", 42, 3, 16}, {"ヨハネ ３：１６", 42, 3, 16}, {"ヨハネによる福音書3章16節", 42, 3, 16}, {"詩篇23", 18, 23, 0},
         {"1コリント13:4", 45, 13, 4}, {"マタイ5:3", 39, 5, 3}, {"創世記1:1", 0, 1, 1}, {"黙示録22:21", 65, 22, 21}, {"ローマ8:28", 44, 8, 28},
-        {"ヨハネの第一の手紙1:9", 61, 1, 9}};
+        {"ヨハネの第一の手紙1:9", 61, 1, 9},
+        // Spanish, with or without accents
+        {"Juan 3:16", 42, 3, 16}, {"Génesis 1:1", 0, 1, 1}, {"genesis 1:1", 0, 1, 1}, {"Éxodo 20:3", 1, 20, 3}, {"Sal 23", 18, 23, 0},
+        {"Salmos 23:1", 18, 23, 1}, {"1 Juan 1:9", 61, 1, 9}, {"Hechos 2:38", 43, 2, 38}, {"Hch 2:38", 43, 2, 38}, {"Apocalipsis 22:21", 65, 22, 21},
+        {"Santiago 1:5", 58, 1, 5}, {"1 Reyes 18:21", 10, 18, 21}, {"Mateo 5:3", 39, 5, 3}, {"Lucas 2:11", 41, 2, 11}, {"Romanos 8:28", 44, 8, 28},
+        {"Filipenses 4:13", 49, 4, 13}, {"Filemón 6", 56, 1, 6}, {"Judas 24", 64, 1, 24}, {"Isaías 40:31", 22, 40, 31}, {"Ester 4:14", 16, 4, 14},
+        {"Cantares 2:1", 21, 2, 1}, {"Josué 1:9", 5, 1, 9}, {"Jueces 6:12", 6, 6, 12}, {"Proverbios 3:5", 19, 3, 5}, {"Marcos 16:15", 40, 16, 15}};
     for (const Intl &c : intl) {
         BibleRef::Ref r;
         bool ok = BibleRef::parse(QString::fromUtf8(c.q), r) && r.book == c.b && r.chapter == c.c && (c.v == 0 || r.start == c.v);
         if (!ok) ++fail;
         std::printf("%s %s -> %s %d:%d\n", ok ? "ok  " : "FAIL", c.q, r.book >= 0 ? qPrintable(BibleRef::books()[r.book]) : "null", r.chapter, r.start);
+    }
+    // The Spanish Bible, when it's there: its own book names, and accent-free word search
+    if (auto rva = lib.load("RVA")) {
+        bool ok = rva->books.size() == 66 && rva->books[42].name == "Juan" && rva->verse(42, 3, 16) && rva->verse(42, 3, 16)->startsWith("Porque de tal manera");
+        SearchResult sr = searchBible(*rva, "jehova pastor", 20);
+        bool found = false;
+        for (const SearchHit &h : sr.hits) found = found || (h.book == 18 && h.chapter == 23 && h.verse == 1);
+        ok = ok && found && rva->verse(0, 1, 1)->startsWith("En el principio");
+        if (!ok) ++fail;
+        std::printf("%s Reina-Valera Antigua: Juan 3:16, and \"jehova pastor\" finds Salmos 23:1\n", ok ? "ok  " : "FAIL");
+    } else {
+        std::printf("skip Reina-Valera Antigua is not installed\n");
     }
     std::printf("%s\n", fail ? "FAILED" : "all passed");
     return fail ? 1 : 0;

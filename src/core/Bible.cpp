@@ -82,7 +82,9 @@ const std::vector<BibleInfo> &BibleLibrary::builtins() {
     static const std::vector<BibleInfo> list = {
         {"KJV", "King James Version", "en", true},
         {"KRV", QString::fromUtf8("개역한글 (Korean Revised, 1961)"), "ko", true},
-        {"JA1955", QString::fromUtf8("口語訳 (Japanese Colloquial, 1955)"), "ja", true}};
+        {"JA1955", QString::fromUtf8("口語訳 (Japanese Colloquial, 1955)"), "ja", true},
+        // Spanish, public domain; an option in the installer, so it may not be there
+        {"RVA", "Reina-Valera Antigua (1909)", "es", true}};
     return list;
 }
 
@@ -101,7 +103,9 @@ QString BibleLibrary::builtinDir() {
 QString BibleLibrary::importDir() { return Store::dataDir() + "/bibles"; }
 
 std::vector<BibleInfo> BibleLibrary::list() const {
-    std::vector<BibleInfo> out = builtins();
+    std::vector<BibleInfo> out;
+    for (const BibleInfo &bi : builtins())
+        if (QFileInfo::exists(builtinDir() + "/" + bi.id + ".json")) out.push_back(bi);
     QDir dir(importDir());
     for (const QFileInfo &fi : dir.entryInfoList({"*.json"}, QDir::Files, QDir::Name)) {
         // Only the header is needed; imported Bibles are small enough to parse whole
@@ -241,7 +245,9 @@ bool BibleLibrary::importFile(const QString &file, BibleInfo &out, QString *erro
 QString searchNorm(const QString &t) {
     static const QRegularExpression keep(R"([^\p{L}\p{N}' ])", QRegularExpression::UseUnicodePropertiesOption);
     static const QRegularExpression ws(R"(\s+)");
-    QString s = t.normalized(QString::NormalizationForm_KC).toLower();
+    // accents on Latin letters don't matter (Spanish: "jehova" finds "Jehová"); Korean and Japanese are untouched
+    static const QRegularExpression accents("[\\x{0300}-\\x{036f}]");
+    QString s = t.normalized(QString::NormalizationForm_KD).remove(accents).normalized(QString::NormalizationForm_KC).toLower();
     s.replace(keep, " ");
     s.replace(ws, " ");
     return s.trimmed();

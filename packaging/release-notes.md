@@ -1,6 +1,7 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
 ## Coming in the next version
+- **Spanish Bible: Reina-Valera Antigua (1909)**, public domain, as an option in the installer (Components page). References can be typed in Spanish (`Juan 3:16`, `Sal 23`), with or without accents, and word search ignores accents.
 - **Online Bibles: ESV, NLT, Amplified and more**, with your church's own free key (Bible panel ▸ translation list ▸ Online Bibles). The ESV comes from Crossway; the NLT, Amplified, NASB, The Message, CEV, GNT and others from API.Bible, whose free plan includes up to 3 of them. Pillar fetches a chapter at a time and keeps no Bible text on the computer.
 - Fixed: Advanced Edit was cut off and its slide picture too big on laptops with display scaling (150%).
 

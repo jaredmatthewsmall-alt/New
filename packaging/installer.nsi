@@ -26,6 +26,7 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=1033 "LegalCopyright" ""
 
 !include "MUI2.nsh"
+!include "Sections.nsh"
 !define MUI_ICON "..\resources\icon.ico"
 !define MUI_UNICON "..\resources\icon.ico"
 !define MUI_HEADERIMAGE
@@ -42,6 +43,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" ""
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -52,9 +54,16 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" ""
 !insertmacro MUI_LANGUAGE "Japanese"
 !insertmacro MUI_RESERVEFILE_LANGDLL
 
-Function .onInit
-  !insertmacro MUI_LANGDLL_DISPLAY
-FunctionEnd
+LangString SecRvaName ${LANG_ENGLISH} "Spanish Bible: Reina-Valera Antigua (1909)"
+LangString SecRvaName ${LANG_KOREAN} "스페인어 성경: Reina-Valera Antigua (1909)"
+LangString SecRvaName ${LANG_JAPANESE} "スペイン語聖書: Reina-Valera Antigua (1909)"
+LangString SecRvaDesc ${LANG_ENGLISH} "Adds the Reina-Valera Antigua (1909, public domain) to Pillar's Bible translations. Run Setup again to add or remove it later."
+LangString SecRvaDesc ${LANG_KOREAN} "Pillar 성경 번역본에 Reina-Valera Antigua(1909, 퍼블릭 도메인)를 추가합니다. 나중에 Setup을 다시 실행해 추가하거나 뺄 수 있습니다."
+LangString SecRvaDesc ${LANG_JAPANESE} "Pillar の聖書翻訳に Reina-Valera Antigua(1909 年、パブリックドメイン)を追加します。あとで Setup を再実行して追加・削除できます。"
+LangString SecMainDesc ${LANG_ENGLISH} "Pillar with the KJV, Korean (개역한글) and Japanese (口語訳) Bibles."
+LangString SecMainDesc ${LANG_KOREAN} "Pillar와 KJV, 개역한글, 口語訳 성경."
+LangString SecMainDesc ${LANG_JAPANESE} "Pillar と KJV、개역한글、口語訳の聖書。"
+
 Function un.onInit
   !insertmacro MUI_UNGETLANGUAGE
 FunctionEnd
@@ -65,7 +74,7 @@ Section "Pillar" SecMain
   nsExec::Exec 'taskkill /F /IM "${EXE}" /T'
   Sleep 500
   SetOutPath "$INSTDIR"
-  File /r "${SRC}\*.*"
+  File /r /x RVA.json "${SRC}\*.*"
   File "/oname=Pillar.ico" "..\resources\icon.ico"
 
   ; Shortcuts with the Pillar icon
@@ -99,6 +108,32 @@ Section "Pillar" SecMain
   ; Tell Explorer to refresh icons
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
+
+; Optional: the Spanish Bible (unticked removes it from an existing copy)
+Section /o "$(SecRvaName)" SecRVA
+  SetOutPath "$INSTDIR\bibles"
+  File "${SRC}\bibles\RVA.json"
+SectionEnd
+
+; (after the sections, so it knows their names)
+Function .onInit
+  !insertmacro MUI_LANGDLL_DISPLAY
+  ; Updating a copy that has the Spanish Bible keeps it ticked
+  IfFileExists "$INSTDIR\bibles\RVA.json" 0 +2
+    SectionSetFlags ${SecRVA} ${SF_SELECTED}
+FunctionEnd
+
+Function .onInstSuccess
+  SectionGetFlags ${SecRVA} $0
+  IntOp $0 $0 & ${SF_SELECTED}
+  StrCmp $0 ${SF_SELECTED} +2 0
+    Delete "$INSTDIR\bibles\RVA.json"
+FunctionEnd
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} $(SecMainDesc)
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecRVA} $(SecRvaDesc)
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
   nsExec::Exec 'taskkill /F /IM "${EXE}" /T'
