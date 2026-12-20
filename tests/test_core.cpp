@@ -1,6 +1,7 @@
 // Checks of the core logic ported from the control window: slides, songs, timers, translations, store.
 #include "core/FontLibrary.h"
 #include "core/I18n.h"
+#include "core/OnlineBible.h"
 #include "core/Pack.h"
 #include "core/Zip.h"
 #include "core/ProPresenter.h"
@@ -231,6 +232,58 @@ int main(int argc, char **argv) {
         }
         check(ProPresenter::rtfToText("{\\rtf1\\ansi{\\fonttbl\\f0 Arial;}\\pard Caf\\'e9\\par {\\*\\x hidden}x\\u8217?y}") == QString::fromUtf8("Café\nx’y"),
               "RTF to text", ProPresenter::rtfToText("{\\rtf1\\ansi{\\fonttbl\\f0 Arial;}\\pard Caf\\'e9\\par {\\*\\x hidden}x\\u8217?y}"));
+    }
+
+    // Online Bibles: reading the services' replies (made-up words in their documented layouts), what's
+    // asked for at once, and the limit on what's kept
+    {
+        using namespace OnlineBible;
+        auto nv = parseNumbered("Heading words\n\n  [1] First   line\nsecond line. [2] Two \u00B6 words.\n  [3] Three.");
+        check(nv.size() == 3 && nv[1] == "First line second line." && nv[2] == "Two words." && nv[3] == "Three.", "numbered verses: heading dropped, lines joined",
+              nv.count(1) ? nv[1] : QString());
+        std::map<int, QString> v;
+        QString err;
+        check(parseEsv(R"j({"query":"43011035","canonical":"John 11:35","parsed":[[43011035,43011035]],"passages":["  [35] Test words wept. (ESV)"]})j", v, &err) &&
+                  v.size() == 1 && v[35] == "Test words wept.", "ESV reply read", err);
+        check(!parseEsv(R"j({"detail":"Invalid token."})j", v, &err) && err == "Invalid token.", "ESV refusal reads as its message", err);
+        QString copy, tok;
+        check(parseApiBible(R"j({"data":{"id":"PSA.23","content":"     [1] Line one. [2] Line two.\n","copyright":"Test notice \u00A9 2000"},"meta":{"fumsToken":"tok-1"}})j", v, &copy, &tok, &err) &&
+                  v.size() == 2 && v[2] == "Line two." && copy == QString::fromUtf8("Test notice © 2000") && tok == "tok-1",
+              "API.Bible chapter read, with its notice and fair-use token", err);
+        auto list = parseApiBibleList(R"j({"data":[{"id":"abc-01","abbreviation":"TLT","abbreviationLocal":"TLT","name":"Test Living Translation","language":{"id":"eng","name":"English"}}]})j", &err);
+        check(list.size() == 1 && list[0].id == "TLT" && list[0].apiId == "abc-01" && list[0].lang == "en" && list[0].language == "English", "API.Bible list read");
+        check(usfmCode(0) == "GEN" && usfmCode(42) == "JHN" && usfmCode(65) == "REV" && usfmCode(18) == "PSA", "book codes");
+        check(esvQuery(42, 3, {1, 36}) == "43003001-43003036", "ESV question by numbers", esvQuery(42, 3, {1, 36}));
+
+        // a Bible shaped like the real one: 66 books, Jude one chapter of 25 verses, John 21 chapters
+        Bible model;
+        for (int b = 0; b < 66; ++b) {
+            BibleBook bk;
+            bk.name = QString("Book %1").arg(b);
+            const int chapters = b == 64 ? 1 : b == 42 ? 21 : 3;
+            for (int c = 0; c < chapters; ++c) bk.chapters.emplace_back(b == 64 ? 25 : 40, QString("x"));
+            model.books.push_back(bk);
+        }
+        Source esv{"ESV", Service::Esv};
+        auto sk = skeleton(model, esv);
+        check(sk->books.size() == 66 && sk->verseCount(42, 3) == 40 && sk->verse(42, 3, 1) && sk->verse(42, 3, 1)->isEmpty(), "online Bible starts with no words");
+        auto uj = units(*sk, Service::Esv, 64, 1);
+        check(uj.size() == 3 && uj[0].lo == 1 && uj[0].hi == 12 && uj[1].hi == 24 && uj[2].hi == 25, "ESV: Jude is asked for in pieces of at most half the book",
+              QString::number(uj.size()));
+        check(units(*sk, Service::ApiBible, 64, 1).size() == 1 && units(*sk, Service::Esv, 42, 3).size() == 1, "whole chapters otherwise");
+
+        VerseCache cache(500);
+        int forgotten = 0;
+        for (int c = 1; c <= 21; ++c) forgotten += int(cache.add({"ESV", 42, c, {1, 40}, true}, 21 * 40).size());
+        check(cache.total() <= 500 && cache.has("ESV", 42, 21, 1) && !cache.has("ESV", 42, 1, 1), "no more than 500 verses kept; the oldest go first",
+              QString::number(cache.total()));
+        VerseCache c2(500);
+        c2.add({"ESV", 64, 1, {1, 12}, true}, 25);
+        auto gone = c2.add({"ESV", 64, 1, {13, 24}, true}, 25);
+        check(gone.size() == 1 && gone[0].unit.lo == 1 && c2.total() == 12, "ESV: never more than half of a book kept");
+        VerseCache c3(500);
+        c3.add({"TLT", 64, 1, {1, 25}, false}, 25);
+        check(c3.total() == 25, "the half-book rule is the ESV's only");
     }
 
     std::printf("%s\n", fails ? "FAILED" : "all passed");

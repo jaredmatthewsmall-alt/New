@@ -57,6 +57,13 @@ if ($LASTEXITCODE) { throw "install failed" }
 # scene imports (Qt Quick, Qt Multimedia) and the VC++ runtime
 windeployqt --release --no-translations --compiler-runtime --qmldir "$root\src\render\gpu" "$dist\Pillar.exe"
 if ($LASTEXITCODE) { throw "windeployqt failed" }
+# HTTPS for the online Bibles (ESV, API.Bible) needs Qt's Windows TLS plugin
+if (-not (Test-Path "$dist\tls\qschannelbackend.dll")) {
+    $tlsSrc = Join-Path (Split-Path (Split-Path (Get-Command windeployqt).Source)) "plugins\tls\qschannelbackend.dll"
+    if (-not (Test-Path $tlsSrc)) { throw "Qt's TLS plugin (qschannelbackend.dll) was not found" }
+    New-Item -ItemType Directory -Force "$dist\tls" | Out-Null
+    Copy-Item $tlsSrc "$dist\tls\"
+}
 
 # OpenVINO runtime for AI upscaling: the core, the IR reader, the NPU / graphics / processor plugins,
 # automatic device choice and oneTBB. The other model readers (ONNX, TensorFlow, ...) aren't needed.

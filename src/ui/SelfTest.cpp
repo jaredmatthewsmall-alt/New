@@ -7,9 +7,15 @@
 #include "audio/AudioRouting.h"
 #include "remote/QlcClient.h"
 #include "remote/CompanionClient.h"
+#include "remote/OnlineBibleClient.h"
+#include <QComboBox>
+#include <QListWidget>
+#include <QPushButton>
+#include <QStackedWidget>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QUrl>
+#include <QUrlQuery>
 #include "ai/UpscaleJobs.h"
 #include "ai/Upscaler.h"
 #include "ai/VideoUpscale.h"
@@ -1420,6 +1426,210 @@ void pillarSelfTest(ControlWindow *w, const QString &dir) {
                 if (pj::str(*it, "id") == fileId) { files.erase(it); break; }
             w->renderMedia();
         }
+    }
+
+    // Online Bibles: a stand-in for Crossway's ESV service and API.Bible that answers in their documented
+    // layouts with made-up words (no real Bible text is fetched here). Checks the keys, the settings
+    // window, reading chapters, the 500-verse and half-book limits, the fair-use report, the credits.
+    {
+        struct Hit { QString path, query, auth, apiKey; };
+        QList<Hit> hits;
+        QTcpServer fake;
+        fake.listen(QHostAddress::LocalHost, 0);
+        QObject::connect(&fake, &QTcpServer::newConnection, &fake, [&] {
+            while (QTcpSocket *sock = fake.nextPendingConnection()) {
+                auto buf = std::make_shared<QByteArray>();
+                QObject::connect(sock, &QTcpSocket::readyRead, sock, [&, sock, buf] {
+                    *buf += sock->readAll();
+                    for (;;) {
+                        const int end = buf->indexOf("\r\n\r\n");
+                        if (end < 0) return;
+                        const QList<QByteArray> lines = buf->left(end).split('\n');
+                        buf->remove(0, end + 4);
+                        Hit h;
+                        for (const QByteArray &l : lines) {
+                            const QByteArray low = l.toLower();
+                            if (low.startsWith("authorization:")) h.auth = QString::fromUtf8(l.mid(14).trimmed());
+                            if (low.startsWith("api-key:")) h.apiKey = QString::fromUtf8(l.mid(8).trimmed());
+                        }
+                        const QUrl url("http://x" + QString::fromLatin1(lines.value(0).trimmed().split(' ').value(1)));
+                        h.path = url.path();
+                        h.query = QUrl::fromPercentEncoding(url.query().toUtf8());
+                        hits << h;
+                        const QUrlQuery q(url);
+                        int code = 200;
+                        Json body;
+                        if (h.path == "/v3/passage/text/") {
+                            if (h.auth != "Token esv-test-key") { code = 401; body = {{"detail", "Invalid token."}}; }
+                            else {
+                                const QStringList r = q.queryItemValue("q").split('-');
+                                const int a1 = r.value(0).toInt(), a2 = r.value(1, r.value(0)).toInt();
+                                QString txt = "Heading\n\n";
+                                for (int n = a1 % 1000; n <= a2 % 1000; ++n)
+                                    txt += QString("  [%1] Sample ESV words for %2 %3 %4.\n").arg(n).arg(a1 / 1000000).arg(a1 / 1000 % 1000).arg(n);
+                                body = {{"query", ss(q.queryItemValue("q"))}, {"passages", Json::array({ss(txt)})}};
+                            }
+                        } else if (h.path == "/v1/bibles") {
+                            if (h.apiKey != "api-test-key") { code = 401; body = {{"statusCode", 401}, {"message", "Unauthorized"}}; }
+                            else body = {{"data", Json::array({{{"id", "fake-tlt-01"}, {"abbreviation", "TLT"}, {"abbreviationLocal", "TLT"},
+                                                               {"name", "Test Living Translation"}, {"language", {{"id", "eng"}, {"name", "English"}}}},
+                                                              {{"id", "fake-other-01"}, {"abbreviation", "KJV"}, {"name", "Another one"},
+                                                               {"language", {{"id", "spa"}, {"name", "Spanish"}}}}})}};
+                        } else if (h.path.startsWith("/v1/bibles/fake-tlt-01/chapters/")) {
+                            const QString ch = h.path.section('/', -1);
+                            QString txt;
+                            for (int n = 1; n <= 6; ++n) txt += QString("     [%1] Sample TLT line %2 of %3.").arg(n).arg(n).arg(ch);
+                            body = {{"data", {{"id", ss(ch)}, {"content", ss(txt)}, {"copyright", "Test Living Translation, test notice"}}},
+                                    {"meta", {{"fumsToken", ss("tok-" + ch)}}}};
+                        } else if (h.path == "/f3") {
+                            body = Json::object();
+                        } else {
+                            code = 404;
+                            body = {{"message", "Not found"}};
+                        }
+                        const QByteArray b = QByteArray::fromStdString(body.dump());
+                        sock->write("HTTP/1.1 " + QByteArray::number(code) + (code == 200 ? " OK" : code == 401 ? " Unauthorized" : " Not Found") +
+                                    "\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(b.size()) + "\r\n\r\n" + b);
+                    }
+                });
+                QObject::connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
+            }
+        });
+        const QString base = QString("http://127.0.0.1:%1").arg(fake.serverPort());
+        OnlineBibleClient::setEndpoints(base, base, base);
+        OnlineBibleClient *ob = w->onlineBibles();
+        ob->setConfig(OnlineBible::Config());
+        auto until = [&](const std::function<bool()> &f, int ms = 4000) {
+            QElapsedTimer tm;
+            tm.start();
+            while (!f() && tm.elapsed() < ms) wait(30);
+            return f();
+        };
+        auto chk = [&](bool ok, const QString &what, const QString &got) { check(ok, what + (ok ? QString() : " -> " + got)); };
+
+        // the settings window: a wrong key, the right one, and API.Bible's list
+        w->openOnlineBibles();
+        wait(200);
+        QDialog *dlg = w->onlineDlg_;
+        check(dlg && dlg->isVisible(), "Online Bibles window opens");
+        if (dlg) {
+            auto *esvKey = dlg->findChild<QLineEdit *>("esvKey");
+            auto *esvSt = dlg->findChild<QLabel *>("esvStatus");
+            esvKey->setText("wrong-key");
+            dlg->findChild<QPushButton *>("esvTest")->click();
+            until([&] { return esvSt->text().contains(QString::fromUtf8("✕")); });
+            chk(esvSt->text().contains("wasn't accepted"), "a wrong ESV key is reported", esvSt->text());
+            esvKey->setText("esv-test-key");
+            dlg->findChild<QPushButton *>("esvTest")->click();
+            until([&] { return esvSt->text().contains(QString::fromUtf8("✓")); });
+            chk(esvSt->text().contains("works"), "the ESV key test passes", esvSt->text());
+            chk(!hits.isEmpty() && hits.last().query.contains("q=43011035") && hits.last().auth == "Token esv-test-key", "the key goes in Crossway's Authorization header",
+                hits.isEmpty() ? QString() : hits.last().auth);
+            dlg->findChild<QLineEdit *>("apiBibleKey")->setText("api-test-key");
+            auto *list = dlg->findChild<QListWidget *>("apiBibleList");
+            dlg->findChild<QPushButton *>("apiBibleLoad")->click();
+            until([&] { return list->count() == 2; });
+            chk(list->count() == 2 && list->item(0)->text().startsWith("TLT") && !hits.isEmpty() && hits.last().apiKey == "api-test-key",
+                "API.Bible lists the Bibles the key gives (English first), with the key in its api-key header", QString::number(list->count()));
+            if (list->count() == 2) {
+                list->item(0)->setCheckState(Qt::Checked);
+                list->item(1)->setCheckState(Qt::Checked);   // called "KJV" there: Pillar renames it
+            }
+            dlg->grab().save(QDir(dir).filePath("31-online-bibles.png"));
+            dlg->findChild<QPushButton *>("onlineSave")->click();
+            wait(200);
+        }
+        QStringList ids;
+        for (const BibleInfo &bi : w->bibleLib_.list()) if (bi.online) ids << bi.id;
+        chk(ids == QStringList({"ESV", "TLT", "KJV-2"}), "the online translations join the list, each with its own name", ids.join(","));
+        chk(w->bibleSelect_->findData("ESV") >= 0 && w->bibleSelect_->findData("__online__") >= 0, "the translation list has them and an Online Bibles entry", QString());
+        Json cfgFile;
+        {
+            QFile f(OnlineBible::Config::file());
+            f.open(QIODevice::ReadOnly);
+            cfgFile = Json::parse(f.readAll().toStdString(), nullptr, false);
+        }
+        chk(pj::str(pj::at(cfgFile, "esv"), "key") == "esv-test-key" && !QString::fromStdString(w->S().dump()).contains("esv-test-key") &&
+                !QString::fromStdString(w->st().dump()).contains("api-test-key"),
+            "the keys are kept in their own file, not in the settings or the library", QString());
+
+        // the ESV: a typed reference fetches the chapter and shows it, marked ESV
+        w->showBible(true);
+        w->loadBible("ESV");
+        hits.clear();
+        w->bibleSearch_->setText("John 3:16");
+        w->handleBibleQuery(true);
+        until([&] { return !w->slides().empty(); });
+        chk(!w->slides().empty() && w->slides()[0].text == "Sample ESV words for 43 3 16." && w->slides()[0].reference.contains("ESV"),
+            "an ESV passage arrives and opens, marked ESV", w->slides().empty() ? QString("no slides") : w->slides()[0].text + " | " + w->slides()[0].reference);
+        // (switching translation first reads the chapter the panel was on)
+        auto hitFor = [&](const QString &part) {
+            for (const Hit &h : hits) if (h.path.contains(part) || h.query.contains(part)) return h;
+            return Hit();
+        };
+        const Hit john3 = hitFor("q=43003001-43003036");
+        chk(john3.query.contains("include-headings=false") && john3.query.contains("include-footnotes=false"),
+            "the whole chapter is asked for, without headings or footnotes", john3.query);
+        chk(!w->bvSlides_.empty() && w->bvSlides_.size() >= 1, "the Bible panel shows it", QString::number(w->bvSlides_.size()));
+        chk(w->bibleCredit_->isVisible() && w->bibleCredit_->text().contains("esv.org"), "the panel credits the ESV with a link to esv.org", w->bibleCredit_->text());
+        w->goLive(0);
+        wait(100);
+        chk(pj::str(w->lastPayload(), "text").contains("Sample ESV words"), "the ESV verse goes live", pj::str(w->lastPayload(), "text"));
+        // reading on: at most 500 verses kept, and never more than half of a book
+        for (int c = 1; c <= 21; ++c) {
+            w->showChapter(42, c);
+            until([&] { return !w->bvSlides_.empty(); });
+        }
+        chk(ob->versesKept() <= 500 && !w->bvSlides_.empty(), "after reading all of John, no more than 500 verses are kept", QString::number(ob->versesKept()));
+        hits.clear();
+        w->showChapter(64, 1);   // Jude, one chapter of 25 verses
+        until([&] { return !w->bvSlides_.empty(); });
+        chk(!hits.isEmpty() && hits[0].query.contains("q=65001001-65001012") && w->bvSlides_.size() == 12,
+            "Jude comes in halves (Crossway allows half a book at a time)", hits.isEmpty() ? QString() : hits[0].query + " " + QString::number(w->bvSlides_.size()));
+        // word search needs a translation on this computer
+        w->keywordSearch("loved world", -1);
+        chk(w->bibleStack_->currentIndex() == 1 && w->searchResults_->count() == 1 && w->searchResults_->item(0)->text().contains("Word search needs"),
+            "word search explains it needs a translation on this computer", QString());
+
+        // API.Bible: a chapter, its notice and the fair-use report
+        w->loadBible("TLT");
+        hits.clear();
+        w->bibleSearch_->setText("Psalm 23");
+        w->handleBibleQuery(true);
+        until([&] { return !w->slides().empty(); });
+        until([&] { for (const Hit &h : hits) if (h.path == "/f3") return true; return false; }, 2000);
+        chk(!w->slides().empty() && w->slides()[0].text == "Sample TLT line 1 of PSA.23." && w->slides()[0].reference.contains("TLT"),
+            "an API.Bible chapter arrives and opens", w->slides().empty() ? QString("no slides") : w->slides()[0].text);
+        QString fums;
+        for (const Hit &h : hits) if (h.path == "/f3") fums = h.query;
+        chk(fums.contains("t=tok-PSA.23") && fums.contains("dId=") && fums.contains("sId=") && !fums.contains("uId"),
+            "each chapter is reported to API.Bible's fair-use counter (anonymous ids only)", fums);
+        const Hit psa = hitFor("/v1/bibles/fake-tlt-01/chapters/PSA.23");
+        chk(psa.query.contains("content-type=text") && psa.query.contains("include-notes=false"), "API.Bible is asked for the chapter as text", psa.path + "?" + psa.query);
+        chk(w->bibleCredit_->text().contains("api.bible") && w->bibleCredit_->toolTip().contains("test notice"),
+            "the panel shows API.Bible's link and the publisher's notice", w->bibleCredit_->text() + " | " + w->bibleCredit_->toolTip());
+        shot("32-online-bible");
+
+        // a key that stops working
+        OnlineBible::Config bad = ob->config();
+        bad.esvKey = "expired";
+        ob->setConfig(bad);
+        w->loadBible("ESV");
+        QString failMsg;
+        auto conn = QObject::connect(ob, &OnlineBibleClient::failed, w, [&](const QString &, const QString &m) { failMsg = m; });
+        w->showChapter(42, 5);
+        until([&] { return !failMsg.isEmpty(); });
+        QObject::disconnect(conn);
+        chk(failMsg.contains("ESV key wasn't accepted"), "a key that stops working is reported", failMsg);
+
+        // back as it was
+        ob->setConfig(OnlineBible::Config());
+        OnlineBible::Config().save();
+        w->fillBibleSelect();
+        w->loadBible("KJV");
+        w->bibleSearch_->clear();
+        w->showBible(false);
+        OnlineBibleClient::setEndpoints("https://api.esv.org", "https://rest.api.bible", "https://fums.api.bible");
     }
 
     // language switch rebuilds the window

@@ -37,6 +37,7 @@ class ScreenManager;
 class AudioRouter;
 class QlcClient;
 class CompanionClient;
+class OnlineBibleClient;
 class UpscaleJobs;
 class QMenu;
 class QDialog;
@@ -212,6 +213,9 @@ public:
     void showChapter(int book, int chapter, std::pair<int, int> sel = {0, 0}, std::pair<int, int> only = {0, 0});
     void showBible(bool on);
     void fillBibleSelect();
+    // Online Bibles (the ESV, the NLT ...): the church's own keys and which translations to show
+    void openOnlineBibles();
+    OnlineBibleClient *onlineBibles() const { return online_; }
 
     // ----- remote -----
     Json remoteState();
@@ -323,7 +327,12 @@ private:
     AudioRouter *audioRouter_ = nullptr;
     QlcClient *qlc_ = nullptr;
     CompanionClient *companion_ = nullptr;
-    qint64 companionToastAt_ = 0;
+    OnlineBibleClient *online_ = nullptr;
+    void onlineLoaded(const QString &id, int book, int chapter);
+    void paintBibleCredit();
+    QDialog *onlineDlg_ = nullptr;
+    qint64 companionToastAt_ = 0, onlineToastAt_ = 0;
+    bool bibleLoading_ = false;
     bool noSlideMacro_ = false;   // going live again only to redraw (theme change): don't run its macro again
     UpscaleJobs *upscaleJobs_ = nullptr;
     QPointer<QDialog> upscaleWin_;
@@ -383,7 +392,8 @@ private:
     QLineEdit *bibleSearch_ = nullptr, *bibleWords_ = nullptr;
     QComboBox *bibleSelect_ = nullptr, *bibleRefPos_ = nullptr;
     QToolButton *verseBtn_ = nullptr;
-    QLabel *refHint_ = nullptr, *bibleTargetName_ = nullptr;
+    QLabel *refHint_ = nullptr, *bibleTargetName_ = nullptr, *bibleCredit_ = nullptr;
+    QString hintBeforeLoading_;
     int bibleSelectPrev_ = 0;
     QStackedWidget *bibleStack_ = nullptr;
     QListWidget *searchResults_ = nullptr;

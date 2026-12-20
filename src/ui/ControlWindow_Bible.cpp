@@ -6,6 +6,7 @@
 #include "core/BibleRef.h"
 #include "core/I18n.h"
 #include "core/Store.h"
+#include "remote/OnlineBibleClient.h"
 
 #include <QActionGroup>
 #include <QComboBox>
@@ -144,9 +145,18 @@ QWidget *ControlWindow::buildBiblePanel() {
     zoom->setRange(140, 420);
     zoom->setValue(verses_->thumbWidth());
     zoom->setFixedWidth(110);
+    // whose text it is, for online translations (their terms ask for it to be shown)
+    bibleCredit_ = new QLabel(w);
+    bibleCredit_->setObjectName("bibleCredit");
+    bibleCredit_->setProperty("hint", true);
+    bibleCredit_->setTextFormat(Qt::RichText);
+    bibleCredit_->setOpenExternalLinks(true);
+    bibleCredit_->hide();
     auto *prev = Style::button(t(QString::fromUtf8("‹ Verse")), t("Previous verse"), w);
     auto *next = Style::button(t(QString::fromUtf8("Verse ›")), t("Next verse"), w);
     f->addWidget(refHint_, 1);
+    f->addWidget(bibleCredit_);
+    f->addSpacing(10);
     f->addWidget(lbl(t("Size")));
     f->addWidget(zoom);
     f->addSpacing(10);
@@ -226,6 +236,14 @@ QWidget *ControlWindow::buildBiblePanel() {
     });
     connect(bibleSelect_, &QComboBox::activated, this, [this] {
         const QString id = bibleSelect_->currentData().toString();
+        if (id == "__online__") {
+            {
+                QSignalBlocker b(bibleSelect_);
+                bibleSelect_->setCurrentIndex(bibleSelectPrev_);
+            }
+            openOnlineBibles();
+            return;
+        }
         if (id == "__import__") {
             {
                 QSignalBlocker b(bibleSelect_);
@@ -347,8 +365,10 @@ void ControlWindow::fillBibleSelect() {
     if (!bibleSelect_) return;
     QSignalBlocker b(bibleSelect_);
     bibleSelect_->clear();
-    for (const BibleInfo &bi : bibleLib_.list()) bibleSelect_->addItem(bi.name.isEmpty() ? bi.id : bi.name + " (" + bi.id + ")", bi.id);
+    for (const BibleInfo &bi : bibleLib_.list())
+        bibleSelect_->addItem((bi.name.isEmpty() ? bi.id : bi.name + " (" + bi.id + ")") + (bi.online ? QString::fromUtf8(" · ") + t("online") : QString()), bi.id);
     bibleSelect_->insertSeparator(bibleSelect_->count());
+    bibleSelect_->addItem(t(QString::fromUtf8("Online Bibles (ESV, NLT …)…")), QString("__online__"));
     bibleSelect_->addItem(t(QString::fromUtf8("Import another translation…")), QString("__import__"));
     if (bible_) bibleSelect_->setCurrentIndex(std::max(0, bibleSelect_->findData(bible_->id)));
     bibleSelectPrev_ = bibleSelect_->currentIndex();
@@ -367,6 +387,7 @@ void ControlWindow::loadBible(const QString &id) {
         bibleSelect_->setCurrentIndex(std::max(0, bibleSelect_->findData(bible_->id)));
         bibleSelectPrev_ = bibleSelect_->currentIndex();
     }
+    paintBibleCredit();
     bv_.book = std::clamp(bv_.book, 0, std::max(0, int(bible_->books.size()) - 1));
     showChapter(bv_.book, bv_.chapter);
     if (cur_.kind == "bible") {
@@ -406,6 +427,15 @@ void ControlWindow::showChapter(int book, int chapter, std::pair<int, int> sel, 
     bv_.anchor = sel.first;
     bv_.only = only;   // a typed reference shows just those verses
     const int len = bible_->verseCount(book, chapter);
+    // An online translation fetches the chapter (or the verses typed) first, and shows it when it comes
+    if (online_->isOnline(bible_->id)) {
+        const std::pair<int, int> want = only.first ? only : sel;
+        if (!online_->ensure(bible_->id, book, chapter, want.first, want.second) && refHint_) {
+            if (!bibleLoading_) hintBeforeLoading_ = refHint_->text();
+            bibleLoading_ = true;
+            refHint_->setText(t(QString::fromUtf8("Loading %1 %2 (%3)…").arg(bible_->books[book].name).arg(chapter).arg(bible_->id)));
+        }
+    }
     bvSlides_ = only.first ? bibleSlides(book, chapter, only.first, only.second, false) : bibleSlides(book, chapter, 1, len, false);
     bibleStack_->setCurrentIndex(0);
     GridSection sec;
@@ -530,6 +560,18 @@ void ControlWindow::handleBibleQuery(bool enter) {
 
 void ControlWindow::keywordSearch(const QString &q, int bookHint) {
     if (!bible_) return;
+    if (online_->isOnline(bible_->id)) {
+        // Online translations come a chapter at a time, so there's nothing here to search
+        searchResults_->clear();
+        kbIndex_ = -1;
+        auto *li = new QListWidgetItem(t("Word search needs a translation on this computer. Type a reference for the online one, or switch translation to search."));
+        li->setFlags(Qt::NoItemFlags);
+        li->setForeground(QColor("#8d939c"));
+        searchResults_->addItem(li);
+        searchResults_->setWordWrap(true);
+        bibleStack_->setCurrentIndex(1);
+        return;
+    }
     SearchResult r = searchBible(*bible_, q, 300);
     searchResults_->clear();
     kbIndex_ = -1;

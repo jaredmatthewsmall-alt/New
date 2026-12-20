@@ -113,6 +113,13 @@ std::vector<BibleInfo> BibleLibrary::list() const {
         info.lang = pj::str(j, "lang");
         out.push_back(info);
     }
+    if (onlineList)
+        for (BibleInfo bi : onlineList()) {
+            bool clash = false;
+            for (const BibleInfo &o : out) clash = clash || o.id == bi.id;
+            bi.online = true;
+            if (!clash) out.push_back(bi);
+        }
     return out;
 }
 
@@ -138,6 +145,8 @@ std::shared_ptr<Bible> BibleLibrary::load(const QString &id, QString *error) {
             break;
         }
     }
+    if (!bible && onlineLoad)
+        if (auto b = onlineLoad(id)) return b;   // not kept here: the online client owns it
     if (!bible) {
         if (error && error->isEmpty()) *error = "Bible not found: " + id;
         return nullptr;

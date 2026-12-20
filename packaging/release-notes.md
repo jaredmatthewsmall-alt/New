@@ -1,5 +1,9 @@
 Church presentation software for Windows with a built-in, searchable Bible (KJV, 개역한글, 口語訳): songs, scripture, media, stage display and a phone remote. Native C++ / Qt 6, with GPU-accelerated output (Direct3D 11).
 
+## Coming in the next version
+- **Online Bibles: ESV, NLT, Amplified and more**, with your church's own free key (Bible panel ▸ translation list ▸ Online Bibles). The ESV comes from Crossway; the NLT, Amplified, NASB, The Message, CEV, GNT and others from API.Bible, whose free plan includes up to 3 of them. Pillar fetches a chapter at a time and keeps no Bible text on the computer.
+- Fixed: Advanced Edit was cut off and its slide picture too big on laptops with display scaling (150%).
+
 ## What's new in 1.3
 - **Advanced Edit** (toolbar ✎ Edit, Ctrl+E, or right-click a slide), like ProPresenter's editor. Every slide of a song or presentation is shown with its words and style:
   - **Text:** font, size, weight, bold/italic/underline/strikethrough, colour, alignment, capitals, line and letter spacing, outline and shadow, for one slide or all slides, on top of the theme.

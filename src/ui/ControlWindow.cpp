@@ -3,6 +3,7 @@
 #include "audio/AudioRouting.h"
 #include "remote/QlcClient.h"
 #include "remote/CompanionClient.h"
+#include "remote/OnlineBibleClient.h"
 
 #include "Dialogs.h"
 #include "Shortcuts.h"
@@ -234,6 +235,20 @@ ControlWindow::ControlWindow(MediaEngine *engine, ScreenManager *screens, Remote
         if (now - companionToastAt_ < 3000) return;
         companionToastAt_ = now;
         toast(why);
+    });
+    // Online translations: the KJV gives them their books, chapters and verse numbers
+    online_ = new OnlineBibleClient(this);
+    online_->setModel(bibleLib_.load("KJV"));
+    bibleLib_.onlineList = [this] { return online_->list(); };
+    bibleLib_.onlineLoad = [this](const QString &id) { return online_->bible(id); };
+    connect(online_, &OnlineBibleClient::loaded, this, &ControlWindow::onlineLoaded);
+    connect(online_, &OnlineBibleClient::failed, this, [this](const QString &, const QString &why) {
+        if (refHint_ && bibleLoading_) refHint_->setText(why.toHtmlEscaped());
+        bibleLoading_ = false;
+        const qint64 now = nowMs();
+        if (now - onlineToastAt_ < 3000) return;
+        onlineToastAt_ = now;
+        Style::toast(this, why);
     });
     buildUi();
     buildMenus();
@@ -811,6 +826,13 @@ QString ControlWindow::libName(const QString &id) const {
 }
 
 std::vector<Slide> ControlWindow::slidesFor(const Json &it) {
+    // An online passage that's open is fetched if it isn't here (it appears when it comes: onlineLoaded)
+    if (pj::str(it, "type") == "bible" && cur_.on) {
+        const QString id = pj::truthy(pj::at(it, "bibleId")) ? pj::str(it, "bibleId") : (bible_ ? bible_->id : QString());
+        const Json *cur = curItem();
+        if (online_->isOnline(id) && cur && (&it == cur || it == *cur))
+            online_->ensure(id, pj::integer(it, "book"), pj::integer(it, "chapter", 1), pj::integer(it, "start"), pj::integer(it, "end"));
+    }
     std::vector<Slide> out = Slides::forItem(it, [this](const QString &id) {
         if (bible_ && (id.isEmpty() || bible_->id == id)) return bible_;
         auto b = bibleLib_.load(id);

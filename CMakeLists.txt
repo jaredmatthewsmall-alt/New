@@ -65,6 +65,7 @@ add_library(pillar_core STATIC
     src/core/ProPresenter.h src/core/ProPresenter.cpp
     src/core/FontLibrary.h src/core/FontLibrary.cpp
     src/core/Pack.h src/core/Pack.cpp
+    src/core/OnlineBible.h src/core/OnlineBible.cpp
     resources/pillar.qrc
 )
 target_include_directories(pillar_core PUBLIC src third_party)
@@ -97,6 +98,7 @@ set(PILLAR_SOURCES
     src/remote/RemoteServer.h src/remote/RemoteServer.cpp
     src/remote/QlcClient.h src/remote/QlcClient.cpp
     src/remote/CompanionClient.h src/remote/CompanionClient.cpp
+    src/remote/OnlineBibleClient.h src/remote/OnlineBibleClient.cpp
     src/ui/Style.h src/ui/Style.cpp
     src/ui/SlideGrid.h src/ui/SlideGrid.cpp
     src/ui/ControlWindow.h src/ui/ControlWindow.cpp
@@ -113,6 +115,7 @@ set(PILLAR_SOURCES
     src/ui/MediaPropsEditor.h src/ui/MediaPropsEditor.cpp
     src/ui/AdvancedEdit.cpp
     src/ui/ShareDialog.cpp
+    src/ui/OnlineBiblesDialog.cpp
     src/ui/ScreensDialog.cpp
     src/ui/VideoOutputsDialog.cpp
     src/ui/AudioDialog.cpp

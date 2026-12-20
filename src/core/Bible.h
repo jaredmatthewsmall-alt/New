@@ -4,6 +4,7 @@
 #include "Common.h"
 
 #include <QString>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -31,6 +32,7 @@ private:
 struct BibleInfo {
     QString id, name, lang;
     bool builtin = false;
+    bool online = false;   // read from the publisher's service a chapter at a time (OnlineBible)
 };
 
 struct SearchHit { int book, chapter, verse; };
@@ -58,6 +60,10 @@ public:
     // Accepts several common Bible JSON layouts and converts them to
     // { id, name, books: [{ name, chapters: [[verse, ...], ...] }] }
     static Json normalize(const Json &raw, const QString &fallbackId);
+
+    // Online translations (the ESV, the NLT ...) are listed after the others and come from these
+    std::function<std::vector<BibleInfo>()> onlineList;
+    std::function<std::shared_ptr<Bible>(const QString &)> onlineLoad;
 
 private:
     std::vector<std::pair<QString, std::shared_ptr<Bible>>> cache_;
