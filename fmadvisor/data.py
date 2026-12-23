@@ -65,6 +65,11 @@ FIELDS = {
     "job": ["job", "job_title", "role", "job_name", "staff_job", "employment_job",
             "employment_job_name", "contract_job"],
     "uid": ["uid"],
+    "nation": ["nation_id"],
+    "home_nation": ["club_fa_nation_id", "club_nation_id"],
+    "team_slot": ["team_slot"],
+    "birth": ["birth_date"],
+    "joined": ["club_join_date"],
     "on_loan": ["on_loan"],
     "manager": ["is_human_manager"],
     "lists": ["list_indexes"],
@@ -97,6 +102,11 @@ class Player:
     pa: float | None = None
     injury: str = ""
     uid: str = ""
+    nation: str = ""
+    home_nation: str = ""  # the club's own association
+    team_slot: str = ""
+    birth: date | None = None
+    joined: date | None = None
     on_loan: bool = False  # borrowed from another club; contract and wage are that club's
     positions: set[str] = field(default_factory=set)
     attrs: dict[str, float] = field(default_factory=dict)
@@ -230,7 +240,8 @@ def load(path: str | Path, kind: str) -> tuple[list, Coverage]:
     rows = read_rows(path)
     columns = {norm(c): c for c in (rows[0] if rows else {})}
     wanted = (["name", "age", "club", "wage", "expiry"]
-              + (["uid", "ca", "pa", "injury", "on_loan", "positions"] if kind == "players"
+              + (["uid", "ca", "pa", "injury", "on_loan", "positions",
+                  "nation", "home_nation", "team_slot", "birth", "joined"] if kind == "players"
                  else ["job", "lists", "manager"]))
     fields = {f: next((a for a in FIELDS[f] if a in columns), None) for f in wanted}
     names = PLAYER_ATTRS if kind == "players" else STAFF_ATTRS
@@ -284,6 +295,9 @@ def load(path: str | Path, kind: str) -> tuple[list, Coverage]:
             injury = ""
         out.append(Player(ca=number(get(row, "ca")), pa=number(get(row, "pa")),
                           injury=injury, positions=pos, uid=get(row, "uid"),
+                          nation=get(row, "nation"), home_nation=get(row, "home_nation"),
+                          team_slot=get(row, "team_slot"), birth=parse_date(get(row, "birth")),
+                          joined=parse_date(get(row, "joined")),
                           on_loan=get(row, "on_loan").lower() == "true", **common))
 
     matched = {k: columns[c] for k, c in {**fields, **attrs}.items() if c}
@@ -310,3 +324,12 @@ def add_injuries(players: list[Player], path: str | Path, today: date | None) ->
         if row.get("kind") == "typed" and player and back and back > today:
             name = row.get("type_name") or "Injured"
             player.injury = f"{name}, back {back:%d %b %Y}"
+
+
+def stable_nations(players: list[Player], path: str | Path) -> None:
+    """Swap save-local nation ids for database ids, which stay the same in other saves."""
+    ids = {row.get("nation_id"): row.get("database_id") for row in read_rows(path)}
+    for p in players:
+        # Prefixed so an id that has no entry can't be confused with a database id.
+        p.nation, p.home_nation = (f"db{ids[n]}" if ids.get(n) else n
+                                   for n in (p.nation, p.home_nation))

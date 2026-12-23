@@ -1,0 +1,35 @@
+{
+  "title": "Edinburgh City - Asian Five",
+  "clubs": ["Edinburgh City", "FC Edinburgh"],
+  "home": "Scotland",
+  "first_season": 2025,
+  "formation": "4-2-3-1",
+  "squad_size": 23,
+  "max_foreign": 5,
+  "slots": [
+    {
+      "nations": ["Thailand", "Indonesia"],
+      "role": "striker",
+      "positions": ["ST"],
+      "max": 1,
+      "ages": [18, 23],
+      "targets": [0, 1, 1, 1, 1]
+    },
+    {
+      "nations": ["Japan"],
+      "role": "midfielder or winger",
+      "positions": ["DM", "MC", "ML", "MR", "AML", "AMC", "AMR"],
+      "max": 2,
+      "ages": [18, 22],
+      "targets": [1, 1, 2, 2, 2]
+    },
+    {
+      "nations": ["South Korea"],
+      "role": "defender",
+      "positions": ["DC", "DL", "DR", "WBL", "WBR"],
+      "max": 2,
+      "ages": [18, 23],
+      "targets": [1, 1, 1, 2, 2]
+    }
+  ]
+}

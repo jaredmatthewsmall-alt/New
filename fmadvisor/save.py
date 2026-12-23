@@ -23,6 +23,7 @@ class Export:
     players: Path
     staff: Path | None
     injuries: Path | None
+    nations: Path | None
     notes: str  # warnings and failures from the save reader, shown on the Data tab
     game_date: date | None
 
@@ -71,10 +72,11 @@ def export(save: str | Path, workdir: str | Path, progress=lambda text: None) ->
         raise SaveError(f"Could not copy the save: {e}")
 
     notes, tables = [], {}
-    for table in ("players", "staff", "injuries"):
+    for table in ("players", "staff", "injuries", "nations"):
         progress(f"Reading {table}...")
         out = work / f"{table}.csv"
-        result = _run([tool, "export", str(copy), table, "--managed-club", "-o", str(out)])
+        scope = "--all" if table == "nations" else "--managed-club"
+        result = _run([tool, "export", str(copy), table, scope, "-o", str(out)])
         if result.returncode or not out.exists():
             if table == "players":
                 raise SaveError("The save reader could not export your players:\n\n"
@@ -87,5 +89,6 @@ def export(save: str | Path, workdir: str | Path, progress=lambda text: None) ->
 
     info = _run([tool, "info", str(copy)])
     copy.unlink(missing_ok=True)
-    return Export(tables["players"], tables["staff"], tables["injuries"], "\n\n".join(notes),
+    return Export(tables["players"], tables["staff"], tables["injuries"], tables["nations"],
+                  "\n\n".join(notes),
                   game_date(info.stdout))

@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from fmadvisor import advice, data, demo, save
+from fmadvisor import advice, data, demo, policy, save
 
 
 def table(path, rows):
@@ -136,6 +136,66 @@ def test_staff_scales_are_separate(tmp_path):
     assert any(t.title == "Upgrade A (Physio)" for t in advice.staff_advice([s], None))
 
 
+NAMES = {"2": "Japan", "3": "South Korea", "4": "Thailand", "5": "England"}
+YEAR1, YEAR4 = date(2025, 9, 1), date(2029, 1, 1)
+
+
+def abroad(name, pos, nation, **kw):
+    return player(name, pos, nation=nation, home_nation="1", team_slot="0", **kw)
+
+
+def scots(n=18):
+    return [abroad(f"S{i}", "DC", "1") for i in range(n)]
+
+
+def titles(squad, today=YEAR1, names=NAMES):
+    return [t.title for t in policy.check(policy.load(), squad, names, today)]
+
+
+def test_policy_targets_match_the_plan():
+    plan = policy.load()
+    assert [sum(s["targets"][y] for s in plan["slots"]) for y in range(5)] == [2, 3, 4, 5, 5]
+    assert sum(s["max"] for s in plan["slots"]) == plan["max_foreign"] == 5
+    assert [policy.policy_year(plan, d) for d in (
+        date(2025, 6, 30), date(2025, 7, 1), date(2026, 6, 30), date(2026, 7, 1))] == [1, 1, 1, 2]
+
+
+def test_policy_year_one_and_full_squad():
+    found = titles(scots())
+    assert "Sign 1 from Japan" in found and "Sign 1 from South Korea" in found
+    assert not any("Thailand" in t for t in found)  # not until year 2
+    five = [abroad("T", "ST", "4"), abroad("J1", "MC", "2"), abroad("J2", "AML", "2"),
+            abroad("K1", "DC", "3"), abroad("K2", "DR", "3")]
+    found = titles(scots() + five, YEAR4)
+    assert "No hard limits broken" in found and not any(t.startswith("Sign") for t in found)
+
+
+def test_policy_breaches():
+    squad = scots(12) + [abroad(f"K{i}", "ST", "3") for i in range(3)] + [
+        abroad(f"E{i}", "GK", "5") for i in range(3)]
+    found = titles(squad)
+    assert "6 foreign players; the limit is 5" in found
+    assert "3 players from South Korea; the limit is 2" in found
+    assert "K0 is not a defender" in found
+    assert "Foreign players outside the policy's countries" in found
+    assert "No hard limits broken" not in found
+    assert "Name these players' countries below" in titles(squad, names={})
+
+
+def test_policy_ignores_youth_and_checks_age_at_signing():
+    kid = abroad("Kid", "MC", "2")
+    kid.team_slot = "2"
+    old = abroad("Old", "MC", "2", birth=date(2000, 8, 1), joined=date(2025, 7, 1))
+    assert policy.foreigners([kid, old]) == [old]
+    assert "Old joined aged 24" in titles(scots() + [kid, old])
+
+
+def test_nation_codes_become_stable(tmp_path):
+    p = abroad("A", "ST", "2")
+    data.stable_nations([p], table(tmp_path / "n.csv", [{"nation_id": 2, "database_id": 77}]))
+    assert (p.nation, p.home_nation) == ("db77", "1")
+
+
 def test_loaned_in_players_get_no_contract_or_wage_tips():
     squad = full_squad()
     squad[1].expiry, squad[1].on_loan = date(2026, 6, 30), True
@@ -153,7 +213,9 @@ import shutil, tempfile
 a = sys.argv[1:]
 if a[0] == "info":
     print("Game          FM26\\nIn-game date  2026-02-03"); sys.exit()
-assert a[3:5] == ["--managed-club", "-o"]
+assert a[3:5] == ["--all" if a[2] == "nations" else "--managed-club", "-o"]
+if a[2] == "nations":
+    open(a[5], "w").write("nation_id,database_id\\n1,900\\n2,901\\n3,902\\n4,903\\n"); sys.exit()
 if "{mode}" == "bad" or ("{mode}" == "nostaff" and a[2] == "staff"):
     sys.exit("cannot read " + a[2])
 if "{mode}" == "warn":
@@ -188,7 +250,7 @@ def test_export(fake, mode):
             save.export(source, work)
         return
     out = save.export(source, work)
-    assert out.game_date == date(2026, 2, 3) and out.injuries
+    assert out.game_date == date(2026, 2, 3) and out.injuries and out.nations
     assert (out.staff is None) == (mode == "nostaff")
     assert {"ok": out.notes == "", "warn": "a check failed" in out.notes,
             "nostaff": "cannot read staff" in out.notes}[mode]

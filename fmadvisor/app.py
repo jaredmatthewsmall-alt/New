@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import advice, data, demo, save
+from . import advice, data, demo, policy, save
 
 COLOURS = {"High": "#b3261e", "Medium": "#8a5a00", "Low": "#2f6b3a"}
 
@@ -28,6 +28,9 @@ class App(tk.Tk):
         self.players: list[data.Player] = []
         self.staff: list[data.Staff] = []
         self.coverage: dict[str, str] = {}
+        self.policy = policy.load()
+        self.nation_names = policy.load_names()
+        self.keep_names = True  # False for the demo's invented codes
         self.messages: queue.Queue = queue.Queue()
         self.formation = tk.StringVar(value="4-2-3-1")
         self.today = tk.StringVar()
@@ -69,6 +72,8 @@ class App(tk.Tk):
                                                 ("Score /20", 90)])
         self.coaching = self._table(tabs, "Best staff", [("Training area or role", 220), ("Best", 260),
                                                       ("Second", 260), ("Third", 260)])
+        self.policy_tips = self._table(tabs, "Club policy", cols)
+        self._nation_bar(self.policy_tips)
         frame = ttk.Frame(tabs)
         tabs.add(frame, text="Data")
         self.report = tk.Text(frame, wrap="word", state="disabled", padx=8, pady=8)
@@ -99,6 +104,53 @@ class App(tk.Tk):
                 if tree.selection() else ""))
         return tree
 
+    def _nation_bar(self, tree):
+        bar = ttk.Frame(tree.master, padding=8)
+        bar.pack(side="bottom", fill="x", before=tree)
+        ttk.Label(bar, text="Foreign players").pack(side="left")
+        self.nation_box = ttk.Combobox(bar, state="readonly", width=60)
+        self.nation_box.pack(side="left", padx=6)
+        self.nation_box.bind("<<ComboboxSelected>>", lambda e: self._show_nation())
+        ttk.Label(bar, text="are from").pack(side="left")
+        self.nation_name = ttk.Combobox(bar, width=18, values=[
+            n for s in self.policy["slots"] for n in s["nations"]])
+        self.nation_name.pack(side="left", padx=6)
+        ttk.Button(bar, text="Save", command=self.name_nation).pack(side="left")
+        self.nation_codes: list[str] = []
+
+    def _show_nation(self):
+        i = self.nation_box.current()
+        self.nation_name.set(self.nation_names.get(self.nation_codes[i], "") if i >= 0 else "")
+
+    def name_nation(self):
+        i, name = self.nation_box.current(), self.nation_name.get().strip()
+        if i < 0 or not name:
+            return
+        self.nation_names[self.nation_codes[i]] = name
+        # Codes without the "db" prefix only mean something in this one save.
+        if self.keep_names:
+            try:
+                policy.save_names({k: v for k, v in self.nation_names.items()
+                                   if k.startswith("db")})
+            except OSError as e:
+                messagebox.showerror("FM Advisor", f"Could not remember the country: {e}")
+        self.refresh()
+
+    def _fill_nations(self):
+        groups: dict[str, list[str]] = {}
+        for p in policy.foreigners(self.players):
+            groups.setdefault(p.nation, []).append(p.name)
+        # Countries that still need a name come first.
+        self.nation_codes = sorted(groups, key=lambda c: c in self.nation_names)
+        self.nation_box["values"] = [
+            f"{self.nation_names.get(c, 'Unnamed')}: {', '.join(groups[c])}"
+            for c in self.nation_codes]
+        if groups:
+            self.nation_box.current(0)
+        else:
+            self.nation_box.set("")
+        self._show_nation()
+
     # Loading
 
     def open_save(self):
@@ -121,6 +173,8 @@ class App(tk.Tk):
                     players, pc = data.load(out.players, "players")
                     if out.injuries:
                         data.add_injuries(players, out.injuries, out.game_date)
+                    if out.nations:
+                        data.stable_nations(players, out.nations)
                     staff, sc = data.load(out.staff, "staff") if out.staff else ([], None)
                 self.messages.put(("done", (Path(path).name, out, players, pc, staff, sc)))
             except Exception as e:  # shown to the user; the window must stay usable
@@ -157,6 +211,7 @@ class App(tk.Tk):
         if out.notes:
             self.coverage["notes"] = "SAVE READER MESSAGES\n\n" + out.notes
         self.players, self.staff = players, staff
+        self.nation_names, self.keep_names = policy.load_names(), True
         self.today.set(out.game_date.isoformat() if out.game_date else "")
         if not out.game_date:
             note += " Enter the in-game date for contract advice; injuries could not be checked."
@@ -177,6 +232,8 @@ class App(tk.Tk):
                 continue
             setattr(self, kind, rows)
             self.coverage[kind] = coverage.text()
+            if kind == "players":
+                self.nation_names, self.keep_names = policy.load_names(), True
         self.status.set(f"{len(self.players)} players, {len(self.staff)} staff.")
         self.refresh()
 
@@ -189,6 +246,7 @@ class App(tk.Tk):
                 self.coverage[kind] = coverage.text()
             data.add_injuries(self.players, injuries, demo.TODAY)
         self.today.set(demo.TODAY.isoformat())
+        self.nation_names, self.keep_names = dict(demo.NATIONS), False
         self.status.set("Demo club (invented data).")
         self.refresh()
 
@@ -211,6 +269,9 @@ class App(tk.Tk):
         fill(self.squad_tips, tips(advice.squad_advice(
             self.players, self.formation.get(), today, self.hidden.get())), True)
         fill(self.staff_tips, tips(advice.staff_advice(self.staff, today)), True)
+        fill(self.policy_tips, tips(policy.check(
+            self.policy, self.players, self.nation_names, today)), True)
+        self._fill_nations()
         fill(self.xi, [(pos, p.name if p else "nobody available", p.age or "" if p else "",
                         f"{r:.1f}" if r is not None else "")
                        for pos, p, r in advice.best_eleven(self.players, self.formation.get())])

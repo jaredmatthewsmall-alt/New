@@ -12,6 +12,9 @@ from .data import PLAYER_ATTRS, POSITIONS, STAFF_ATTRS, STAFF_NATIVE_20
 
 TODAY = date(2026, 1, 10)
 _SQUAD = ("GK;GK;DC;DC;DC;DR WBR;DL;DM;DM MC;MC;MC AMC;AMC;AMR;AML;AMR AML;ST;ST;DC").split(";")
+# nation code -> name; code 1 is the club's own
+NATIONS = {"2": "Japan", "3": "South Korea", "4": "England"}
+_ABROAD = {9: 2, 3: 3, 16: 4}
 _DEPARTMENTS = [1, 1, 1, 1, 0, 0, 2, 2]
 
 
@@ -26,7 +29,8 @@ def write(folder) -> tuple[Path, Path, Path]:
                     "natural_positions", *(f"attributes_{a}" for a in PLAYER_ATTRS),
                     *(f"raw_attributes_{a}" for a in PLAYER_ATTRS),
                     *(f"positions_{c}" for c in codes.values()), "on_loan",
-                    "contract_wage", "contract_end"])
+                    "nation_id", "club_fa_nation_id", "team_slot", "birth_date",
+                    "club_join_date", "contract_wage", "contract_end"])
         for i, where in enumerate(_SQUAD):
             level, age, natural = rng.randint(9, 14), rng.randint(17, 34), where.split()
             attrs = [max(1, min(20, level + rng.randint(-3, 3))) for _ in PLAYER_ATTRS]
@@ -34,7 +38,8 @@ def write(folder) -> tuple[Path, Path, Path]:
                         level * 9 + max(0, 24 - age) * rng.randint(2, 9), "Demo Town",
                         ";".join(codes[p].upper() for p in natural), *attrs,
                         *(a * 5 for a in attrs), *(20 if p in natural else 1 for p in codes),
-                        "true" if i == 11 else "false", rng.randint(2, 40) * 500,
+                        "true" if i == 11 else "false",
+                        _ABROAD.get(i, 1), 1, 0, f"{2025 - age}-03-01", "2025-07-01", rng.randint(2, 40) * 500,
                         f"{rng.randint(2026, 2029)}-06-30"])
     with paths[1].open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)

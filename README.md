@@ -16,6 +16,8 @@ Your save is copied and the copy is read. The original is never changed.
   ageing line-ups, youngsters who are ready, injuries.
 - **Staff advice**: roles nobody on your staff suits, weak training areas, expiring contracts.
 - **Best XI** for the formation you choose, and the **best staff** for each training area and role.
+- **Club policy**: checks the squad against the Edinburgh City five-foreign-player policy. See the
+  [setup guide](docs/edinburgh-city-setup.md).
 - **Data**: which columns were found in your save, and which were not.
 
 Scores are this program's own weightings of the 1-20 attributes, not the game's internal formulas.
