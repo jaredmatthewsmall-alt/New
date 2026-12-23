@@ -22,8 +22,8 @@ class SaveError(Exception):
 class Export:
     players: Path
     staff: Path | None
-    staff_problem: str
-    club_only: bool  # False when staff could only be exported for the whole world
+    injuries: Path | None
+    notes: str  # warnings and failures from the save reader, shown on the Data tab
     game_date: date | None
 
 
@@ -70,25 +70,22 @@ def export(save: str | Path, workdir: str | Path, progress=lambda text: None) ->
     except OSError as e:
         raise SaveError(f"Could not copy the save: {e}")
 
-    progress("Reading your players...")
-    players = work / "players.csv"
-    result = _run([tool, "export", str(copy), "players", "--managed-club", "-o", str(players)])
-    if result.returncode or not players.exists():
-        raise SaveError("The save reader could not export your players:\n\n" + _problem(result))
-
-    progress("Reading your staff...")
-    staff, club_only, problem = work / "staff.csv", True, ""
-    result = _run([tool, "export", str(copy), "staff", "--managed-club", "-o", str(staff)])
-    if result.returncode or not staff.exists():
-        problem = _problem(result)
-        club_only = False
-        result = _run([tool, "export", str(copy), "staff", "-o", str(staff)])
-        if result.returncode or not staff.exists():
-            problem += "\n" + _problem(result)
-            staff = None
-        else:
-            problem = ""
+    notes, tables = [], {}
+    for table in ("players", "staff", "injuries"):
+        progress(f"Reading {table}...")
+        out = work / f"{table}.csv"
+        result = _run([tool, "export", str(copy), table, "--managed-club", "-o", str(out)])
+        if result.returncode or not out.exists():
+            if table == "players":
+                raise SaveError("The save reader could not export your players:\n\n"
+                                + _problem(result))
+            notes.append(f"Could not read {table}: {_problem(result)}")
+            out = None
+        elif result.stderr.strip():
+            notes.append(f"{table}: {result.stderr.strip()[-1500:]}")
+        tables[table] = out
 
     info = _run([tool, "info", str(copy)])
     copy.unlink(missing_ok=True)
-    return Export(players, staff, problem, club_only, game_date(info.stdout))
+    return Export(tables["players"], tables["staff"], tables["injuries"], "\n\n".join(notes),
+                  game_date(info.stdout))

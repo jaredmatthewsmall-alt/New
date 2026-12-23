@@ -102,25 +102,70 @@ def test_empty_inputs():
     assert all(p is None for _, p, _ in advice.best_eleven([], "4-4-2"))
 
 
+def test_fmsave_format(tmp_path):
+    """Column names, scales and blanks as fmsave 0.23.0 documents them for FM26."""
+    p, s, i = demo.write(tmp_path)
+    players, cov = data.load(p, "players")
+    data.add_injuries(players, i, demo.TODAY)
+    assert set(cov.missing) == {"injury"}
+    assert players[5].positions == {"DR", "WBR"} and players[15].positions == {"ST"}
+    assert max(v for x in players for v in x.attrs.values()) <= 20
+    # back in the future: injured. Already back, or only a history row: not.
+    assert {x.name for x in players if x.injury} == {"Demo Player 5", "Demo Player 15"}
+    assert [x.name for x in players if x.on_loan] == ["Demo Player 12"]
+
+    staff, cov = data.load(s, "staff")
+    assert cov.missing == [] and staff[0].is_manager and not staff[0].attrs
+    # the manager's blank first row must not hide the 100-point scale
+    assert 10 < max(v for x in staff for v in x.attrs.values()) <= 20
+    assert staff[1].departments == {"Coaching"} and not staff[1].job
+    tips = advice.staff_advice(staff, None)
+    assert any(t.title == "Job titles are not in this save" for t in tips)
+    assert not any(t.area == "Vacancy" for t in tips)
+    assert all(ranked for ranked in advice.coaching_table(staff).values())
+    assert all(ranked for ranked in advice.role_table(staff).values())
+
+
+def test_staff_scales_are_separate(tmp_path):
+    path = table(tmp_path / "s.csv", [
+        {"name": "A", "attributes_authority": 15, "attributes_physiotherapy": 15,
+         "attributes_fitness": 70, "job": "head_physio"}])
+    (s,), _ = data.load(path, "staff")
+    assert s.attrs == {"authority": 15, "physiotherapy": 3, "fitness": 14}
+    assert s.job == "head physio"
+    assert any(t.title == "Upgrade A (Physio)" for t in advice.staff_advice([s], None))
+
+
+def test_loaned_in_players_get_no_contract_or_wage_tips():
+    squad = full_squad()
+    squad[1].expiry, squad[1].on_loan = date(2026, 6, 30), True
+    for p in squad:
+        p.wage = 1000
+    squad.append(player("Loanee", "ST", 5, wage=90000, on_loan=True))
+    tips = advice.squad_advice(squad, "4-4-2", date(2026, 1, 1))
+    assert not any("contract" in t.title or "expensive" in t.title for t in tips)
+
+
 FAKE = """#!{python}
 import sys
 from fmadvisor import demo
-import pathlib, shutil, tempfile
+import shutil, tempfile
 a = sys.argv[1:]
 if a[0] == "info":
-    print("Game date: 2026-02-03"); sys.exit()
+    print("Game          FM26\\nIn-game date  2026-02-03"); sys.exit()
+assert a[3:5] == ["--managed-club", "-o"]
 if "{mode}" == "bad" or ("{mode}" == "nostaff" and a[2] == "staff"):
     sys.exit("cannot read " + a[2])
-if "{mode}" == "world" and a[2] == "staff" and "--managed-club" in a:
-    sys.exit("flag not allowed")
-p, s = demo.write(tempfile.mkdtemp())
-shutil.copy(p if a[2] == "players" else s, a[a.index("-o") + 1])
+if "{mode}" == "warn":
+    print("a check failed", file=sys.stderr)
+names = ["players", "staff", "injuries"]
+shutil.copy(demo.write(tempfile.mkdtemp())[names.index(a[2])], a[5])
 """
 
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
-    """A stand-in for the fmsave command, following its documented arguments."""
+    """A stand-in for the fmsave command."""
     def make(mode):
         tool = tmp_path / "fmsave"
         tool.write_text(FAKE.format(python=sys.executable, mode=mode))
@@ -135,21 +180,16 @@ def fake(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the stand-in is a shebang script")
-def test_export_modes(fake, tmp_path):
-    source, work = fake("ok")
-    out = save.export(source, work)
-    assert out.club_only and out.staff and out.game_date == date(2026, 2, 3)
-    assert source.read_bytes() == b"save" and not (work / "career.fm").exists()
-
-
-@pytest.mark.skipif(os.name == "nt", reason="the stand-in is a shebang script")
-@pytest.mark.parametrize("mode", ["world", "nostaff", "bad"])
-def test_export_fallbacks(fake, mode):
+@pytest.mark.parametrize("mode", ["ok", "warn", "nostaff", "bad"])
+def test_export(fake, mode):
     source, work = fake(mode)
     if mode == "bad":
         with pytest.raises(save.SaveError, match="cannot read players"):
             save.export(source, work)
         return
     out = save.export(source, work)
-    assert not out.club_only
-    assert (out.staff is not None) == (mode == "world")
+    assert out.game_date == date(2026, 2, 3) and out.injuries
+    assert (out.staff is None) == (mode == "nostaff")
+    assert {"ok": out.notes == "", "warn": "a check failed" in out.notes,
+            "nostaff": "cannot read staff" in out.notes}[mode]
+    assert source.read_bytes() == b"save" and not (work / "career.fm").exists()

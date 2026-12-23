@@ -14,8 +14,8 @@ Your save is copied and the copy is read. The original is never changed.
 
 - **Squad advice**: weak positions, missing cover, expiring contracts, costly non-starters,
   ageing line-ups, youngsters who are ready, injuries.
-- **Staff advice**: vacant jobs, staff who are weak at their job, weak training areas, expiring contracts.
-- **Best XI** for the formation you choose, and the **best coaches** for each training area.
+- **Staff advice**: roles nobody on your staff suits, weak training areas, expiring contracts.
+- **Best XI** for the formation you choose, and the **best staff** for each training area and role.
 - **Data**: which columns were found in your save, and which were not.
 
 Scores are this program's own weightings of the 1-20 attributes, not the game's internal formulas.
@@ -23,10 +23,17 @@ Potential ability is hidden unless you tick the spoiler box.
 
 ## Status
 
-Saves are read by [fmsave](https://pypi.org/project/fmsave/) (MIT licence). **This program has not
-yet been run against the real fmsave or a real save**; it was tested with a stand-in. If something is
-missing from the advice, the Data tab shows the column names in your save. Add them to `FIELDS` or
-`ALIASES` in `fmadvisor/data.py`.
+Saves are read by [fmsave](https://pypi.org/project/fmsave/) (MIT licence). The column names, scales
+and commands used here follow the source of fmsave 0.23.0, but **this program has not yet been run
+against a real save**. If something is missing from the advice, the Data tab shows what was found.
+
+Limits of what can be read from an FM26 save:
+
+- Staff job titles are not readable, so the program can't tell you which posts are vacant. It
+  ranks your staff by how well they suit each role instead.
+- Players you have loaned out are not in the squad list. Players loaned in are, and are left out of
+  contract and wage advice.
+- fmsave marks most staff ratings as unconfirmed for FM26. Check a few against the game.
 
 **Import CSV...** also accepts player and staff tables exported by other tools.
 

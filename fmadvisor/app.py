@@ -5,7 +5,6 @@ import queue
 import tempfile
 import threading
 import tkinter as tk
-from collections import Counter
 from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -68,7 +67,7 @@ class App(tk.Tk):
         self.staff_tips = self._table(tabs, "Staff advice", cols)
         self.xi = self._table(tabs, "Best XI", [("Position", 80), ("Player", 260), ("Age", 60),
                                                 ("Score /20", 90)])
-        self.coaching = self._table(tabs, "Coaching", [("Training area", 220), ("Best", 260),
+        self.coaching = self._table(tabs, "Best staff", [("Training area or role", 220), ("Best", 260),
                                                       ("Second", 260), ("Third", 260)])
         frame = ttk.Frame(tabs)
         tabs.add(frame, text="Data")
@@ -120,6 +119,8 @@ class App(tk.Tk):
                 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                     out = save.export(path, tmp, lambda t: self.messages.put(("status", t)))
                     players, pc = data.load(out.players, "players")
+                    if out.injuries:
+                        data.add_injuries(players, out.injuries, out.game_date)
                     staff, sc = data.load(out.staff, "staff") if out.staff else ([], None)
                 self.messages.put(("done", (Path(path).name, out, players, pc, staff, sc)))
             except Exception as e:  # shown to the user; the window must stay usable
@@ -152,23 +153,13 @@ class App(tk.Tk):
         if sc:
             self.coverage["staff"] = sc.text()
         else:
-            self.coverage["staff"] = "STAFF: could not be exported\n\n" + out.staff_problem
             note = " Staff could not be read; see the Data tab."
-        if staff and not out.club_only:
-            clubs = Counter(p.club for p in players if p.club)
-            if clubs:
-                club = clubs.most_common(1)[0][0]
-                staff = [s for s in staff if s.club == club]
-            else:
-                staff = []
-            if not staff:
-                note = " Your club's staff could not be picked out; see the Data tab."
-                self.coverage["staff"] += ("\n\nThis export covers every club, and no staff "
-                                           "could be matched to yours.")
+        if out.notes:
+            self.coverage["notes"] = "SAVE READER MESSAGES\n\n" + out.notes
         self.players, self.staff = players, staff
         self.today.set(out.game_date.isoformat() if out.game_date else "")
         if not out.game_date:
-            note += " Enter the in-game date for contract advice."
+            note += " Enter the in-game date for contract advice; injuries could not be checked."
         self.status.set(f"{name}: {len(players)} players, {len(staff)} staff.{note}")
         self.refresh()
 
@@ -191,11 +182,13 @@ class App(tk.Tk):
 
     def open_demo(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for kind, path in zip(("players", "staff"), demo.write(tmp)):
+            *tables, injuries = demo.write(tmp)
+            for kind, path in zip(("players", "staff"), tables):
                 rows, coverage = data.load(path, kind)
                 setattr(self, kind, rows)
                 self.coverage[kind] = coverage.text()
-        self.today.set("2026-01-10")
+            data.add_injuries(self.players, injuries, demo.TODAY)
+        self.today.set(demo.TODAY.isoformat())
         self.status.set("Demo club (invented data).")
         self.refresh()
 
@@ -223,7 +216,8 @@ class App(tk.Tk):
                        for pos, p, r in advice.best_eleven(self.players, self.formation.get())])
         fill(self.coaching, [
             [area] + [f"{s.name} ({r:.1f})" for r, s in ranked] + ["-"] * (3 - len(ranked))
-            for area, ranked in advice.coaching_table(self.staff).items()])
+            for area, ranked in [*advice.coaching_table(self.staff).items(),
+                                 *advice.role_table(self.staff).items()]])
         self.report.configure(state="normal")
         self.report.delete("1.0", "end")
         self.report.insert("1.0", "\n\n\n".join(self.coverage.values()))

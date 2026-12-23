@@ -6,6 +6,7 @@ alias. Whatever cannot be matched is reported in Coverage, never guessed.
 from __future__ import annotations
 
 import csv
+import io
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -19,10 +20,13 @@ acceleration agility balance jumping_reach natural_fitness pace stamina strength
 aerial_reach command_of_area communication handling kicking one_on_ones reflexes throwing""".split()
 
 STAFF_ATTRS = """attacking defending fitness mental tactical technical possession set_pieces
-goalkeeper_distribution goalkeeper_handling goalkeeper_shot_stopping working_with_youngsters
-adaptability determination discipline people_management motivating
+goalkeeping working_with_youngsters adaptability determination authority people_management motivating
 judging_player_ability judging_player_potential judging_staff_ability negotiating
 tactical_knowledge physiotherapy sports_science analysing_data""".split()
+# fmsave exports these out of 20 and every other staff rating out of 100.
+STAFF_NATIVE_20 = {"adaptability", "authority", "working_with_youngsters"}
+# fmsave's three staff lists; its documentation matched them to these departments.
+DEPARTMENTS = {"0": "Medical", "1": "Coaching", "2": "Recruitment"}
 
 ALIASES = {
     "free_kick_taking": ["free_kicks"],
@@ -33,16 +37,13 @@ ALIASES = {
     "aerial_reach": ["aerial_ability"],
     "off_the_ball": ["off_ball"],
     "work_rate": ["workrate"],
-    "discipline": ["level_of_discipline"],
+    "authority": ["level_of_discipline", "discipline"],
     "people_management": ["man_management"],
     "motivating": ["motivation"],
     "working_with_youngsters": ["youngsters"],
     "judging_player_ability": ["judging_ability"],
     "judging_player_potential": ["judging_potential"],
     "analysing_data": ["analyzing_data", "data_analysis"],
-    "goalkeeper_distribution": ["gk_distribution", "goalkeepers_distribution"],
-    "goalkeeper_handling": ["gk_handling", "goalkeepers_handling"],
-    "goalkeeper_shot_stopping": ["gk_shot_stopping", "goalkeepers_shot_stopping"],
 }
 # Leading words that may wrap an attribute, e.g. attributes_technical_passing.
 ATTR_PREFIX = {"attributes", "attribute", "attr", "technical", "mental", "physical",
@@ -63,6 +64,10 @@ FIELDS = {
     "injury": ["injury", "injury_name", "current_injury", "injury_type", "injury_type_name"],
     "job": ["job", "job_title", "role", "job_name", "staff_job", "employment_job",
             "employment_job_name", "contract_job"],
+    "uid": ["uid"],
+    "on_loan": ["on_loan"],
+    "manager": ["is_human_manager"],
+    "lists": ["list_indexes"],
     "positions": ["positions", "position", "best_position", "natural_positions"],
 }
 
@@ -91,6 +96,8 @@ class Player:
     ca: float | None = None
     pa: float | None = None
     injury: str = ""
+    uid: str = ""
+    on_loan: bool = False  # borrowed from another club; contract and wage are that club's
     positions: set[str] = field(default_factory=set)
     attrs: dict[str, float] = field(default_factory=dict)
 
@@ -101,6 +108,8 @@ class Staff:
     age: int | None = None
     club: str = ""
     job: str = ""
+    departments: set[str] = field(default_factory=set)
+    is_manager: bool = False  # the person playing the game
     wage: float | None = None
     expiry: date | None = None
     attrs: dict[str, float] = field(default_factory=dict)
@@ -213,7 +222,7 @@ def read_rows(path: str | Path) -> list[dict[str, str]]:
     first = text.split("\n", 1)[0]
     delim = max(",;\t", key=first.count)
     return [{k: v or "" for k, v in row.items() if k is not None}
-            for row in csv.DictReader(text.splitlines(), delimiter=delim)]
+            for row in csv.DictReader(io.StringIO(text, newline=""), delimiter=delim)]
 
 
 def load(path: str | Path, kind: str) -> tuple[list, Coverage]:
@@ -221,7 +230,8 @@ def load(path: str | Path, kind: str) -> tuple[list, Coverage]:
     rows = read_rows(path)
     columns = {norm(c): c for c in (rows[0] if rows else {})}
     wanted = (["name", "age", "club", "wage", "expiry"]
-              + (["ca", "pa", "injury", "positions"] if kind == "players" else ["job"]))
+              + (["uid", "ca", "pa", "injury", "on_loan", "positions"] if kind == "players"
+                 else ["job", "lists", "manager"]))
     fields = {f: next((a for a in FIELDS[f] if a in columns), None) for f in wanted}
     names = PLAYER_ATTRS if kind == "players" else STAFF_ATTRS
     attrs = {a: _match_attr(a, columns) for a in names}
@@ -236,10 +246,16 @@ def load(path: str | Path, kind: str) -> tuple[list, Coverage]:
 
     def scale(cols):
         """Some exports store attributes out of 100 instead of 20."""
-        top = max((number(r[columns[c]]) or 0 for r in rows for c in cols if c), default=0)
+        cols = [c for c in cols if c]
+        top = max((number(r[columns[c]]) or 0 for r in rows for c in cols), default=0)
         return 5 if top > 20 else 1
 
-    attr_scale, pos_scale = scale(attrs.values()), scale(pos_cols)
+    # The two staff groups are scaled apart. Scaling column by column would misread a club
+    # whose best physiotherapy rating is 15 out of 100.
+    native = STAFF_NATIVE_20 if kind == "staff" else set()
+    main_scale = scale(c for a, c in attrs.items() if a not in native)
+    native_scale = scale(c for a, c in attrs.items() if a in native)
+    pos_scale = scale(pos_cols)
     out = []
     for row in rows:
         if not get(row, "name"):
@@ -248,13 +264,17 @@ def load(path: str | Path, kind: str) -> tuple[list, Coverage]:
         for a, c in attrs.items():
             v = number(row[columns[c]]) if c else None
             if v is not None and v > 0:
-                values[a] = v / attr_scale
+                values[a] = v / (native_scale if a in native else main_scale)
         age = number(get(row, "age"))
         common = dict(name=get(row, "name"), age=int(age) if age else None,
                       club=get(row, "club"), wage=number(get(row, "wage")),
                       expiry=parse_date(get(row, "expiry")), attrs=values)
         if kind == "staff":
-            out.append(Staff(job=get(row, "job"), **common))
+            job = get(row, "job").replace("_", " ")
+            out.append(Staff(job="" if job == "unknown" else job,
+                             departments={DEPARTMENTS[i] for i in get(row, "lists").split(";")
+                                          if i in DEPARTMENTS},
+                             is_manager=get(row, "manager").lower() == "true", **common))
             continue
         pos = parse_positions(get(row, "positions"))
         pos |= {p for c, p in pos_cols.items()
@@ -263,7 +283,8 @@ def load(path: str | Path, kind: str) -> tuple[list, Coverage]:
         if norm(injury) in ("", "none", "false", "0", "no", "fit"):
             injury = ""
         out.append(Player(ca=number(get(row, "ca")), pa=number(get(row, "pa")),
-                          injury=injury, positions=pos, **common))
+                          injury=injury, positions=pos, uid=get(row, "uid"),
+                          on_loan=get(row, "on_loan").lower() == "true", **common))
 
     matched = {k: columns[c] for k, c in {**fields, **attrs}.items() if c}
     if pos_cols:
@@ -272,3 +293,20 @@ def load(path: str | Path, kind: str) -> tuple[list, Coverage]:
     return out, Coverage(kind, len(out), matched,
                          [k for k in [*fields, *attrs] if k not in matched],
                          [orig for c, orig in columns.items() if c not in used])
+
+
+def add_injuries(players: list[Player], path: str | Path, today: date | None) -> None:
+    """Mark current injuries from fmsave's injuries table.
+
+    Its "typed" rows carry the day a player is expected back, so a player is injured while
+    that day is ahead of the in-game date. Without an in-game date nothing can be marked.
+    """
+    if not today:
+        return
+    by_uid = {p.uid: p for p in players if p.uid}
+    for row in read_rows(path):
+        back = parse_date(row.get("date", ""))
+        player = by_uid.get(row.get("player_uid", ""))
+        if row.get("kind") == "typed" and player and back and back > today:
+            name = row.get("type_name") or "Injured"
+            player.injury = f"{name}, back {back:%d %b %Y}"

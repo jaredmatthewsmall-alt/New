@@ -59,35 +59,33 @@ FORMATIONS = {
 SIMILAR = [{"DR", "WBR"}, {"DL", "WBL"}, {"DM", "MC"}, {"MC", "AMC"},
            {"MR", "AMR"}, {"ML", "AML"}]
 
-_COACH = {"determination": 1, "discipline": 1, "motivating": 1}
+_COACH = {"determination": 1, "authority": 1, "motivating": 1}
 COACHING = {
     "Attacking": {"attacking": 4, "tactical": 2, **_COACH},
     "Defending": {"defending": 4, "tactical": 2, **_COACH},
     "Possession": {"possession": 4, "technical": 2, **_COACH},
     "Set pieces": {"set_pieces": 5, **_COACH},
     "Physical conditioning": {"fitness": 5, **_COACH},
-    "Goalkeeping: shot stopping": {"goalkeeper_shot_stopping": 5, **_COACH},
-    "Goalkeeping: handling": {"goalkeeper_handling": 5, **_COACH},
-    "Goalkeeping: distribution": {"goalkeeper_distribution": 5, **_COACH},
+    "Goalkeeping": {"goalkeeping": 5, **_COACH},
 }
-# job label: (words that identify it, key attributes, priority if vacant)
+# job label: (words that identify it, key attributes, priority if vacant, department)
 JOBS = {
     "Assistant Manager": (["assistant_manager"], "people_management motivating determination "
-                          "tactical_knowledge judging_player_ability", "High"),
-    "Goalkeeping Coach": (["goalkeeping_coach", "goalkeeper_coach"], "goalkeeper_shot_stopping "
-                          "goalkeeper_handling goalkeeper_distribution", "High"),
-    "Fitness Coach": (["fitness_coach"], "fitness determination discipline motivating", "Medium"),
+                          "tactical_knowledge judging_player_ability", "High", "Coaching"),
+    "Goalkeeping Coach": (["goalkeeping_coach", "goalkeeper_coach"], "goalkeeping determination "
+                          "authority motivating", "High", "Coaching"),
+    "Fitness Coach": (["fitness_coach"], "fitness determination authority motivating", "Medium", "Coaching"),
     "Set Piece Coach": (["set_piece_coach", "set_pieces_coach"],
-                        "set_pieces determination discipline motivating", "Medium"),
-    "Physio": (["physio", "physiotherapist"], "physiotherapy", "High"),
-    "Sports Scientist": (["sports_scientist", "sport_scientist"], "sports_science", "Medium"),
-    "Scout": (["scout"], "judging_player_ability judging_player_potential adaptability", "High"),
+                        "set_pieces determination authority motivating", "Medium", "Coaching"),
+    "Physio": (["physio", "physiotherapist"], "physiotherapy", "High", "Medical"),
+    "Sports Scientist": (["sports_scientist", "head_of_sports_science"], "sports_science", "Medium", "Medical"),
+    "Scout": (["scout"], "judging_player_ability judging_player_potential adaptability", "High", "Recruitment"),
     "Recruitment Analyst": (["recruitment_analyst", "data_analyst", "performance_analyst"],
-                            "analysing_data", "Low"),
+                            "analysing_data", "Low", "Recruitment"),
     "Head of Youth Development": (["head_of_youth"], "judging_player_potential "
-                                  "working_with_youngsters people_management", "Medium"),
+                                  "working_with_youngsters people_management", "Medium", "Coaching"),
     "Director of Football": (["director_of_football", "sporting_director", "technical_director"],
-                             "negotiating judging_player_ability judging_player_potential", "Low"),
+                             "negotiating judging_player_ability judging_player_potential", "Low", "Recruitment"),
 }
 
 
@@ -189,11 +187,11 @@ def squad_advice(players: list[Player], formation: str, today: date | None,
                                     "the starter."))
         if today:
             for _, p, _ in xi:
-                if p and p.expiry and 0 <= _months(p.expiry, today) <= 12:
+                if p and p.expiry and not p.on_loan and 0 <= _months(p.expiry, today) <= 12:
                     tips.append(Tip("High", "Contracts", f"Decide on {p.name}'s contract",
                                     f"In your best XI and out of contract on "
                                     f"{p.expiry:%d %b %Y}. Renew, or sell before it runs out."))
-            others = [p for p in players if id(p) not in in_xi and p.expiry
+            others = [p for p in players if id(p) not in in_xi and p.expiry and not p.on_loan
                       and 0 <= _months(p.expiry, today) <= 6]
             if others:
                 tips.append(Tip("Medium", "Contracts", "Squad contracts ending within 6 months",
@@ -202,7 +200,7 @@ def squad_advice(players: list[Player], formation: str, today: date | None,
         if len(wages) >= 11:
             typical = median(p.wage for p in players if id(p) in in_xi and p.wage) \
                 if any(p.wage for p in players if id(p) in in_xi) else median(wages)
-            costly = [p for p in players if id(p) not in in_xi and not p.injury
+            costly = [p for p in players if id(p) not in in_xi and not p.injury and not p.on_loan
                       and p.wage and p.wage > 1.25 * typical]
             for p in sorted(costly, key=lambda p: -p.wage)[:5]:
                 tips.append(Tip("Medium", "Wages", f"{p.name} is expensive for a non-starter",
@@ -242,7 +240,9 @@ def _has_job(s: Staff, words: list[str]) -> bool:
 
 def coaching_table(staff: list[Staff]):
     """Best three members of staff for each training area, by estimated score."""
-    coaches = [s for s in staff if "coach" in norm(s.job) or "assistant_manager" in norm(s.job)]
+    coaches = [s for s in staff if not s.is_manager and (
+        "coach" in norm(s.job) or "assistant_manager" in norm(s.job) if s.job
+        else "Coaching" in s.departments)]
     table = {}
     for area, weights in COACHING.items():
         ranked = [(r, s) for s in coaches if (r := weighted(s.attrs, weights)) is not None]
@@ -250,38 +250,70 @@ def coaching_table(staff: list[Staff]):
     return table
 
 
+def role_table(staff: list[Staff]):
+    """Best three people for each job by its key attributes, whatever they do now."""
+    table = {}
+    for label, (_, keys, _, department) in JOBS.items():
+        ranked = [(r, s) for s in staff if not s.is_manager
+                  and (not s.departments or department in s.departments)
+                  and (r := weighted(s.attrs, {k: 1 for k in keys.split()})) is not None]
+        table[label] = sorted(ranked, key=lambda x: -x[0])[:3]
+    return table
+
+
+def _job_tips(staff: list[Staff]) -> list[Tip]:
+    """Vacancies and weak job holders. Needs job titles."""
+    tips = []
+    for label, (words, keys, priority, _) in JOBS.items():
+        holders = [s for s in staff if _has_job(s, words)]
+        if not holders:
+            tips.append(Tip(priority, "Vacancy", f"No {label} found",
+                            "Hire one if your board allows it. Look for: "
+                            + keys.replace(" ", ", ").replace("_", " ") + "."))
+        for s in holders:
+            score = weighted(s.attrs, {k: 1 for k in keys.split()})
+            if score is not None and score < 10:
+                tips.append(Tip("Medium", "Staff quality", f"Upgrade {s.name} ({label})",
+                                f"Averages {score:.1f}/20 on the attributes that matter "
+                                "for the job."))
+    return tips
+
+
+def _fit_tips(staff: list[Staff]) -> list[Tip]:
+    """What can be said without job titles: which roles nobody on the staff suits."""
+    tips = [Tip("Low", "Data", "Job titles are not in this save",
+                "The save reader can't read them from FM26, so vacancies can't be checked. "
+                "Advice is based on who suits each role; see the Best staff tab.")]
+    for label, ranked in role_table(staff).items():
+        keys, priority = JOBS[label][1:3]
+        look = "Look for: " + keys.replace(" ", ", ").replace("_", " ") + "."
+        if not ranked:
+            tips.append(Tip("Low", "Recruitment", f"Nobody rated for {label}",
+                            "No one in that department has readable ratings. " + look))
+        elif ranked[0][0] < 12:
+            score, best = ranked[0]
+            tips.append(Tip(priority, "Recruitment", f"Nobody on your staff is a strong {label}",
+                            f"The best fit is {best.name} at {score:.1f}/20. {look}"))
+    return tips
+
+
 def staff_advice(staff: list[Staff], today: date | None) -> list[Tip]:
+    staff = [s for s in staff if not s.is_manager]
     if not staff:
         return [Tip("High", "Data", "No staff loaded",
                     "Staff advice needs a staff table. See the Data tab.")]
-    tips = []
-    if not any(s.job for s in staff):
-        tips.append(Tip("High", "Data", "Staff jobs are missing",
-                        "Vacancy and coaching advice needs them. See the Data tab."))
-    else:
-        for label, (words, keys, priority) in JOBS.items():
-            holders = [s for s in staff if _has_job(s, words)]
-            if not holders:
-                tips.append(Tip(priority, "Vacancy", f"No {label} found",
-                                "Hire one if your board allows it. Look for: "
-                                + keys.replace(" ", ", ").replace("_", " ") + "."))
-            for s in holders:
-                score = weighted(s.attrs, {k: 1 for k in keys.split()})
-                if score is not None and score < 10:
-                    tips.append(Tip("Medium", "Staff quality", f"Upgrade {s.name} ({label})",
-                                    f"Averages {score:.1f}/20 on the attributes that matter "
-                                    "for the job."))
-        for area, ranked in coaching_table(staff).items():
-            if ranked and ranked[0][0] < 12:
-                tips.append(Tip("Medium", "Coaching", f"Weak training area: {area}",
-                                f"Your best option is {ranked[0][1].name} at "
-                                f"{ranked[0][0]:.1f}/20."))
-        leads = Counter(ranked[0][1].name for ranked in coaching_table(staff).values() if ranked)
-        for name, n in leads.items():
-            if n >= 4:
-                tips.append(Tip("Low", "Coaching", f"You rely heavily on {name}",
-                                f"Best coach in {n} training areas. Sharing the load across "
-                                "more coaches keeps workloads down."))
+    tips = _job_tips(staff) if any(s.job for s in staff) else _fit_tips(staff)
+    training = {area: ranked for area, ranked in coaching_table(staff).items() if ranked}
+    for area, ranked in training.items():
+        if ranked[0][0] < 12:
+            tips.append(Tip("Medium", "Coaching", f"Weak training area: {area}",
+                            f"Your best option is {ranked[0][1].name} at "
+                            f"{ranked[0][0]:.1f}/20."))
+    for name, n in Counter(ranked[0][1].name for ranked in training.values()).items():
+        if n >= 4:
+            tips.append(Tip("Low", "Coaching", f"You rely heavily on {name}",
+                            f"Best coach in {n} of {len(training)} training areas. Sharing "
+                            "the load across more coaches keeps workloads down."))
     if today:
         ending = [s for s in staff if s.expiry and 0 <= _months(s.expiry, today) <= 12]
         if ending:
